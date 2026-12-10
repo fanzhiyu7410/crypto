@@ -513,12 +513,13 @@ static void aes_ctr32_xor_ni(const AesCtx *ctx, uint8_t counter[16],
 
     while (i + 8u <= nblocks) {
         __m128i s0, s1, s2, s3, s4, s5, s6, s7, k;
+        __m128i base = _mm_loadu_si128((const __m128i *)counter);
         uint8_t blk[128];
         int r, t;
 
         for (t = 0; t < 8; t++) {
             ctr++;
-            memcpy(blk + (size_t)t * 16u, counter, 12);
+            _mm_storeu_si128((__m128i *)(blk + (size_t)t * 16u), base);
             cl_store_be32(blk + (size_t)t * 16u + 12, ctr);
         }
 

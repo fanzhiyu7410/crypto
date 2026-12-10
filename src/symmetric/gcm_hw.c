@@ -1,7 +1,7 @@
 /*
  * GCM GHASH via PCLMULQDQ。
- * 单块乘法取自 Intel Carry-Less Multiplication 白皮书；
- * 多块聚合复用预计算 H^n，按 8/4 块减少串行约化。
+ * 乘法取自 Intel Carry-Less Multiplication 白皮书；
+ * 多块聚合先累加 256-bit 未约化积，再单次 <<1+reduce（GF(2) 线性）。
  */
 #include "symmetric/gcm_hw.h"
 #include "common/common.h"
@@ -27,9 +27,9 @@ int cl_gcm_clmul_available(void)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("pclmul,ssse3,sse2")))
 #endif
-static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
+static void gcm_clmul_prod(__m128i a, __m128i b, __m128i *lo, __m128i *hi)
 {
-    __m128i t3, t4, t5, t6, t7, t8, t9, t2;
+    __m128i t3, t4, t5, t6;
 
     t3 = _mm_clmulepi64_si128(a, b, 0x00);
     t6 = _mm_clmulepi64_si128(a, b, 0x11);
@@ -38,9 +38,18 @@ static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
     t4 = _mm_xor_si128(t4, t5);
     t5 = _mm_slli_si128(t4, 8);
     t4 = _mm_srli_si128(t4, 8);
-    t3 = _mm_xor_si128(t3, t5);
-    t6 = _mm_xor_si128(t6, t4);
+    *lo = _mm_xor_si128(t3, t5);
+    *hi = _mm_xor_si128(t6, t4);
+}
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,ssse3,sse2")))
+#endif
+static __m128i gcm_clmul_reduce(__m128i t3, __m128i t6)
+{
+    __m128i t7, t8, t9, t2, t4, t5;
+
+    /* <<1（反射域） */
     t7 = _mm_srli_epi32(t3, 31);
     t8 = _mm_srli_epi32(t6, 31);
     t3 = _mm_slli_epi32(t3, 1);
@@ -52,6 +61,7 @@ static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
     t3 = _mm_or_si128(t3, t9);
     t6 = _mm_or_si128(t6, t8);
 
+    /* 约化 */
     t7 = _mm_slli_epi32(t3, 31);
     t8 = _mm_slli_epi32(t3, 30);
     t9 = _mm_slli_epi32(t3, 25);
@@ -68,8 +78,17 @@ static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
     t2 = _mm_xor_si128(t2, t5);
     t2 = _mm_xor_si128(t2, t8);
     t3 = _mm_xor_si128(t3, t2);
-    t6 = _mm_xor_si128(t6, t3);
-    return t6;
+    return _mm_xor_si128(t6, t3);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,ssse3,sse2")))
+#endif
+static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
+{
+    __m128i lo, hi;
+    gcm_clmul_prod(a, b, &lo, &hi);
+    return gcm_clmul_reduce(lo, hi);
 }
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -77,7 +96,6 @@ __attribute__((target("pclmul,ssse3,sse2")))
 #endif
 static __m128i gcm_load_be_domain(const uint8_t block[16])
 {
-    /* NIST 块字节逆序 ≡ set_epi64x(be64, be64) 的 Gueron 域表示 */
     const __m128i bswap =
         _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
     return _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)block), bswap);
@@ -99,6 +117,17 @@ static __m128i gcm_pow_load(const uint64_t pow_hi[CL_GCM_H_POWERS],
                             const uint64_t pow_lo[CL_GCM_H_POWERS], int idx)
 {
     return _mm_set_epi64x((long long)pow_hi[idx], (long long)pow_lo[idx]);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,ssse3,sse2")))
+#endif
+CL_INLINE void gcm_acc_prod(__m128i *lo, __m128i *hi, __m128i a, __m128i b)
+{
+    __m128i p0, p1;
+    gcm_clmul_prod(a, b, &p0, &p1);
+    *lo = _mm_xor_si128(*lo, p0);
+    *hi = _mm_xor_si128(*hi, p1);
 }
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -142,14 +171,15 @@ static void gcm_clmul_update4(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS]
     __m128i x1 = gcm_load_be_domain(data + 16);
     __m128i x2 = gcm_load_be_domain(data + 32);
     __m128i x3 = gcm_load_be_domain(data + 48);
-    __m128i t;
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
 
-    /* Y' = (Y⊕X0)·H^4 ⊕ X1·H^3 ⊕ X2·H^2 ⊕ X3·H */
-    t = gcm_clmul_gfmul(_mm_xor_si128(*y, x0), gcm_pow_load(pow_hi, pow_lo, 3));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x1, gcm_pow_load(pow_hi, pow_lo, 2)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x2, gcm_pow_load(pow_hi, pow_lo, 1)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x3, gcm_pow_load(pow_hi, pow_lo, 0)));
-    *y = t;
+    gcm_acc_prod(&lo, &hi, _mm_xor_si128(*y, x0),
+                 gcm_pow_load(pow_hi, pow_lo, 3));
+    gcm_acc_prod(&lo, &hi, x1, gcm_pow_load(pow_hi, pow_lo, 2));
+    gcm_acc_prod(&lo, &hi, x2, gcm_pow_load(pow_hi, pow_lo, 1));
+    gcm_acc_prod(&lo, &hi, x3, gcm_pow_load(pow_hi, pow_lo, 0));
+    *y = gcm_clmul_reduce(lo, hi);
 }
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -167,18 +197,19 @@ static void gcm_clmul_update8(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS]
     __m128i x5 = gcm_load_be_domain(data + 80);
     __m128i x6 = gcm_load_be_domain(data + 96);
     __m128i x7 = gcm_load_be_domain(data + 112);
-    __m128i t;
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
 
-    /* Y' = (Y⊕X0)·H^8 ⊕ X1·H^7 ⊕ … ⊕ X7·H */
-    t = gcm_clmul_gfmul(_mm_xor_si128(*y, x0), gcm_pow_load(pow_hi, pow_lo, 7));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x1, gcm_pow_load(pow_hi, pow_lo, 6)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x2, gcm_pow_load(pow_hi, pow_lo, 5)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x3, gcm_pow_load(pow_hi, pow_lo, 4)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x4, gcm_pow_load(pow_hi, pow_lo, 3)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x5, gcm_pow_load(pow_hi, pow_lo, 2)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x6, gcm_pow_load(pow_hi, pow_lo, 1)));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x7, gcm_pow_load(pow_hi, pow_lo, 0)));
-    *y = t;
+    gcm_acc_prod(&lo, &hi, _mm_xor_si128(*y, x0),
+                 gcm_pow_load(pow_hi, pow_lo, 7));
+    gcm_acc_prod(&lo, &hi, x1, gcm_pow_load(pow_hi, pow_lo, 6));
+    gcm_acc_prod(&lo, &hi, x2, gcm_pow_load(pow_hi, pow_lo, 5));
+    gcm_acc_prod(&lo, &hi, x3, gcm_pow_load(pow_hi, pow_lo, 4));
+    gcm_acc_prod(&lo, &hi, x4, gcm_pow_load(pow_hi, pow_lo, 3));
+    gcm_acc_prod(&lo, &hi, x5, gcm_pow_load(pow_hi, pow_lo, 2));
+    gcm_acc_prod(&lo, &hi, x6, gcm_pow_load(pow_hi, pow_lo, 1));
+    gcm_acc_prod(&lo, &hi, x7, gcm_pow_load(pow_hi, pow_lo, 0));
+    *y = gcm_clmul_reduce(lo, hi);
 }
 
 #if defined(__GNUC__) || defined(__clang__)
