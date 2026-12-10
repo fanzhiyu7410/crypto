@@ -140,6 +140,11 @@ uint32_t bn_add(Bn *r, const Bn *a, const Bn *b)
     uint64_t carry = 0;
     int i;
 
+    if (n == 0) {
+        bn_init(r);
+        return 0;
+    }
+
     for (i = 0; i < n; i++) {
         uint64_t s = carry;
         if (i < a->n)
@@ -149,19 +154,36 @@ uint32_t bn_add(Bn *r, const Bn *a, const Bn *b)
         out[i] = (uint32_t)s;
         carry = s >> 32;
     }
-    out[n] = (uint32_t)carry;
 
-    {
-        int copy = (n < BN_LIMBS) ? n + 1 : BN_LIMBS;
-
-        memcpy(r->limb, out, sizeof(uint32_t) * (size_t)copy);
-        if (copy < BN_LIMBS)
-            memset(r->limb + copy, 0,
-                   sizeof(uint32_t) * (BN_LIMBS - (size_t)copy));
-        r->n = copy;
+    /*
+     * 返回值表示"结果无法装入 BN_LIMBS"。
+     * 若仍有空间, 把进位写入新 limb, 并返回 0 (不是溢出)。
+     * 旧实现把已写入的高位 limb 再当作溢出进位返回, 导致 bn_add_mod 误减。
+     */
+    if (carry != 0) {
+        if (n >= BN_LIMBS) {
+            memcpy(r->limb, out, sizeof(uint32_t) * (size_t)BN_LIMBS);
+            r->n = BN_LIMBS;
+            bn_trim(r);
+            return 1;
+        }
+        out[n] = (uint32_t)carry;
+        memcpy(r->limb, out, sizeof(uint32_t) * (size_t)(n + 1));
+        if (n + 1 < BN_LIMBS)
+            memset(r->limb + n + 1, 0,
+                   sizeof(uint32_t) * (BN_LIMBS - (size_t)(n + 1)));
+        r->n = n + 1;
+        bn_trim(r);
+        return 0;
     }
+
+    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)n);
+    if (n < BN_LIMBS)
+        memset(r->limb + n, 0,
+               sizeof(uint32_t) * (BN_LIMBS - (size_t)n));
+    r->n = n;
     bn_trim(r);
-    return (uint32_t)carry;
+    return 0;
 }
 
 uint32_t bn_sub(Bn *r, const Bn *a, const Bn *b)
@@ -477,8 +499,9 @@ done:
 
 void bn_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m)
 {
-    uint32_t carry = bn_add(r, a, b);
-    if (carry != 0 || bn_cmp(r, m) >= 0)
+    (void)bn_add(r, a, b);
+    /* a,b < m 时 a+b < 2m, 至多减一次; 循环可兜住未约化输入 */
+    while (bn_cmp(r, m) >= 0)
         bn_sub(r, r, m);
 }
 

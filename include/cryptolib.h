@@ -251,6 +251,28 @@ int crypto_key_import_rsa(const CryptoRsaKeyBlob *blob, CryptoKey **key_out);
 int crypto_key_export_rsa(const CryptoKey *key, int is_private,
                           CryptoRsaKeyBlob *blob_out);
 
+/* ECC 坐标/私钥最大字节数 (P-521 = 66) */
+#define CRYPTO_ECC_MAX_BYTES 66
+
+/*
+ * ECC 原始分量 (大端)。
+ * 公钥: qx/qy; 私钥另含 d。曲线由 algorithm 指定。
+ */
+typedef struct {
+    AsymmetricAlgorithm algorithm;
+    uint8_t d[CRYPTO_ECC_MAX_BYTES];
+    size_t  d_len;
+    uint8_t qx[CRYPTO_ECC_MAX_BYTES];
+    size_t  qx_len;
+    uint8_t qy[CRYPTO_ECC_MAX_BYTES];
+    size_t  qy_len;
+    int     has_private;
+} CryptoEccKeyBlob;
+
+int crypto_key_import_ecc(const CryptoEccKeyBlob *blob, CryptoKey **key_out);
+int crypto_key_export_ecc(const CryptoKey *key, int is_private,
+                          CryptoEccKeyBlob *blob_out);
+
 void crypto_key_free(CryptoKey *key);
 AsymmetricAlgorithm crypto_key_algorithm(const CryptoKey *key);
 size_t crypto_key_bits(const CryptoKey *key);
@@ -261,7 +283,7 @@ typedef enum {
     SignaturePKCS1v15= 1,   /* RSA */
     SignaturePSS     = 2,   /* RSA */
     SignatureECDSA   = 3,   /* ECC */
-    SignatureSM2     = 4    /* SM2, 输出 DER 编码的 SEQUENCE{r,s} */
+    SignatureSM2     = 4    /* SM2, 输出定长大端 r||s */
 } SignatureScheme;
 
 typedef struct {

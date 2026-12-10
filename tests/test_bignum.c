@@ -57,7 +57,8 @@ TEST(bignum, add_sub_mul)
     CHECK_OK(parse_bn(&a, "ffffffffffffffffffffffffffffffff"));
     CHECK_OK(parse_bn(&b, "00000000000000000000000000000001"));
 
-    CHECK(bn_add(&r, &a, &b) == 1);
+    /* 进位写入新 limb 时返回 0; 仅当无法装入 BN_LIMBS 才返回 1 */
+    CHECK(bn_add(&r, &a, &b) == 0);
     CHECK(bn_equals_hex(&r, "100000000000000000000000000000000"));
 
     CHECK(bn_sub(&r, &r, &b) == 0);

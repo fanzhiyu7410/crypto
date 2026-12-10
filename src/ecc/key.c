@@ -1,0 +1,157 @@
+#include "ecc/ecc.h"
+
+#include "common/common.h"
+#include "common/mem.h"
+#include "common/random.h"
+
+#include <string.h>
+
+static int store_bn_fixed(const Bn *v, uint8_t *buf, size_t len, size_t *out_len)
+{
+    if (bn_to_bytes(v, buf, len) != 0)
+        return CryptoErrInternal;
+    *out_len = len;
+    return CryptoOK;
+}
+
+static int load_bn(Bn *out, const uint8_t *buf, size_t len, size_t max_len)
+{
+    if (buf == NULL || len == 0 || len > max_len)
+        return CryptoErrParam;
+    if (bn_from_bytes(out, buf, len) != 0)
+        return CryptoErrFormat;
+    return CryptoOK;
+}
+
+void ecc_key_clear(EccKey *key)
+{
+    if (key != NULL)
+        cl_secure_zero(key, sizeof(*key));
+}
+
+int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
+{
+    const EccCurve *curve = ecc_curve_by_algorithm(algorithm);
+    Bn d;
+    int attempt;
+    int rc = CryptoErrInternal;
+
+    if (key == NULL)
+        return CryptoErrParam;
+    if (curve == NULL)
+        return CryptoErrAlgo;
+
+    memset(key, 0, sizeof(*key));
+    key->curve = curve;
+
+    for (attempt = 0; attempt < 128; attempt++) {
+        if (bn_random_below(&d, &curve->n) != CryptoOK)
+            return CryptoErrRandom;
+        if (bn_is_zero(&d))
+            continue;
+
+        rc = ecc_point_mul_g(&key->pub, &d, curve);
+        if (rc != CryptoOK)
+            goto fail;
+        if (ecc_point_is_infinity(&key->pub))
+            continue;
+
+        bn_copy(&key->d, &d);
+        key->has_private = 1;
+        cl_secure_zero(&d, sizeof(d));
+        return CryptoOK;
+    }
+
+fail:
+    cl_secure_zero(&d, sizeof(d));
+    ecc_key_clear(key);
+    return rc;
+}
+
+int ecc_import_blob(const CryptoEccKeyBlob *blob, EccKey *key)
+{
+    const EccCurve *curve;
+    Bn qx, qy;
+    int rc;
+
+    if (blob == NULL || key == NULL)
+        return CryptoErrParam;
+
+    curve = ecc_curve_by_algorithm(blob->algorithm);
+    if (curve == NULL)
+        return CryptoErrAlgo;
+
+    memset(key, 0, sizeof(*key));
+    key->curve = curve;
+
+    rc = load_bn(&qx, blob->qx, blob->qx_len, curve->field_len);
+    if (rc != CryptoOK)
+        return rc;
+    rc = load_bn(&qy, blob->qy, blob->qy_len, curve->field_len);
+    if (rc != CryptoOK)
+        return rc;
+
+    rc = ecc_point_from_affine(&key->pub, &qx, &qy, curve);
+    if (rc != CryptoOK)
+        return rc;
+
+    if (!blob->has_private) {
+        key->has_private = 0;
+        return CryptoOK;
+    }
+
+    rc = load_bn(&key->d, blob->d, blob->d_len, curve->field_len);
+    if (rc != CryptoOK)
+        return rc;
+    if (bn_is_zero(&key->d) || bn_cmp(&key->d, &curve->n) >= 0)
+        return CryptoErrKey;
+
+    {
+        EccPoint check;
+        Bn ax, ay, bx, by;
+
+        rc = ecc_point_mul_g(&check, &key->d, curve);
+        if (rc != CryptoOK)
+            return rc;
+        if (ecc_point_to_affine(&ax, &ay, &check, curve) != CryptoOK ||
+            ecc_point_to_affine(&bx, &by, &key->pub, curve) != CryptoOK)
+            return CryptoErrInternal;
+        if (bn_cmp(&ax, &bx) != 0 || bn_cmp(&ay, &by) != 0)
+            return CryptoErrKey;
+    }
+
+    key->has_private = 1;
+    return CryptoOK;
+}
+
+int ecc_export_blob(const EccKey *key, int is_private, CryptoEccKeyBlob *blob)
+{
+    Bn x, y;
+    int rc;
+
+    if (key == NULL || blob == NULL || key->curve == NULL)
+        return CryptoErrParam;
+    if (is_private && !key->has_private)
+        return CryptoErrKey;
+
+    memset(blob, 0, sizeof(*blob));
+    blob->algorithm = key->curve->algorithm;
+
+    rc = ecc_point_to_affine(&x, &y, &key->pub, key->curve);
+    if (rc != CryptoOK)
+        return rc;
+    rc = store_bn_fixed(&x, blob->qx, key->curve->field_len, &blob->qx_len);
+    if (rc != CryptoOK)
+        return rc;
+    rc = store_bn_fixed(&y, blob->qy, key->curve->field_len, &blob->qy_len);
+    if (rc != CryptoOK)
+        return rc;
+
+    if (!is_private) {
+        blob->has_private = 0;
+        return CryptoOK;
+    }
+
+    blob->has_private = 1;
+    return store_bn_fixed(&key->d, blob->d, key->curve->field_len, &blob->d_len);
+}

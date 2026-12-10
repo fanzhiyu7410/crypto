@@ -1,0 +1,62 @@
+#ifndef CRYPTOLIB_ECC_H
+#define CRYPTOLIB_ECC_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "cryptolib.h"
+#include "bignum/bignum.h"
+
+#define ECC_MAX_FIELD 66
+
+typedef struct {
+    const char *name;
+    AsymmetricAlgorithm algorithm;
+    uint32_t bits;
+    size_t field_len; /* 32 / 48 / 66 */
+    Bn p, a, b, gx, gy, n;
+    Bn mont_a; /* a 的 Montgomery 形式预留; 当前未强制使用 */
+} EccCurve;
+
+typedef struct {
+    Bn x, y, z; /* Jacobian; 无穷远点 z=0 */
+} EccPoint;
+
+typedef struct {
+    const EccCurve *curve;
+    Bn d;
+    EccPoint pub;
+    int has_private;
+} EccKey;
+
+const EccCurve *ecc_curve_by_algorithm(AsymmetricAlgorithm algorithm);
+const EccCurve *ecc_curve_by_bits(uint32_t bits);
+
+void ecc_point_set_infinity(EccPoint *p);
+int ecc_point_is_infinity(const EccPoint *p);
+int ecc_point_from_affine(EccPoint *out, const Bn *x, const Bn *y,
+                          const EccCurve *curve);
+int ecc_point_to_affine(Bn *x, Bn *y, const EccPoint *p, const EccCurve *curve);
+int ecc_point_on_curve(const Bn *x, const Bn *y, const EccCurve *curve);
+int ecc_point_double(EccPoint *r, const EccPoint *p, const EccCurve *curve);
+int ecc_point_add(EccPoint *r, const EccPoint *p, const EccPoint *q,
+                  const EccCurve *curve);
+int ecc_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
+                  const EccCurve *curve);
+int ecc_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve);
+
+int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm);
+void ecc_key_clear(EccKey *key);
+int ecc_import_blob(const CryptoEccKeyBlob *blob, EccKey *key);
+int ecc_export_blob(const EccKey *key, int is_private, CryptoEccKeyBlob *blob);
+
+int ecc_sign(const EccKey *key, DigestAlgorithm digest,
+             const uint8_t *msg, size_t msg_len,
+             uint8_t *sig, size_t sig_cap, size_t *sig_len);
+int ecc_verify(const EccKey *key, DigestAlgorithm digest,
+               const uint8_t *msg, size_t msg_len,
+               const uint8_t *sig, size_t sig_len);
+int ecc_agree(const EccKey *my_private, const EccKey *peer_public,
+              uint8_t *secret, size_t secret_cap, size_t *secret_len);
+
+#endif /* CRYPTOLIB_ECC_H */

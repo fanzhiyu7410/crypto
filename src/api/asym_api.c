@@ -1,15 +1,26 @@
 #include "cryptolib.h"
 
 #include "common/mem.h"
+#include "ecc/ecc.h"
 #include "rsa/rsa.h"
 
 #include <stdlib.h>
 #include <string.h>
 
+typedef enum {
+    KeyKindNone = 0,
+    KeyKindRsa = 1,
+    KeyKindEcc = 2
+} KeyKind;
+
 struct CryptoKey {
     AsymmetricAlgorithm algorithm;
     uint32_t bits;
-    RsaKey rsa;
+    KeyKind kind;
+    union {
+        RsaKey rsa;
+        EccKey ecc;
+    } u;
 };
 
 static uint32_t default_rsa_bits(AsymmetricAlgorithm algorithm)
@@ -28,7 +39,7 @@ static uint32_t default_rsa_bits(AsymmetricAlgorithm algorithm)
     }
 }
 
-static AsymmetricAlgorithm algorithm_for_bits(uint32_t bits)
+static AsymmetricAlgorithm rsa_algorithm_for_bits(uint32_t bits)
 {
     if (bits >= 4096)
         return AsymmetricRSA4096;
@@ -39,37 +50,71 @@ static AsymmetricAlgorithm algorithm_for_bits(uint32_t bits)
     return AsymmetricRSA1024;
 }
 
+static int is_ecc_algorithm(AsymmetricAlgorithm algorithm)
+{
+    return algorithm == AsymmetricECC256 || algorithm == AsymmetricECC384 ||
+           algorithm == AsymmetricECC512;
+}
+
 int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
                         CryptoKey **key_out)
 {
     CryptoKey *key;
-    uint32_t rsa_bits;
     int rc;
 
     if (key_out == NULL)
         return CryptoErrParam;
     *key_out = NULL;
 
-    rsa_bits = default_rsa_bits(algorithm);
-    if (rsa_bits == 0)
-        return CryptoErrNotSupported;
-    if (bits == 0)
-        bits = rsa_bits;
-
     key = (CryptoKey *)calloc(1, sizeof(*key));
     if (key == NULL)
         return CryptoErrInternal;
 
-    rc = rsa_generate(&key->rsa, bits);
-    if (rc != CryptoOK) {
-        free(key);
-        return rc;
+    if (is_ecc_algorithm(algorithm)) {
+        const EccCurve *curve = ecc_curve_by_algorithm(algorithm);
+
+        if (curve == NULL) {
+            free(key);
+            return CryptoErrAlgo;
+        }
+        if (bits != 0 && bits != curve->bits &&
+            !(algorithm == AsymmetricECC512 && bits == 512)) {
+            free(key);
+            return CryptoErrParam;
+        }
+        rc = ecc_generate(&key->u.ecc, algorithm);
+        if (rc != CryptoOK) {
+            free(key);
+            return rc;
+        }
+        key->kind = KeyKindEcc;
+        key->algorithm = algorithm;
+        key->bits = curve->bits;
+        *key_out = key;
+        return CryptoOK;
     }
 
-    key->algorithm = algorithm_for_bits(key->rsa.bits);
-    key->bits = key->rsa.bits;
-    *key_out = key;
-    return CryptoOK;
+    {
+        uint32_t rsa_bits = default_rsa_bits(algorithm);
+
+        if (rsa_bits == 0) {
+            free(key);
+            return CryptoErrNotSupported;
+        }
+        if (bits == 0)
+            bits = rsa_bits;
+
+        rc = rsa_generate(&key->u.rsa, bits);
+        if (rc != CryptoOK) {
+            free(key);
+            return rc;
+        }
+        key->kind = KeyKindRsa;
+        key->algorithm = rsa_algorithm_for_bits(key->u.rsa.bits);
+        key->bits = key->u.rsa.bits;
+        *key_out = key;
+        return CryptoOK;
+    }
 }
 
 int crypto_key_import_rsa(const CryptoRsaKeyBlob *blob, CryptoKey **key_out)
@@ -85,14 +130,15 @@ int crypto_key_import_rsa(const CryptoRsaKeyBlob *blob, CryptoKey **key_out)
     if (key == NULL)
         return CryptoErrInternal;
 
-    rc = rsa_import_blob(blob, &key->rsa);
+    rc = rsa_import_blob(blob, &key->u.rsa);
     if (rc != CryptoOK) {
         free(key);
         return rc;
     }
 
-    key->bits = key->rsa.bits;
-    key->algorithm = algorithm_for_bits(key->bits);
+    key->kind = KeyKindRsa;
+    key->bits = key->u.rsa.bits;
+    key->algorithm = rsa_algorithm_for_bits(key->bits);
     *key_out = key;
     return CryptoOK;
 }
@@ -102,7 +148,45 @@ int crypto_key_export_rsa(const CryptoKey *key, int is_private,
 {
     if (key == NULL || blob_out == NULL)
         return CryptoErrParam;
-    return rsa_export_blob(&key->rsa, is_private, blob_out);
+    if (key->kind != KeyKindRsa)
+        return CryptoErrKey;
+    return rsa_export_blob(&key->u.rsa, is_private, blob_out);
+}
+
+int crypto_key_import_ecc(const CryptoEccKeyBlob *blob, CryptoKey **key_out)
+{
+    CryptoKey *key;
+    int rc;
+
+    if (blob == NULL || key_out == NULL)
+        return CryptoErrParam;
+    *key_out = NULL;
+
+    key = (CryptoKey *)calloc(1, sizeof(*key));
+    if (key == NULL)
+        return CryptoErrInternal;
+
+    rc = ecc_import_blob(blob, &key->u.ecc);
+    if (rc != CryptoOK) {
+        free(key);
+        return rc;
+    }
+
+    key->kind = KeyKindEcc;
+    key->algorithm = blob->algorithm;
+    key->bits = key->u.ecc.curve->bits;
+    *key_out = key;
+    return CryptoOK;
+}
+
+int crypto_key_export_ecc(const CryptoKey *key, int is_private,
+                          CryptoEccKeyBlob *blob_out)
+{
+    if (key == NULL || blob_out == NULL)
+        return CryptoErrParam;
+    if (key->kind != KeyKindEcc)
+        return CryptoErrKey;
+    return ecc_export_blob(&key->u.ecc, is_private, blob_out);
 }
 
 void crypto_key_free(CryptoKey *key)
@@ -184,10 +268,19 @@ int crypto_sign(const CryptoKey *key, const SignatureParams *params,
     scheme = resolve_scheme(key, defaults.scheme);
     salt_len = defaults.salt_len;
 
-    if (scheme == SignaturePKCS1v15 || scheme == SignaturePSS)
-        return rsa_sign_msg(&key->rsa, scheme, digest, salt_len,
+    if (scheme == SignaturePKCS1v15 || scheme == SignaturePSS) {
+        if (key->kind != KeyKindRsa)
+            return CryptoErrKey;
+        return rsa_sign_msg(&key->u.rsa, scheme, digest, salt_len,
                             (const uint8_t *)msg, msg_len,
                             (uint8_t *)sig, sig_cap, sig_len);
+    }
+    if (scheme == SignatureECDSA) {
+        if (key->kind != KeyKindEcc)
+            return CryptoErrKey;
+        return ecc_sign(&key->u.ecc, digest, (const uint8_t *)msg, msg_len,
+                        (uint8_t *)sig, sig_cap, sig_len);
+    }
     return CryptoErrNotSupported;
 }
 
@@ -212,10 +305,19 @@ int crypto_verify(const CryptoKey *key, const SignatureParams *params,
     scheme = resolve_scheme(key, defaults.scheme);
     salt_len = defaults.salt_len;
 
-    if (scheme == SignaturePKCS1v15 || scheme == SignaturePSS)
-        return rsa_verify_msg(&key->rsa, scheme, digest, salt_len,
+    if (scheme == SignaturePKCS1v15 || scheme == SignaturePSS) {
+        if (key->kind != KeyKindRsa)
+            return CryptoErrKey;
+        return rsa_verify_msg(&key->u.rsa, scheme, digest, salt_len,
                               (const uint8_t *)msg, msg_len,
                               (const uint8_t *)sig, sig_len);
+    }
+    if (scheme == SignatureECDSA) {
+        if (key->kind != KeyKindEcc)
+            return CryptoErrKey;
+        return ecc_verify(&key->u.ecc, digest, (const uint8_t *)msg, msg_len,
+                          (const uint8_t *)sig, sig_len);
+    }
     return CryptoErrNotSupported;
 }
 
@@ -230,6 +332,8 @@ int crypto_public_encrypt(const CryptoKey *key,
 
     if (key == NULL || out == NULL || out_len == NULL)
         return CryptoErrParam;
+    if (key->kind != KeyKindRsa)
+        return CryptoErrNotSupported;
 
     if (params != NULL)
         defaults = *params;
@@ -245,7 +349,7 @@ int crypto_public_encrypt(const CryptoKey *key,
     if (padding == AsymmetricPaddingSM2)
         return CryptoErrNotSupported;
 
-    return rsa_encrypt_msg(&key->rsa, padding, digest,
+    return rsa_encrypt_msg(&key->u.rsa, padding, digest,
                            defaults.label, defaults.label_len,
                            (const uint8_t *)in, in_len,
                            (uint8_t *)out, out_cap, out_len);
@@ -262,6 +366,8 @@ int crypto_private_decrypt(const CryptoKey *key,
 
     if (key == NULL || in == NULL || out == NULL || out_len == NULL)
         return CryptoErrParam;
+    if (key->kind != KeyKindRsa)
+        return CryptoErrNotSupported;
 
     if (params != NULL)
         defaults = *params;
@@ -277,7 +383,7 @@ int crypto_private_decrypt(const CryptoKey *key,
     if (padding == AsymmetricPaddingSM2)
         return CryptoErrNotSupported;
 
-    return rsa_decrypt_msg(&key->rsa, padding, digest,
+    return rsa_decrypt_msg(&key->u.rsa, padding, digest,
                            defaults.label, defaults.label_len,
                            (const uint8_t *)in, in_len,
                            (uint8_t *)out, out_cap, out_len);
@@ -286,10 +392,10 @@ int crypto_private_decrypt(const CryptoKey *key,
 int crypto_agree(const CryptoKey *my_private, const CryptoKey *peer_public,
                  void *secret, size_t secret_cap, size_t *secret_len)
 {
-    (void)my_private;
-    (void)peer_public;
-    (void)secret;
-    (void)secret_cap;
-    (void)secret_len;
-    return CryptoErrNotSupported;
+    if (my_private == NULL || peer_public == NULL)
+        return CryptoErrParam;
+    if (my_private->kind != KeyKindEcc || peer_public->kind != KeyKindEcc)
+        return CryptoErrNotSupported;
+    return ecc_agree(&my_private->u.ecc, &peer_public->u.ecc,
+                     (uint8_t *)secret, secret_cap, secret_len);
 }

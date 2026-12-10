@@ -455,7 +455,7 @@ TEST(rsa, errors)
               CryptoErrParam);
     {
         CryptoKey *tmp = NULL;
-        CHECK_ERR(crypto_key_generate(AsymmetricECC256, 0, &tmp),
+        CHECK_ERR(crypto_key_generate(AsymmetricSM2, 0, &tmp),
                   CryptoErrNotSupported);
         CHECK(tmp == NULL);
     }
