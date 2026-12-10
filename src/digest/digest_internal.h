@@ -91,6 +91,10 @@ size_t cl_sha512_update_hw(uint64_t h[8], const uint8_t *data, size_t len);
 /* 双缓冲：同时哈希两条等长消息（提高 ILP；不加速单流） */
 void cl_sha512_mb2(const uint8_t *data0, const uint8_t *data1, size_t len,
                    uint8_t out0[64], uint8_t out1[64]);
+/* 4 路 AVX2 SIMD 多缓冲；无 AVX2 时回退为两对 mb2 */
+void cl_sha512_mb4(const uint8_t *d0, const uint8_t *d1, const uint8_t *d2,
+                   const uint8_t *d3, size_t len, uint8_t out0[64],
+                   uint8_t out1[64], uint8_t out2[64], uint8_t out3[64]);
 void sha512_update(DigestCtx *ctx, const uint8_t *data, size_t len);
 void sha512_final(DigestCtx *ctx, uint8_t *out);
 

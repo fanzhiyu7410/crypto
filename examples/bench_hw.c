@@ -379,7 +379,7 @@ int main(int argc, char **argv)
            (native & CL_CPU_SSSE3) ? "yes" : "no",
            (native & CL_CPU_AVX2) ? "yes" : "no",
            (native & CL_CPU_BMI2) ? "yes" : "no");
-    printf("Accel: AES-NI / SHA-NI / PCLMUL; SHA-512 asm(BMI2); SM4=T-table\n");
+    printf("Accel: AES-NI / SHA-NI / PCLMUL; SHA-512 asm/mb4-AVX2; SM4=T-table\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
 
     out_cap = bytes + 32;
@@ -456,6 +456,63 @@ int main(int argc, char **argv)
             print_mibs("mb2 interleaved", bytes * 2u, digest_rounds, t1 - t0);
             free(data2);
         }
+    }
+    /* 4 路 AVX2：四条独立 8MiB；吞吐按 4*bytes 计 */
+    {
+        uint8_t *d[4];
+        uint8_t o[4][64], c[4][64];
+        size_t ol = 0;
+        int r, k;
+        double t0, t1;
+        int ok = 1;
+
+        d[0] = data;
+        d[1] = d[2] = d[3] = NULL;
+        for (k = 1; k < 4; k++) {
+            d[k] = (uint8_t *)malloc(bytes);
+            if (d[k] == NULL)
+                ok = 0;
+            else {
+                fill_pattern(d[k], bytes);
+                d[k][0] ^= (uint8_t)(0x11u * (unsigned)k);
+            }
+        }
+        if (ok) {
+            cl_cpu_features_override(0, 0);
+            for (k = 0; k < 4; k++)
+                (void)crypto_digest(DigestSHA512, d[k], bytes, c[k], 64, &ol);
+            cl_sha512_mb4(d[0], d[1], d[2], d[3], bytes, o[0], o[1], o[2],
+                          o[3]);
+            for (k = 0; k < 4; k++) {
+                if (memcmp(o[k], c[k], 64) != 0)
+                    ok = 0;
+            }
+            printf("  %-28s %s\n", "mb4-avx2-check",
+                   ok ? "ok" : "FAIL (mismatch)");
+
+            t0 = now_sec();
+            for (r = 0; r < digest_rounds; r++) {
+                for (k = 0; k < 4; k++)
+                    (void)crypto_digest(DigestSHA512, d[k], bytes, c[k], 64,
+                                        &ol);
+            }
+            t1 = now_sec();
+            print_mibs("4x sequential", bytes * 4u, digest_rounds, t1 - t0);
+
+            if (native & CL_CPU_AVX2) {
+                cl_cpu_features_override(1, CL_CPU_AVX2);
+                t0 = now_sec();
+                for (r = 0; r < digest_rounds; r++)
+                    cl_sha512_mb4(d[0], d[1], d[2], d[3], bytes, o[0], o[1],
+                                  o[2], o[3]);
+                t1 = now_sec();
+                print_mibs("mb4 AVX2", bytes * 4u, digest_rounds, t1 - t0);
+            } else {
+                printf("  %-28s %s\n", "mb4 AVX2", "unavailable");
+            }
+        }
+        for (k = 1; k < 4; k++)
+            free(d[k]);
     }
 
     printf("\n[SM3]\n");

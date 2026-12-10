@@ -81,7 +81,8 @@ cmake --build build --target bench_hw
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
 | SHA-256 | **1071.2** | 134.3 | SHA-NI **855.3** |
-| SHA-512 | **492.9** | ~231 | x64-asm-BMI2 ~256（约 +10%，长测接近噪声；仍约 0.5× OpenSSL） |
+| SHA-512 单流 | **492.9** | ~445 | x64-asm ~456（接近噪声） |
+| SHA-512 4×批量 | — | 4×顺序 ~432 | **mb4 AVX2 ~1174**（约 2.7×） |
 | SM3 | **112.3** | 97.5 | n/a |
 | HMAC-SHA256 | **1124.3** | 129.3 | SHA-NI **734.0** |
 
@@ -143,7 +144,7 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. SHA-256 / HMAC 在 **SHA-NI + 多块压缩** 后约 OpenSSL 的 **0.75×**；二者彼此接近，短时 bench 不要解读为 HMAC 更慢。
-3. SM3 软件已接近 OpenSSL（约 **0.9×**）。SHA-512：自研 **x64 BMI2 汇编**相对纯软仅小幅/接近噪声；**双缓冲交错**（`cl_sha512_mb2`）相对「两条顺序摘要」本机无提升（正确性已核对）。相对 OpenSSL 仍约 **0.5×**，再要明显接近需更激进的多路 SIMD asm（如 4/8-buffer AVX）。
+3. SM3 软件已接近 OpenSSL（约 **0.9×**）。SHA-512 单流（含 x64 汇编）仍约 OpenSSL **0.5×**。**4 路 AVX2 多缓冲**（`cl_sha512_mb4`）在四条独立 8 MiB 上约 **1174 MiB/s** 总吞吐，相对 4×顺序约 **432 MiB/s** 约 **2.7×**（正确性已核对）；这是批量场景收益，不加速单条消息。
 4. AES 软件仍明显慢于 OpenSSL 纯软（朴素轮 vs 查表/汇编）；AES-NI 路径约 OpenSSL 的 1/8–1/10（OpenSSL 还有多块并行等）。
 5. 纯软场景下 OpenSSL **SM4 ≈ AES-128-CTR**；本库 SM4 T 表约 70 MiB/s，与 OpenSSL SM4 接近（约 0.75×）。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
@@ -169,3 +170,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | 尝试 SHA-512 BMI2-RORX；确认无稳定收益后关闭（与 AVX2 占位一并禁用） |
 | 2026-12-10 | SHA-512 自研 x64 汇编（BMI2 RORX）；步骤1单流对比后再做多缓冲 |
 | 2026-12-10 | SHA-512 双缓冲交错（步骤2）：正确，本机相对 2×顺序无吞吐收益 |
+| 2026-12-10 | SHA-512 4 路 AVX2 多缓冲：相对 4×顺序约 2.7× 总吞吐 |
