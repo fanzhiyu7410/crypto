@@ -23,8 +23,8 @@ typedef struct {
     Mont order_mont; /* 曲线阶 n 的 Montgomery（标量运算） */
     Bn mont_a;       /* a 的 Montgomery 形式 */
     int a_is_minus3; /* NIST/SM2 常见 a≡-3 (mod p) */
-    /* 固定基 G 的 4-bit 窗口表（Montgomery Jacobian）：i*G, i=0..15 */
-    EccPoint g_win[16];
+    /* 固定基 G 的 5-bit 窗口表（Montgomery Jacobian）：i*G, i=0..31 */
+    EccPoint g_win[32];
     int g_win_ready;
 } EccCurve;
 

@@ -272,7 +272,8 @@ int ecc_point_add(EccPoint *r, const EccPoint *p, const EccPoint *q,
 int ecc_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
                   const EccCurve *curve)
 {
-    enum { WIN = 4, TAB = 1 << WIN };
+    /* 5-bit 窗口：预计算 1P..31P */
+    enum { WIN = 5, TAB = 1 << WIN };
     EccPoint base_aff, base_m, acc, tmp, tab[TAB];
     Bn kx, ky;
     int bits;
@@ -367,7 +368,7 @@ int ecc_build_g_window(EccCurve *c)
 
     jac_set_inf(&c->g_win[0]);
     c->g_win[1] = g_m;
-    for (t = 2; t < 16; t++) {
+    for (t = 2; t < 32; t++) {
         if (jac_add_mont(&c->g_win[t], &c->g_win[t - 1], &g_m, c) != CryptoOK)
             return -1;
     }
@@ -378,7 +379,7 @@ int ecc_build_g_window(EccCurve *c)
 static int scalar_mul_with_tab(EccPoint *r_m, const Bn *k, const EccPoint *tab,
                                const EccCurve *curve)
 {
-    enum { WIN = 4, TAB = 1 << WIN };
+    enum { WIN = 5, TAB = 1 << WIN };
     EccPoint acc, tmp;
     int bits;
     int i;

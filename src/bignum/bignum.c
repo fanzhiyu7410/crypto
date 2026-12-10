@@ -723,8 +723,11 @@ static void mont_reduce_cond(uint32_t *r, const uint32_t *t, const uint32_t *m,
     }
 
 CL_MONT_INNER(8)  /* P-256 / SM2 */
-CL_MONT_INNER(16) /* P-521 附近 / 512-bit */
-CL_MONT_INNER(64) /* RSA-2048 */
+CL_MONT_INNER(12) /* P-384 */
+CL_MONT_INNER(16) /* 512-bit */
+CL_MONT_INNER(17) /* P-521 */
+CL_MONT_INNER(32) /* RSA-2048 CRT 半模 */
+CL_MONT_INNER(64) /* RSA-2048 全模 */
 
 #undef CL_MONT_INNER
 
@@ -738,8 +741,20 @@ static void mont_mul_raw(uint32_t *r, const uint32_t *a, const uint32_t *b,
         mont_mul_raw_8(r, a, b, m, n0inv);
         return;
     }
+    if (n == 12) {
+        mont_mul_raw_12(r, a, b, m, n0inv);
+        return;
+    }
     if (n == 16) {
         mont_mul_raw_16(r, a, b, m, n0inv);
+        return;
+    }
+    if (n == 17) {
+        mont_mul_raw_17(r, a, b, m, n0inv);
+        return;
+    }
+    if (n == 32) {
+        mont_mul_raw_32(r, a, b, m, n0inv);
         return;
     }
     if (n == 64) {
@@ -818,15 +833,21 @@ int mont_init(Mont *ctx, const Bn *m)
     return CryptoOK;
 }
 
+static void mont_store(Bn *r, const uint32_t *out, int n)
+{
+    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)n);
+    if (n < BN_LIMBS)
+        memset(r->limb + n, 0, sizeof(uint32_t) * (size_t)(BN_LIMBS - n));
+    r->n = n;
+    bn_trim(r); /* 与旧路径一致：高位 0 时收缩 n，供 bn_cmp/equals */
+}
+
 void mont_to(Bn *r, const Bn *a, const Mont *ctx)
 {
     uint32_t out[BN_LIMBS];
     mont_mul_raw(out, a->limb, ctx->rr.limb, ctx->mod.limb, ctx->n,
                  ctx->n0inv);
-    bn_init(r);
-    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)ctx->n);
-    r->n = ctx->n;
-    bn_trim(r);
+    mont_store(r, out, ctx->n);
 }
 
 void mont_from(Bn *r, const Bn *a, const Mont *ctx)
@@ -837,24 +858,19 @@ void mont_from(Bn *r, const Bn *a, const Mont *ctx)
     memset(one, 0, sizeof(one));
     one[0] = 1;
     mont_mul_raw(out, a->limb, one, ctx->mod.limb, ctx->n, ctx->n0inv);
-    bn_init(r);
-    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)ctx->n);
-    r->n = ctx->n;
-    bn_trim(r);
+    mont_store(r, out, ctx->n);
 }
 
 void mont_mul(Bn *r, const Bn *a, const Bn *b, const Mont *ctx)
 {
     uint32_t out[BN_LIMBS];
     mont_mul_raw(out, a->limb, b->limb, ctx->mod.limb, ctx->n, ctx->n0inv);
-    bn_init(r);
-    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)ctx->n);
-    r->n = ctx->n;
-    bn_trim(r);
+    mont_store(r, out, ctx->n);
 }
 
 void mont_sqr(Bn *r, const Bn *a, const Mont *ctx)
 {
+    /* 专用平方可再挖；先复用 mul，保证正确性 */
     mont_mul(r, a, a, ctx);
 }
 
@@ -875,8 +891,8 @@ void mont_set_one(Bn *r, const Mont *ctx)
 
 int bn_mod_exp(Bn *r, const Bn *base, const Bn *exp, const Bn *m)
 {
-    /* 5-bit 滑动窗口：预计算奇数倍 base^{1,3,...,31} */
-    enum { WIN = 5, TAB = 1 << (WIN - 1) };
+    /* 6-bit 滑动窗口：预计算奇数倍 base^{1,3,...,63} */
+    enum { WIN = 6, TAB = 1 << (WIN - 1) };
     Mont ctx;
     Bn base_m;
     Bn base2;
