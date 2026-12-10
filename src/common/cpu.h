@@ -6,7 +6,16 @@
 #define CL_CPU_AESNI (1u << 0)
 #define CL_CPU_SHANI (1u << 1)
 
-/* 惰性探测并缓存；非 x86 恒为 0 */
+/* 惰性探测并缓存；非 x86 恒为 0。可被 override 覆盖。 */
 uint32_t cl_cpu_features(void);
+
+/* 始终返回本机探测结果（不受 override 影响） */
+uint32_t cl_cpu_features_native(void);
+
+/*
+ * 覆盖 cl_cpu_features 返回值（供 benchmark / 测试）。
+ * enabled=0 恢复自动探测；enabled!=0 时返回 features。
+ */
+void cl_cpu_features_override(int enabled, uint32_t features);
 
 #endif /* CRYPTOLIB_CPU_H */

@@ -2,6 +2,8 @@
 
 static uint32_t g_features;
 static int g_features_ready;
+static int g_override_enabled;
+static uint32_t g_override_features;
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 
@@ -58,11 +60,24 @@ static uint32_t detect_x86(void)
 
 #endif
 
-uint32_t cl_cpu_features(void)
+uint32_t cl_cpu_features_native(void)
 {
     if (!g_features_ready) {
         g_features = detect_x86();
         g_features_ready = 1;
     }
     return g_features;
+}
+
+void cl_cpu_features_override(int enabled, uint32_t features)
+{
+    g_override_enabled = enabled ? 1 : 0;
+    g_override_features = features;
+}
+
+uint32_t cl_cpu_features(void)
+{
+    if (g_override_enabled)
+        return g_override_features;
+    return cl_cpu_features_native();
 }
