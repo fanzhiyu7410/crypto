@@ -99,9 +99,11 @@ MD5、SHA-1、RSA-1024 仅为兼容性保留，不应在新系统中使用。
 **SHA-NI**（SHA-256 压缩）与 **PCLMULQDQ**（GCM GHASH），否则自动回退纯 C。
 不改变任何公共 API 语义。
 
-吞吐对比（SHA-256 + AES-128 ECB/CBC/CTR/GCM；默认 16 MiB × 3 轮）：
+完整基准（摘要/MAC/AES·SM4/RSA/ECC/SM2/Ed25519/X25519；默认 8 MiB）：
 
 ```bash
 cmake --build build --target bench_hw
-./build/examples/bench_hw          # 或 bench_hw 67108864
+./build/examples/bench_hw          # optional: bench_hw 16777216
 ```
+
+输出为 ASCII，避免 Windows 控制台中文乱码。有硬件加速的项会对比 software vs HW。
