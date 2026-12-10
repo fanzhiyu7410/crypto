@@ -3,6 +3,7 @@
 #include "common/common.h"
 #include "common/mem.h"
 #include "digest/digest_internal.h"
+#include "ecc/fe256.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -219,8 +220,12 @@ int sm2_sign(const EccKey *key,
 
         /* d ∈ [1,n-2] ⇒ 1+d ∈ [2,n-1]，无需再 mod */
         bn_add_u32(&tmp, &key->d, 1);
-        if (bn_mod_inverse(&inv, &tmp, &curve->n) != 0)
+        if (fe256_curve_ok(curve)) {
+            if (fe256_order_inv(&inv, &tmp, curve) != 0)
+                return CryptoErrInternal;
+        } else if (bn_mod_inverse(&inv, &tmp, &curve->n) != 0) {
             return CryptoErrInternal;
+        }
 
         if (bn_mod_mul(&rk, &r, &key->d, &curve->n) != 0)
             return CryptoErrInternal;

@@ -14,4 +14,9 @@ int fe256_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
                      const Bn *k2, const EccPoint *p2, const EccCurve *curve);
 int fe256_build_g_window(const EccCurve *curve);
 
+/* 阶 n 上：r = a^{-1} mod n（普通域）；失败返回 -1 */
+int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve);
+/* 将 0≤a<p 的域元素约到 mod n（P-256/SM2 上通常至多一次减 n） */
+int fe256_reduce_to_order(Bn *r, const Bn *a, const EccCurve *curve);
+
 #endif /* CRYPTOLIB_FE256_H */

@@ -94,6 +94,17 @@ static int fe_is_zero(const Fe *a)
     return (a->v[0] | a->v[1] | a->v[2] | a->v[3]) == 0;
 }
 
+static int fe_eq(const Fe *a, const uint64_t b[4])
+{
+    return a->v[0] == b[0] && a->v[1] == b[1] && a->v[2] == b[2] &&
+           a->v[3] == b[3];
+}
+
+static int jac_is_affine(const Jac *p, const FeCtx *c)
+{
+    return fe_eq(&p->z, c->one);
+}
+
 static void fe_add(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
     uint64_t t[5];
@@ -364,23 +375,6 @@ static void fe_inv(Fe *r, const Fe *a, const FeCtx *c)
     *r = acc;
 }
 
-static int jac_to_affine_fe(Jac *p, const FeCtx *c)
-{
-    Fe zinv, z2, z3, xr, yr;
-
-    if (jac_is_inf(p))
-        return 0;
-    fe_inv(&zinv, &p->z, c);
-    fe_sqr(&z2, &zinv, c);
-    fe_mul(&z3, &z2, &zinv, c);
-    fe_mul(&xr, &p->x, &z2, c);
-    fe_mul(&yr, &p->y, &z3, c);
-    p->x = xr;
-    p->y = yr;
-    p->z = *(const Fe *)c->one; /* Z = R → 仿射 Mont */
-    return 0;
-}
-
 static int jac_to_affine_bn(Bn *x, Bn *y, const Jac *p, const FeCtx *c)
 {
     Fe zinv, z2, z3, xr, yr, xn, yn;
@@ -427,6 +421,48 @@ static int load_affine_mont(Jac *out, const EccPoint *p, const EccCurve *curve,
     return 0;
 }
 
+/* 表项仿射化（Montgomery 批量求逆，一次 fe_inv） */
+static void batch_affine(Jac *tab, int n, const FeCtx *c)
+{
+    Fe acc[64];
+    Fe inv, zinv, z2, z3, xr, yr;
+    int idx[64];
+    int m = 0;
+    int i;
+
+    for (i = 0; i < n && m < 64; i++) {
+        if (jac_is_inf(&tab[i]))
+            continue;
+        idx[m] = i;
+        if (m == 0)
+            acc[0] = tab[i].z;
+        else
+            fe_mul(&acc[m], &acc[m - 1], &tab[i].z, c);
+        m++;
+    }
+    if (m == 0)
+        return;
+
+    fe_inv(&inv, &acc[m - 1], c);
+    for (i = m - 1; i >= 0; i--) {
+        Jac *p = &tab[idx[i]];
+
+        if (i == 0)
+            zinv = inv;
+        else {
+            fe_mul(&zinv, &inv, &acc[i - 1], c);
+            fe_mul(&inv, &inv, &p->z, c);
+        }
+        fe_sqr(&z2, &zinv, c);
+        fe_mul(&z3, &z2, &zinv, c);
+        fe_mul(&xr, &p->x, &z2, c);
+        fe_mul(&yr, &p->y, &z3, c);
+        p->x = xr;
+        p->y = yr;
+        p->z = *(const Fe *)c->one;
+    }
+}
+
 static int scalar_mul_tab(Jac *out, const Bn *k, const Jac *tab, int win,
                           const FeCtx *c)
 {
@@ -467,7 +503,10 @@ static int scalar_mul_tab(Jac *out, const Bn *k, const Jac *tab, int win,
                 val = (val << 1) | bn_get_bit(k, s);
             }
             if (val > 0 && val < tab_n) {
-                jac_add(nxt, cur, &tab[val], c);
+                if (jac_is_affine(&tab[val], c))
+                    jac_add_mixed(nxt, cur, &tab[val], c);
+                else
+                    jac_add(nxt, cur, &tab[val], c);
                 swp = cur;
                 cur = nxt;
                 nxt = swp;
@@ -543,11 +582,17 @@ int fe256_build_g_window(const EccCurve *curve)
                 tab[i] = tmp;
             }
         }
-        if (jac_to_affine_fe(&tab[i], &ctx) != 0)
-            return -1;
     }
+    batch_affine(tab, COMB_TAB, &ctx);
     *ready = 1;
     return 0;
+}
+
+static int comb_digit(const Bn *k, int j)
+{
+    return bn_get_bit(k, j) | (bn_get_bit(k, j + COMB_SPAN) << 1) |
+           (bn_get_bit(k, j + 2 * COMB_SPAN) << 2) |
+           (bn_get_bit(k, j + 3 * COMB_SPAN) << 3);
 }
 
 static int scalar_mul_g_comb(Jac *out, const Bn *k, const Jac *tab,
@@ -555,15 +600,21 @@ static int scalar_mul_g_comb(Jac *out, const Bn *k, const Jac *tab,
 {
     Jac acc, tmp, *cur, *nxt, *swp;
     int j;
+    int started = 0;
 
     jac_inf(&acc);
     cur = &acc;
     nxt = &tmp;
     for (j = COMB_SPAN - 1; j >= 0; j--) {
-        int idx = bn_get_bit(k, j) | (bn_get_bit(k, j + COMB_SPAN) << 1) |
-                  (bn_get_bit(k, j + 2 * COMB_SPAN) << 2) |
-                  (bn_get_bit(k, j + 3 * COMB_SPAN) << 3);
+        int idx = comb_digit(k, j);
 
+        if (!started) {
+            if (idx == 0)
+                continue;
+            *cur = tab[idx];
+            started = 1;
+            continue;
+        }
         jac_dbl(nxt, cur, c);
         swp = cur;
         cur = nxt;
@@ -575,6 +626,8 @@ static int scalar_mul_g_comb(Jac *out, const Bn *k, const Jac *tab,
             nxt = swp;
         }
     }
+    if (!started)
+        jac_inf(cur);
     *out = *cur;
     return 0;
 }
@@ -627,9 +680,10 @@ int fe256_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
         return CryptoErrInternal;
 
     jac_inf(&tab[0]);
-    tab[1] = base;
+    tab[1] = base; /* 仿射，可走混合加点 */
     for (t = 2; t < VTAB; t++)
         jac_add(&tab[t], &tab[t - 1], &base, &ctx);
+    /* 单次可变基：整表仿射化成本 > 混合加点收益，仅 tab[1] 用 mixed */
 
     if (scalar_mul_tab(&acc, k, tab, VWIN, &ctx) != 0)
         return CryptoErrInternal;
@@ -684,6 +738,7 @@ int fe256_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
             jac_add(&tab[a * JN + b], &tab[a * JN + 0], &tab[0 * JN + b],
                     &ctx);
     }
+    /* 基点 1*P1 / 1*P2 为仿射；其余保持 Jacobian，加点时按 Z 选择 mixed */
 
     bits = bn_bitlen(k1);
     i = bn_bitlen(k2);
@@ -709,7 +764,10 @@ int fe256_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
             nxt = swp;
         }
         if (idx != 0) {
-            jac_add(nxt, cur, &tab[idx], &ctx);
+            if (jac_is_affine(&tab[idx], &ctx))
+                jac_add_mixed(nxt, cur, &tab[idx], &ctx);
+            else
+                jac_add(nxt, cur, &tab[idx], &ctx);
             swp = cur;
             cur = nxt;
             nxt = swp;
@@ -723,4 +781,45 @@ int fe256_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
     bn_set_u32(&r->z, 1);
     cl_secure_zero(tab, sizeof(tab));
     return CryptoOK;
+}
+
+static void ctx_from_order(FeCtx *c, const EccCurve *curve)
+{
+    fe_from_bn((Fe *)c->mod, &curve->order_mont.mod);
+    fe_from_bn((Fe *)c->rr, &curve->order_mont.rr);
+    fe_from_bn((Fe *)c->one, &curve->order_mont.one);
+    c->n0 = curve->order_mont.n0inv64;
+    if (c->n0 == 0)
+        c->n0 = cl_mont_n0_u64(c->mod[0]);
+    c->a_is_minus3 = 0;
+}
+
+int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve)
+{
+    FeCtx ctx;
+    Fe am, inv, an;
+
+    if (!fe256_curve_ok(curve) || curve->order_mont.n != 8)
+        return -1;
+    if (bn_is_zero(a))
+        return -1;
+
+    ctx_from_order(&ctx, curve);
+    fe_from_bn(&an, a);
+    fe_to_mont(&am, &an, &ctx);
+    fe_inv(&inv, &am, &ctx);
+    fe_from_mont(&an, &inv, &ctx);
+    fe_to_bn(r, &an);
+    return 0;
+}
+
+int fe256_reduce_to_order(Bn *r, const Bn *a, const EccCurve *curve)
+{
+    if (curve == NULL || a == NULL || r == NULL)
+        return -1;
+    if (bn_cmp(a, &curve->n) < 0) {
+        bn_copy(r, a);
+        return 0;
+    }
+    return bn_mod(r, a, &curve->n) == 0 ? 0 : -1;
 }

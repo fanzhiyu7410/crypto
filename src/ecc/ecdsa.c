@@ -1,4 +1,5 @@
 #include "ecc/ecc.h"
+#include "ecc/fe256.h"
 
 #include "common/mem.h"
 #include "digest/digest_internal.h"
@@ -96,13 +97,21 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
             return rc;
         if (ecc_point_to_affine(&rx, &ry, &R, curve) != CryptoOK)
             return CryptoErrInternal;
-        if (bn_mod(&r, &rx, &curve->n) != 0)
+        if (fe256_curve_ok(curve)) {
+            if (fe256_reduce_to_order(&r, &rx, curve) != 0)
+                return CryptoErrInternal;
+        } else if (bn_mod(&r, &rx, &curve->n) != 0) {
             return CryptoErrInternal;
+        }
         if (bn_is_zero(&r))
             continue;
 
-        if (bn_mod_inverse(&kin, &k, &curve->n) != 0)
+        if (fe256_curve_ok(curve)) {
+            if (fe256_order_inv(&kin, &k, curve) != 0)
+                return CryptoErrInternal;
+        } else if (bn_mod_inverse(&kin, &k, &curve->n) != 0) {
             return CryptoErrInternal;
+        }
         {
             Bn rm, dm, em, kinm, tmpm, sm;
 
@@ -168,8 +177,12 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
     if (rc != CryptoOK)
         return CryptoErrAuth;
 
-    if (bn_mod_inverse(&w, &s, &curve->n) != 0)
+    if (fe256_curve_ok(curve)) {
+        if (fe256_order_inv(&w, &s, curve) != 0)
+            return CryptoErrAuth;
+    } else if (bn_mod_inverse(&w, &s, &curve->n) != 0) {
         return CryptoErrAuth;
+    }
     {
         Bn em, wm, rm, u1m, u2m;
 
@@ -195,8 +208,12 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
         return CryptoErrAuth;
     if (ecc_point_to_affine(&rx, &ry, &sum, curve) != CryptoOK)
         return CryptoErrAuth;
-    if (bn_mod(&vr, &rx, &curve->n) != 0)
+    if (fe256_curve_ok(curve)) {
+        if (fe256_reduce_to_order(&vr, &rx, curve) != 0)
+            return CryptoErrAuth;
+    } else if (bn_mod(&vr, &rx, &curve->n) != 0) {
         return CryptoErrAuth;
+    }
     if (bn_cmp(&vr, &r) != 0)
         return CryptoErrAuth;
     return CryptoOK;
