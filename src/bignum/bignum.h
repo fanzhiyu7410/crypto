@@ -36,11 +36,20 @@ int bn_to_bytes(const Bn *a, uint8_t *buf, size_t len);
 uint32_t bn_add(Bn *r, const Bn *a, const Bn *b);
 uint32_t bn_sub(Bn *r, const Bn *a, const Bn *b);   /* 要求 a >= b */
 int bn_mul(Bn *r, const Bn *a, const Bn *b);        /* 溢出返回 -1 */
+int bn_mul_u32(Bn *r, const Bn *a, uint32_t v);     /* 溢出返回 -1 */
+int bn_shl1(Bn *r, const Bn *a);                    /* 左移一位, 溢出返回 -1 */
+void bn_shr1(Bn *r, const Bn *a);                   /* 右移一位 */
 void bn_add_u32(Bn *r, const Bn *a, uint32_t v);
 int bn_sub_u32(Bn *r, const Bn *a, uint32_t v);     /* 下溢返回 -1 */
 
 uint32_t bn_mod_u32(const Bn *a, uint32_t m);
 void bn_div_u32(Bn *q, uint32_t *rem, const Bn *a, uint32_t d);
+
+/* r = a mod m, 二进制长除法; r 不能与 a 为同一对象 */
+int bn_mod(Bn *r, const Bn *a, const Bn *m);
+
+/* r = a^{-1} mod m, 奇模数的二进制扩展欧几里得; 不互素返回 -1 */
+int bn_mod_inverse(Bn *r, const Bn *a, const Bn *m);
 
 /* r = (a + b) mod m, 要求 a,b < m */
 void bn_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m);

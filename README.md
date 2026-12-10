@@ -14,7 +14,7 @@
 | 签名填充 | PKCS#1 v1.5、PSS、ECDSA、SM2 |
 | 加密填充 | PKCS#1 v1.5、OAEP、SM2 |
 | 密钥协商 | ECDH、SM2 密钥协商基础形式 |
-| 密钥编码 | PEM / DER（PKCS#1、PKCS#8、SEC1、SPKI） |
+| 密钥编码 | 仅原始分量（大端）；不做 ASN.1/PEM，由集成方编排 |
 | 其他 | 密码学安全随机数、密钥清零 |
 
 ## 接口风格
@@ -56,10 +56,9 @@ src/digest            摘要内核
 src/mac               HMAC / PBKDF2 / HKDF
 src/symmetric         AES / SM4 / 分组模式 / GCM / PKCS#7
 src/bignum            大数运算、模幂、素性检测
-src/rsa               RSA 密钥、PKCS#1 v1.5、PSS、OAEP
+src/rsa               RSA 密钥、PKCS#1 v1.5、PSS、OAEP、原始分量编解码
 src/ecc               NIST 曲线、ECDSA、ECDH
 src/sm2               SM2 签名/加密/协商
-src/asn1              DER / PEM / 密钥编解码
 src/api               公共接口适配层
 tests                 单元测试、OpenSSL 交叉验证
 tests/data            测试向量

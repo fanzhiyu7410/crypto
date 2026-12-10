@@ -1,0 +1,295 @@
+#include "cryptolib.h"
+
+#include "common/mem.h"
+#include "rsa/rsa.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+struct CryptoKey {
+    AsymmetricAlgorithm algorithm;
+    uint32_t bits;
+    RsaKey rsa;
+};
+
+static uint32_t default_rsa_bits(AsymmetricAlgorithm algorithm)
+{
+    switch (algorithm) {
+    case AsymmetricRSA1024:
+        return 1024;
+    case AsymmetricRSA2048:
+        return 2048;
+    case AsymmetricRSA3072:
+        return 3072;
+    case AsymmetricRSA4096:
+        return 4096;
+    default:
+        return 0;
+    }
+}
+
+static AsymmetricAlgorithm algorithm_for_bits(uint32_t bits)
+{
+    if (bits >= 4096)
+        return AsymmetricRSA4096;
+    if (bits >= 3072)
+        return AsymmetricRSA3072;
+    if (bits >= 2048)
+        return AsymmetricRSA2048;
+    return AsymmetricRSA1024;
+}
+
+int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
+                        CryptoKey **key_out)
+{
+    CryptoKey *key;
+    uint32_t rsa_bits;
+    int rc;
+
+    if (key_out == NULL)
+        return CryptoErrParam;
+    *key_out = NULL;
+
+    rsa_bits = default_rsa_bits(algorithm);
+    if (rsa_bits == 0)
+        return CryptoErrNotSupported;
+    if (bits == 0)
+        bits = rsa_bits;
+
+    key = (CryptoKey *)calloc(1, sizeof(*key));
+    if (key == NULL)
+        return CryptoErrInternal;
+
+    rc = rsa_generate(&key->rsa, bits);
+    if (rc != CryptoOK) {
+        free(key);
+        return rc;
+    }
+
+    key->algorithm = algorithm_for_bits(key->rsa.bits);
+    key->bits = key->rsa.bits;
+    *key_out = key;
+    return CryptoOK;
+}
+
+int crypto_key_import_rsa(const CryptoRsaKeyBlob *blob, CryptoKey **key_out)
+{
+    CryptoKey *key;
+    int rc;
+
+    if (blob == NULL || key_out == NULL)
+        return CryptoErrParam;
+    *key_out = NULL;
+
+    key = (CryptoKey *)calloc(1, sizeof(*key));
+    if (key == NULL)
+        return CryptoErrInternal;
+
+    rc = rsa_import_blob(blob, &key->rsa);
+    if (rc != CryptoOK) {
+        free(key);
+        return rc;
+    }
+
+    key->bits = key->rsa.bits;
+    key->algorithm = algorithm_for_bits(key->bits);
+    *key_out = key;
+    return CryptoOK;
+}
+
+int crypto_key_export_rsa(const CryptoKey *key, int is_private,
+                          CryptoRsaKeyBlob *blob_out)
+{
+    if (key == NULL || blob_out == NULL)
+        return CryptoErrParam;
+    return rsa_export_blob(&key->rsa, is_private, blob_out);
+}
+
+void crypto_key_free(CryptoKey *key)
+{
+    if (key == NULL)
+        return;
+    cl_secure_zero(key, sizeof(*key));
+    free(key);
+}
+
+AsymmetricAlgorithm crypto_key_algorithm(const CryptoKey *key)
+{
+    return key == NULL ? AsymmetricNone : key->algorithm;
+}
+
+size_t crypto_key_bits(const CryptoKey *key)
+{
+    return key == NULL ? 0 : key->bits;
+}
+
+void crypto_signature_params_init(SignatureParams *params)
+{
+    if (params == NULL)
+        return;
+    memset(params, 0, sizeof(*params));
+    params->digest = DigestSHA256;
+    params->scheme = SignatureAuto;
+}
+
+void crypto_asymmetric_encrypt_params_init(AsymmetricEncryptParams *params)
+{
+    if (params == NULL)
+        return;
+    memset(params, 0, sizeof(*params));
+    params->padding = AsymmetricPaddingAuto;
+    params->oaep_digest = DigestSHA256;
+}
+
+static SignatureScheme resolve_scheme(const CryptoKey *key,
+                                      SignatureScheme scheme)
+{
+    if (scheme != SignatureAuto)
+        return scheme;
+    switch (key->algorithm) {
+    case AsymmetricRSA1024:
+    case AsymmetricRSA2048:
+    case AsymmetricRSA3072:
+    case AsymmetricRSA4096:
+        return SignaturePKCS1v15;
+    case AsymmetricSM2:
+        return SignatureSM2;
+    case AsymmetricECC256:
+    case AsymmetricECC384:
+    case AsymmetricECC512:
+        return SignatureECDSA;
+    default:
+        return SignatureAuto;
+    }
+}
+
+int crypto_sign(const CryptoKey *key, const SignatureParams *params,
+                const void *msg, size_t msg_len,
+                void *sig, size_t sig_cap, size_t *sig_len)
+{
+    SignatureParams defaults;
+    DigestAlgorithm digest;
+    SignatureScheme scheme;
+    uint32_t salt_len;
+
+    if (key == NULL || sig == NULL || sig_len == NULL)
+        return CryptoErrParam;
+
+    if (params != NULL)
+        defaults = *params;
+    else
+        crypto_signature_params_init(&defaults);
+
+    digest = defaults.digest == DigestNone ? DigestSHA256 : defaults.digest;
+    scheme = resolve_scheme(key, defaults.scheme);
+    salt_len = defaults.salt_len;
+
+    if (scheme == SignaturePKCS1v15 || scheme == SignaturePSS)
+        return rsa_sign_msg(&key->rsa, scheme, digest, salt_len,
+                            (const uint8_t *)msg, msg_len,
+                            (uint8_t *)sig, sig_cap, sig_len);
+    return CryptoErrNotSupported;
+}
+
+int crypto_verify(const CryptoKey *key, const SignatureParams *params,
+                  const void *msg, size_t msg_len,
+                  const void *sig, size_t sig_len)
+{
+    SignatureParams defaults;
+    DigestAlgorithm digest;
+    SignatureScheme scheme;
+    uint32_t salt_len;
+
+    if (key == NULL || sig == NULL)
+        return CryptoErrParam;
+
+    if (params != NULL)
+        defaults = *params;
+    else
+        crypto_signature_params_init(&defaults);
+
+    digest = defaults.digest == DigestNone ? DigestSHA256 : defaults.digest;
+    scheme = resolve_scheme(key, defaults.scheme);
+    salt_len = defaults.salt_len;
+
+    if (scheme == SignaturePKCS1v15 || scheme == SignaturePSS)
+        return rsa_verify_msg(&key->rsa, scheme, digest, salt_len,
+                              (const uint8_t *)msg, msg_len,
+                              (const uint8_t *)sig, sig_len);
+    return CryptoErrNotSupported;
+}
+
+int crypto_public_encrypt(const CryptoKey *key,
+                          const AsymmetricEncryptParams *params,
+                          const void *in, size_t in_len,
+                          void *out, size_t out_cap, size_t *out_len)
+{
+    AsymmetricEncryptParams defaults;
+    AsymmetricPadding padding;
+    DigestAlgorithm digest;
+
+    if (key == NULL || out == NULL || out_len == NULL)
+        return CryptoErrParam;
+
+    if (params != NULL)
+        defaults = *params;
+    else
+        crypto_asymmetric_encrypt_params_init(&defaults);
+
+    padding = defaults.padding == AsymmetricPaddingAuto
+                  ? AsymmetricPaddingPKCS1v15
+                  : defaults.padding;
+    digest = defaults.oaep_digest == DigestNone ? DigestSHA256
+                                                : defaults.oaep_digest;
+
+    if (padding == AsymmetricPaddingSM2)
+        return CryptoErrNotSupported;
+
+    return rsa_encrypt_msg(&key->rsa, padding, digest,
+                           defaults.label, defaults.label_len,
+                           (const uint8_t *)in, in_len,
+                           (uint8_t *)out, out_cap, out_len);
+}
+
+int crypto_private_decrypt(const CryptoKey *key,
+                           const AsymmetricEncryptParams *params,
+                           const void *in, size_t in_len,
+                           void *out, size_t out_cap, size_t *out_len)
+{
+    AsymmetricEncryptParams defaults;
+    AsymmetricPadding padding;
+    DigestAlgorithm digest;
+
+    if (key == NULL || in == NULL || out == NULL || out_len == NULL)
+        return CryptoErrParam;
+
+    if (params != NULL)
+        defaults = *params;
+    else
+        crypto_asymmetric_encrypt_params_init(&defaults);
+
+    padding = defaults.padding == AsymmetricPaddingAuto
+                  ? AsymmetricPaddingPKCS1v15
+                  : defaults.padding;
+    digest = defaults.oaep_digest == DigestNone ? DigestSHA256
+                                                : defaults.oaep_digest;
+
+    if (padding == AsymmetricPaddingSM2)
+        return CryptoErrNotSupported;
+
+    return rsa_decrypt_msg(&key->rsa, padding, digest,
+                           defaults.label, defaults.label_len,
+                           (const uint8_t *)in, in_len,
+                           (uint8_t *)out, out_cap, out_len);
+}
+
+int crypto_agree(const CryptoKey *my_private, const CryptoKey *peer_public,
+                 void *secret, size_t secret_cap, size_t *secret_len)
+{
+    (void)my_private;
+    (void)peer_public;
+    (void)secret;
+    (void)secret_cap;
+    (void)secret_len;
+    return CryptoErrNotSupported;
+}

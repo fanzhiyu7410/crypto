@@ -265,9 +265,90 @@ int bn_mul(Bn *r, const Bn *a, const Bn *b)
     return 0;
 }
 
-uint32_t bn_mod_u32(const Bn *a, uint32_t m)
+int bn_mul_u32(Bn *r, const Bn *a, uint32_t v)
 {
-    uint64_t rem = 0;
+    uint64_t carry = 0;
+    int n = a->n;
+    int i;
+
+    if (v == 0 || n == 0) {
+        bn_init(r);
+        return 0;
+    }
+    if (v == 1) {
+        bn_copy(r, a);
+        return 0;
+    }
+    if (n >= BN_LIMBS)
+        return -1;
+
+    for (i = 0; i < n; i++) {
+        uint64_t cur = (uint64_t)a->limb[i] * v + carry;
+        r->limb[i] = (uint32_t)cur;
+        carry = cur >> 32;
+    }
+    r->limb[n] = (uint32_t)carry;
+    r->n = n + 1;
+    if (r->n < BN_LIMBS)
+        memset(r->limb + r->n, 0,
+               sizeof(uint32_t) * (BN_LIMBS - (size_t)r->n));
+    bn_trim(r);
+    return 0;
+}
+
+int bn_shl1(Bn *r, const Bn *a)
+{
+    uint32_t carry = 0;
+    int n = a->n;
+    int i;
+
+    if (n == 0) {
+        bn_init(r);
+        return 0;
+    }
+    if (n >= BN_LIMBS && (a->limb[n - 1] >> 31) != 0)
+        return -1;
+
+    for (i = 0; i < n; i++) {
+        uint32_t v = a->limb[i];
+        r->limb[i] = (v << 1) | carry;
+        carry = v >> 31;
+    }
+    if (carry != 0) {
+        if (n >= BN_LIMBS)
+            return -1;
+        r->limb[n] = carry;
+        r->n = n + 1;
+    } else {
+        r->n = n;
+    }
+    if (r->n < BN_LIMBS)
+        memset(r->limb + r->n, 0,
+               sizeof(uint32_t) * (BN_LIMBS - (size_t)r->n));
+    bn_trim(r);
+    return 0;
+}
+
+void bn_shr1(Bn *r, const Bn *a)
+{
+    uint32_t carry = 0;
+    int n = a->n;
+    int i;
+
+    for (i = n - 1; i >= 0; i--) {
+        uint32_t v = a->limb[i];
+        r->limb[i] = (v >> 1) | (carry << 31);
+        carry = v & 1u;
+    }
+    r->n = n;
+    if (n < BN_LIMBS)
+        memset(r->limb + n, 0,
+               sizeof(uint32_t) * (BN_LIMBS - (size_t)n));
+    bn_trim(r);
+}
+
+uint32_t bn_mod_u32(const Bn *a, uint32_t m)
+{    uint64_t rem = 0;
     int i;
 
     if (m == 0)
@@ -304,6 +385,94 @@ void bn_div_u32(Bn *q, uint32_t *rem, const Bn *a, uint32_t d)
         bn_trim(q);
     if (rem != NULL)
         *rem = (uint32_t)r;
+}
+
+int bn_mod(Bn *r, const Bn *a, const Bn *m)
+{
+    int i;
+
+    if (bn_is_zero(m) || r == a)
+        return -1;
+
+    bn_init(r);
+    for (i = bn_bitlen(a) - 1; i >= 0; i--) {
+        if (bn_shl1(r, r) != 0)
+            return -1;
+        if (bn_get_bit(a, i))
+            bn_add_u32(r, r, 1);
+        if (bn_cmp(r, m) >= 0)
+            bn_sub(r, r, m);
+    }
+    return 0;
+}
+
+int bn_mod_inverse(Bn *r, const Bn *a, const Bn *m)
+{
+    Bn u, v, x1, x2, sum;
+    int ok = 0;
+
+    if (r == NULL || a == NULL || m == NULL)
+        return -1;
+    if (bn_is_zero(m) || bn_is_one(m))
+        return -1;
+    if ((m->limb[0] & 1u) == 0)
+        return -1;
+    if (bn_mod(&u, a, m) != 0 || bn_is_zero(&u))
+        return -1;
+
+    bn_copy(&v, m);
+    bn_set_u32(&x1, 1);
+    bn_init(&x2);
+
+    while (!bn_is_one(&u) && !bn_is_one(&v)) {
+        if ((u.limb[0] & 1u) == 0) {
+            bn_shr1(&u, &u);
+            if ((x1.limb[0] & 1u) == 0) {
+                bn_shr1(&x1, &x1);
+            } else {
+                if (bn_add(&sum, &x1, m) != 0 && m->n >= BN_LIMBS)
+                    goto done;
+                bn_shr1(&x1, &sum);
+            }
+            continue;
+        }
+        if ((v.limb[0] & 1u) == 0) {
+            bn_shr1(&v, &v);
+            if ((x2.limb[0] & 1u) == 0) {
+                bn_shr1(&x2, &x2);
+            } else {
+                if (bn_add(&sum, &x2, m) != 0 && m->n >= BN_LIMBS)
+                    goto done;
+                bn_shr1(&x2, &sum);
+            }
+            continue;
+        }
+        if (bn_cmp(&u, &v) == 0)
+            break; /* u == v != 1, gcd 不是 1 */
+        if (bn_cmp(&u, &v) > 0) {
+            bn_sub(&u, &u, &v);
+            bn_sub_mod(&x1, &x1, &x2, m);
+        } else {
+            bn_sub(&v, &v, &u);
+            bn_sub_mod(&x2, &x2, &x1, m);
+        }
+    }
+
+    if (bn_is_one(&u)) {
+        bn_copy(r, &x1);
+        ok = 1;
+    } else if (bn_is_one(&v)) {
+        bn_copy(r, &x2);
+        ok = 1;
+    }
+
+done:
+    cl_secure_zero(&u, sizeof(u));
+    cl_secure_zero(&v, sizeof(v));
+    cl_secure_zero(&x1, sizeof(x1));
+    cl_secure_zero(&x2, sizeof(x2));
+    cl_secure_zero(&sum, sizeof(sum));
+    return ok ? 0 : -1;
 }
 
 void bn_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m)

@@ -203,6 +203,34 @@ typedef enum {
 /* 不透明密钥对象, 由库分配和释放 */
 typedef struct CryptoKey CryptoKey;
 
+/* RSA 原始分量最大字节数 (4096 bit) */
+#define CRYPTO_RSA_MAX_BYTES 512
+
+/*
+ * RSA 密钥原始分量 (大端无符号幅值)。
+ * 本库不做 ASN.1/PEM; 集成方自行编排 PKCS#1/#8/SPKI 等格式。
+ * 公钥只需 n、e; 私钥另需 d, 且建议提供 p/q/dp/dq/qinv 以启用 CRT。
+ */
+typedef struct {
+    uint8_t n[CRYPTO_RSA_MAX_BYTES];
+    size_t  n_len;
+    uint8_t e[CRYPTO_RSA_MAX_BYTES];
+    size_t  e_len;
+    uint8_t d[CRYPTO_RSA_MAX_BYTES];
+    size_t  d_len;
+    uint8_t p[CRYPTO_RSA_MAX_BYTES];
+    size_t  p_len;
+    uint8_t q[CRYPTO_RSA_MAX_BYTES];
+    size_t  q_len;
+    uint8_t dp[CRYPTO_RSA_MAX_BYTES];
+    size_t  dp_len;
+    uint8_t dq[CRYPTO_RSA_MAX_BYTES];
+    size_t  dq_len;
+    uint8_t qinv[CRYPTO_RSA_MAX_BYTES];
+    size_t  qinv_len;
+    int     has_private;
+} CryptoRsaKeyBlob;
+
 /*
  * 生成密钥对。
  *   algorithm : 算法
@@ -213,21 +241,15 @@ typedef struct CryptoKey CryptoKey;
 int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
                         CryptoKey **key_out);
 
-/*
- * 导入密钥。自动识别 PEM 或 DER。
- *   is_private: 非 0 表示私钥, 0 表示公钥
- *   password  : 加密私钥口令, 暂不支持时传 NULL
- */
-int crypto_key_load(const void *data, size_t data_len, int is_private,
-                    const char *password, CryptoKey **key_out);
+/* 从原始分量导入 RSA 密钥 */
+int crypto_key_import_rsa(const CryptoRsaKeyBlob *blob, CryptoKey **key_out);
 
 /*
- * 导出密钥。pem 非 0 输出 PEM 文本(以 '\0' 结尾), 否则输出 DER 二进制。
- * 返回值写入 buf, 容量不足时返回 CryptoErrSize 并通过 len_out 给出所需长度。
+ * 导出 RSA 原始分量。
+ * is_private 非 0 时导出私钥分量; 对象无私钥时返回 CryptoErrKey。
  */
-int crypto_key_save(const CryptoKey *key, int is_private, int pem,
-                    const char *password,
-                    void *buf, size_t buf_cap, size_t *len_out);
+int crypto_key_export_rsa(const CryptoKey *key, int is_private,
+                          CryptoRsaKeyBlob *blob_out);
 
 void crypto_key_free(CryptoKey *key);
 AsymmetricAlgorithm crypto_key_algorithm(const CryptoKey *key);
@@ -255,7 +277,7 @@ void crypto_signature_params_init(SignatureParams *params);
 
 /*
  * 签名/验签。msg 为原始消息, 摘要由库内部完成。
- * 签名输出: RSA 为定长原始签名, ECDSA/SM2 为 DER 编码。
+ * 签名输出: RSA 为定长模数字节; ECDSA/SM2 为定长大端 r||s (不做 DER)。
  */
 int crypto_sign(const CryptoKey *key, const SignatureParams *params,
                 const void *msg, size_t msg_len,
