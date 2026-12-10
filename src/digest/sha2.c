@@ -94,43 +94,61 @@ static const uint64_t K512[80] = {
         SHA256_RND((i0) + 15, b, c, d, e, f, g, h, a);                         \
     } while (0)
 
+/* 单流多块：链式状态留在寄存器（对齐 SHA-512 软路径做法） */
+static void sha256_transform_soft(uint32_t state[8], const uint8_t *data,
+                                  size_t blocks)
+{
+    uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
+    uint32_t e = state[4], f = state[5], g = state[6], hh = state[7];
+    size_t bi;
+
+    for (bi = 0; bi < blocks; bi++, data += 64) {
+        uint32_t w[64];
+        uint32_t a0 = a, b0 = b, c0 = c, d0 = d;
+        uint32_t e0 = e, f0 = f, g0 = g, h0 = hh;
+        int i;
+
+        for (i = 0; i < 16; i++)
+            w[i] = cl_load_be32(data + i * 4);
+        for (i = 16; i < 64; i++)
+            w[i] = SHA256_G1(w[i - 2]) + w[i - 7] + SHA256_G0(w[i - 15]) +
+                   w[i - 16];
+
+        SHA256_BLK(0, a, b, c, d, e, f, g, hh);
+        SHA256_BLK(16, a, b, c, d, e, f, g, hh);
+        SHA256_BLK(32, a, b, c, d, e, f, g, hh);
+        SHA256_BLK(48, a, b, c, d, e, f, g, hh);
+
+        a += a0;
+        b += b0;
+        c += c0;
+        d += d0;
+        e += e0;
+        f += f0;
+        g += g0;
+        hh += h0;
+    }
+
+    state[0] = a;
+    state[1] = b;
+    state[2] = c;
+    state[3] = d;
+    state[4] = e;
+    state[5] = f;
+    state[6] = g;
+    state[7] = hh;
+}
+
+static void sha256_compress_soft(uint32_t h[8], const uint8_t block[64])
+{
+    sha256_transform_soft(h, block, 1);
+}
+
 static void sha256_compress(uint32_t h[8], const uint8_t block[64])
 {
-    uint32_t w[64];
-    uint32_t a, b, c, d, e, f, g, hh;
-    int i;
-
     if (cl_sha256_compress_hw(h, block))
         return;
-
-    for (i = 0; i < 16; i++)
-        w[i] = cl_load_be32(block + i * 4);
-    for (i = 16; i < 64; i++)
-        w[i] = SHA256_G1(w[i - 2]) + w[i - 7] + SHA256_G0(w[i - 15]) +
-               w[i - 16];
-
-    a = h[0];
-    b = h[1];
-    c = h[2];
-    d = h[3];
-    e = h[4];
-    f = h[5];
-    g = h[6];
-    hh = h[7];
-
-    SHA256_BLK(0, a, b, c, d, e, f, g, hh);
-    SHA256_BLK(16, a, b, c, d, e, f, g, hh);
-    SHA256_BLK(32, a, b, c, d, e, f, g, hh);
-    SHA256_BLK(48, a, b, c, d, e, f, g, hh);
-
-    h[0] += a;
-    h[1] += b;
-    h[2] += c;
-    h[3] += d;
-    h[4] += e;
-    h[5] += f;
-    h[6] += g;
-    h[7] += hh;
+    sha256_compress_soft(h, block);
 }
 
 #undef SHA256_BLK
@@ -329,11 +347,10 @@ void sha256_update(DigestCtx *ctx, const uint8_t *data, size_t len)
             data += done;
             len -= done;
         } else {
-            while (len >= 64) {
-                sha256_compress(ctx->u.h32.h, data);
-                data += 64;
-                len -= 64;
-            }
+            size_t blocks = len / 64u;
+            sha256_transform_soft(ctx->u.h32.h, data, blocks);
+            data += blocks * 64u;
+            len -= blocks * 64u;
         }
     }
 

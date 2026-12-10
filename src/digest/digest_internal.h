@@ -81,9 +81,9 @@ void sha512_224_init(DigestCtx *ctx);
 void sha512_256_init(DigestCtx *ctx);
 void sha256_update(DigestCtx *ctx, const uint8_t *data, size_t len);
 void sha256_final(DigestCtx *ctx, uint8_t *out);
-/* 若 CPU 支持 SHA-NI 则就地压缩并返回 1，否则返回 0 */
+/* SHA-NI，否则 BMI2 汇编；都没有则返回 0 */
 int cl_sha256_compress_hw(uint32_t h[8], const uint8_t block[64]);
-/* 多块 SHA-NI；返回已处理字节数（64 对齐），未加速返回 0 */
+/* 多块 SHA-NI / BMI2 汇编；返回已处理字节数（64 对齐），未加速返回 0 */
 size_t cl_sha256_update_hw(uint32_t h[8], const uint8_t *data, size_t len);
 /* SHA-512：x86-64 BMI2 汇编可用则压缩/多块 update，否则返回 0 */
 int cl_sha512_compress_hw(uint64_t h[8], const uint8_t block[128]);

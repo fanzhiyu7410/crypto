@@ -1,6 +1,6 @@
 /*
- * SHA-256 SHA-NI 压缩（单块 / 多块）。
- * 基于 Jeffrey Walton / Intel / Sean Gulley 的公共域实现改编
+ * SHA-256：优先 SHA-NI；否则 BMI2 x64 汇编（单流软加速）。
+ * SHA-NI 基于 Jeffrey Walton / Intel / Sean Gulley 公共域实现改编
  * （https://github.com/noloader/SHA-Intrinsics）。
  */
 #include "digest/digest_internal.h"
@@ -12,6 +12,11 @@
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 #define CL_SHA_HW 1
 #include <immintrin.h>
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64)
+#define CL_SHA256_ASM 1
+void cl_sha256_blocks_asm(uint32_t state[8], const uint8_t *data, size_t nblocks);
 #endif
 
 #if defined(CL_SHA_HW)
@@ -72,6 +77,10 @@ static void sha256_transform_ni(uint32_t state[8], const uint8_t *data,
     for (i = 0; i < blocks; i++, data += 64) {
         ABEF_SAVE = STATE0;
         CDGH_SAVE = STATE1;
+
+        /* 单流：预取下一块 */
+        if (i + 1u < blocks)
+            _mm_prefetch((const char *)(data + 64), _MM_HINT_T0);
 
         MSG = _mm_loadu_si128((const __m128i *)(data + 0));
         MSG0 = _mm_shuffle_epi8(MSG, MASK);
@@ -230,7 +239,14 @@ int cl_sha256_compress_hw(uint32_t h[8], const uint8_t block[64])
         sha256_transform_ni(h, block, 1);
         return 1;
     }
-#else
+#endif
+#if defined(CL_SHA256_ASM)
+    if (cl_cpu_features() & CL_CPU_BMI2) {
+        cl_sha256_blocks_asm(h, block, 1);
+        return 1;
+    }
+#endif
+#if !defined(CL_SHA_HW) && !defined(CL_SHA256_ASM)
     (void)h;
     (void)block;
 #endif
@@ -239,18 +255,27 @@ int cl_sha256_compress_hw(uint32_t h[8], const uint8_t block[64])
 
 size_t cl_sha256_update_hw(uint32_t h[8], const uint8_t *data, size_t len)
 {
-#if defined(CL_SHA_HW)
     size_t blocks;
 
-    if (!(cl_cpu_features() & CL_CPU_SHANI) || data == NULL || len < 64)
+    if (data == NULL || len < 64)
         return 0;
     blocks = len / 64u;
-    sha256_transform_ni(h, data, blocks);
-    return blocks * 64u;
-#else
-    (void)h;
-    (void)data;
-    (void)len;
-    return 0;
+
+#if defined(CL_SHA_HW)
+    if (cl_cpu_features() & CL_CPU_SHANI) {
+        sha256_transform_ni(h, data, blocks);
+        return blocks * 64u;
+    }
 #endif
+#if defined(CL_SHA256_ASM)
+    if (cl_cpu_features() & CL_CPU_BMI2) {
+        cl_sha256_blocks_asm(h, data, blocks);
+        return blocks * 64u;
+    }
+#endif
+#if !defined(CL_SHA_HW) && !defined(CL_SHA256_ASM)
+    (void)h;
+    (void)blocks;
+#endif
+    return 0;
 }
