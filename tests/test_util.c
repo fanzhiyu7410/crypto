@@ -33,9 +33,23 @@ int tu_hex_decode(const char *hex, uint8_t *out, size_t cap, size_t *out_len)
 {
     size_t n = 0;
     int hi = -1;
+    int digits = 0;
+    const char *p;
 
     if (hex == NULL || out_len == NULL)
         return -1;
+
+    /* 先统计有效十六进制位数, 奇数位时在最前面补一个 0 */
+    for (p = hex; *p != '\0'; p++) {
+        if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' ||
+            *p == ':')
+            continue;
+        if (hex_nibble(*p) < 0)
+            return -1;
+        digits++;
+    }
+    if ((digits & 1) != 0)
+        hi = 0;
 
     for (; *hex != '\0'; hex++) {
         int v;
@@ -43,8 +57,6 @@ int tu_hex_decode(const char *hex, uint8_t *out, size_t cap, size_t *out_len)
             *hex == ':')
             continue;
         v = hex_nibble(*hex);
-        if (v < 0)
-            return -1;
         if (hi < 0) {
             hi = v;
         } else {

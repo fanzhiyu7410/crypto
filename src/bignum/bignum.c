@@ -1,0 +1,778 @@
+#include "bignum/bignum.h"
+#include "common/common.h"
+#include "common/mem.h"
+#include "common/random.h"
+
+#include <string.h>
+
+static void bn_trim(Bn *a)
+{
+    while (a->n > 0 && a->limb[a->n - 1] == 0)
+        a->n--;
+}
+
+void bn_init(Bn *a)
+{
+    memset(a->limb, 0, sizeof(a->limb));
+    a->n = 0;
+}
+
+void bn_set_u32(Bn *a, uint32_t v)
+{
+    bn_init(a);
+    if (v != 0) {
+        a->limb[0] = v;
+        a->n = 1;
+    }
+}
+
+void bn_copy(Bn *r, const Bn *a)
+{
+    if (r == a)
+        return;
+    memcpy(r->limb, a->limb, sizeof(uint32_t) * (size_t)a->n);
+    if (a->n < BN_LIMBS)
+        memset(r->limb + a->n, 0, sizeof(uint32_t) * (BN_LIMBS - (size_t)a->n));
+    r->n = a->n;
+}
+
+int bn_is_zero(const Bn *a)
+{
+    return a->n == 0;
+}
+
+int bn_is_one(const Bn *a)
+{
+    return a->n == 1 && a->limb[0] == 1;
+}
+
+int bn_cmp(const Bn *a, const Bn *b)
+{
+    int i;
+
+    if (a->n != b->n)
+        return a->n < b->n ? -1 : 1;
+    for (i = a->n - 1; i >= 0; i--) {
+        if (a->limb[i] != b->limb[i])
+            return a->limb[i] < b->limb[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+int bn_bitlen(const Bn *a)
+{
+    uint32_t top;
+    int bits = 0;
+
+    if (a->n == 0)
+        return 0;
+    top = a->limb[a->n - 1];
+    while (top != 0) {
+        bits++;
+        top >>= 1;
+    }
+    return (a->n - 1) * 32 + bits;
+}
+
+int bn_get_bit(const Bn *a, int bit)
+{
+    int limb;
+    int off;
+
+    if (bit < 0)
+        return 0;
+    limb = bit / 32;
+    off = bit % 32;
+    if (limb >= a->n)
+        return 0;
+    return (int)((a->limb[limb] >> off) & 1u);
+}
+
+size_t bn_byte_len(const Bn *a)
+{
+    int bits = bn_bitlen(a);
+    return (size_t)((bits + 7) / 8);
+}
+
+int bn_from_bytes(Bn *a, const uint8_t *buf, size_t len)
+{
+    size_t i;
+
+    if (len > (size_t)BN_LIMBS * 4)
+        return -1;
+
+    bn_init(a);
+    for (i = 0; i < len; i++) {
+        size_t pos = len - 1 - i;
+        uint32_t v = buf[pos];
+        int limb = (int)(i / 4);
+        int shift = (int)(i % 4) * 8;
+        a->limb[limb] |= v << shift;
+    }
+    a->n = (int)((len + 3) / 4);
+    bn_trim(a);
+    return 0;
+}
+
+int bn_to_bytes(const Bn *a, uint8_t *buf, size_t len)
+{
+    size_t need = bn_byte_len(a);
+
+    if (need > len)
+        return -1;
+    memset(buf, 0, len);
+    {
+        size_t i;
+        for (i = 0; i < need; i++) {
+            size_t pos = len - 1 - i;
+            int limb = (int)(i / 4);
+            int shift = (int)(i % 4) * 8;
+            buf[pos] = (uint8_t)(a->limb[limb] >> shift);
+        }
+    }
+    return 0;
+}
+
+uint32_t bn_add(Bn *r, const Bn *a, const Bn *b)
+{
+    uint32_t out[BN_LIMBS + 1];
+    int n = CL_MAX(a->n, b->n);
+    uint64_t carry = 0;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        uint64_t s = carry;
+        if (i < a->n)
+            s += a->limb[i];
+        if (i < b->n)
+            s += b->limb[i];
+        out[i] = (uint32_t)s;
+        carry = s >> 32;
+    }
+    out[n] = (uint32_t)carry;
+
+    {
+        int copy = (n < BN_LIMBS) ? n + 1 : BN_LIMBS;
+
+        memcpy(r->limb, out, sizeof(uint32_t) * (size_t)copy);
+        if (copy < BN_LIMBS)
+            memset(r->limb + copy, 0,
+                   sizeof(uint32_t) * (BN_LIMBS - (size_t)copy));
+        r->n = copy;
+    }
+    bn_trim(r);
+    return (uint32_t)carry;
+}
+
+uint32_t bn_sub(Bn *r, const Bn *a, const Bn *b)
+{
+    uint32_t out[BN_LIMBS];
+    uint64_t borrow = 0;
+    int i;
+
+    for (i = 0; i < a->n; i++) {
+        uint64_t av = a->limb[i];
+        uint64_t bv = (i < b->n) ? b->limb[i] : 0;
+        uint64_t v = av - bv - borrow;
+        out[i] = (uint32_t)v;
+        borrow = (v >> 32) & 1u;
+    }
+
+    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)a->n);
+    if (a->n < BN_LIMBS)
+        memset(r->limb + a->n, 0,
+               sizeof(uint32_t) * (BN_LIMBS - (size_t)a->n));
+    r->n = a->n;
+    bn_trim(r);
+    return (uint32_t)borrow;
+}
+
+void bn_add_u32(Bn *r, const Bn *a, uint32_t v)
+{
+    uint64_t carry = v;
+    int i;
+
+    for (i = 0; i < a->n && carry != 0; i++) {
+        uint64_t s = (uint64_t)a->limb[i] + carry;
+        r->limb[i] = (uint32_t)s;
+        carry = s >> 32;
+    }
+    if (r != a) {
+        for (; i < a->n; i++)
+            r->limb[i] = a->limb[i];
+        if (a->n < BN_LIMBS)
+            memset(r->limb + a->n, 0,
+                   sizeof(uint32_t) * (BN_LIMBS - (size_t)a->n));
+        r->n = a->n;
+    }
+    if (carry != 0 && r->n < BN_LIMBS)
+        r->limb[r->n++] = (uint32_t)carry;
+    bn_trim(r);
+}
+
+int bn_sub_u32(Bn *r, const Bn *a, uint32_t v)
+{
+    uint64_t borrow = v;
+    int i;
+
+    for (i = 0; i < a->n && borrow != 0; i++) {
+        uint64_t s = (uint64_t)a->limb[i] - borrow;
+        r->limb[i] = (uint32_t)s;
+        borrow = (s >> 32) & 1u;
+    }
+    if (r != a) {
+        for (; i < a->n; i++)
+            r->limb[i] = a->limb[i];
+        if (a->n < BN_LIMBS)
+            memset(r->limb + a->n, 0,
+                   sizeof(uint32_t) * (BN_LIMBS - (size_t)a->n));
+        r->n = a->n;
+    }
+    bn_trim(r);
+    return borrow != 0 ? -1 : 0;
+}
+
+int bn_mul(Bn *r, const Bn *a, const Bn *b)
+{
+    uint32_t out[2 * BN_LIMBS];
+    int i, j;
+
+    if (a->n == 0 || b->n == 0) {
+        bn_init(r);
+        return 0;
+    }
+    if (a->n + b->n > BN_LIMBS)
+        return -1;
+
+    memset(out, 0, sizeof(out));
+    for (i = 0; i < a->n; i++) {
+        uint64_t carry = 0;
+        for (j = 0; j < b->n; j++) {
+            uint64_t cur = (uint64_t)out[i + j] +
+                           (uint64_t)a->limb[i] * b->limb[j] + carry;
+            out[i + j] = (uint32_t)cur;
+            carry = cur >> 32;
+        }
+        out[i + b->n] = (uint32_t)carry;
+    }
+
+    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)(a->n + b->n));
+    if (a->n + b->n < BN_LIMBS)
+        memset(r->limb + a->n + b->n, 0,
+               sizeof(uint32_t) * (BN_LIMBS - (size_t)(a->n + b->n)));
+    r->n = a->n + b->n;
+    bn_trim(r);
+    return 0;
+}
+
+uint32_t bn_mod_u32(const Bn *a, uint32_t m)
+{
+    uint64_t rem = 0;
+    int i;
+
+    if (m == 0)
+        return 0;
+    for (i = a->n - 1; i >= 0; i--) {
+        rem = ((rem << 32) | a->limb[i]) % m;
+    }
+    return (uint32_t)rem;
+}
+
+void bn_div_u32(Bn *q, uint32_t *rem, const Bn *a, uint32_t d)
+{
+    uint64_t r = 0;
+    int i;
+
+    if (q != NULL) {
+        q->n = a->n;
+        memset(q->limb, 0, sizeof(q->limb));
+    }
+    if (d == 0) {
+        if (rem != NULL)
+            *rem = 0;
+        return;
+    }
+
+    for (i = a->n - 1; i >= 0; i--) {
+        uint64_t cur = (r << 32) | a->limb[i];
+        uint32_t digit = (uint32_t)(cur / d);
+        r = cur % d;
+        if (q != NULL)
+            q->limb[i] = digit;
+    }
+    if (q != NULL)
+        bn_trim(q);
+    if (rem != NULL)
+        *rem = (uint32_t)r;
+}
+
+void bn_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m)
+{
+    uint32_t carry = bn_add(r, a, b);
+    if (carry != 0 || bn_cmp(r, m) >= 0)
+        bn_sub(r, r, m);
+}
+
+void bn_sub_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m)
+{
+    if (bn_cmp(a, b) >= 0) {
+        bn_sub(r, a, b);
+    } else {
+        Bn t;
+        bn_sub(&t, m, b);
+        bn_add(r, &t, a);
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Montgomery 运算                                                             */
+/* ------------------------------------------------------------------------- */
+
+static void mod_double(Bn *r, const Bn *m)
+{
+    int n = m->n;
+    uint64_t carry = 0;
+    uint64_t borrow;
+    int i;
+    int ge;
+
+    for (i = 0; i < n; i++) {
+        uint64_t v = ((uint64_t)r->limb[i] << 1) | carry;
+        r->limb[i] = (uint32_t)v;
+        carry = v >> 32;
+    }
+    if (n < BN_LIMBS)
+        r->limb[n] = (uint32_t)carry;
+    r->n = n + 1;
+    bn_trim(r);
+
+    if (carry != 0) {
+        ge = 1;
+    } else {
+        ge = 0;
+        for (i = n - 1; i >= 0; i--) {
+            if (r->limb[i] != m->limb[i]) {
+                ge = r->limb[i] > m->limb[i];
+                break;
+            }
+        }
+        if (i < 0)
+            ge = 1; /* 相等 */
+    }
+
+    if (ge) {
+        borrow = 0;
+        for (i = 0; i < n; i++) {
+            uint64_t v = (uint64_t)r->limb[i] - m->limb[i] - borrow;
+            r->limb[i] = (uint32_t)v;
+            borrow = (v >> 32) & 1u;
+        }
+        if (n < BN_LIMBS)
+            r->limb[n] = 0;
+        bn_trim(r);
+    }
+}
+
+static void mont_mul_raw(uint32_t *r, const uint32_t *a, const uint32_t *b,
+                         const uint32_t *m, int n, uint32_t n0inv)
+{
+    uint32_t t[BN_LIMBS + 2];
+    int i, j;
+
+    memset(t, 0, sizeof(t));
+
+    for (i = 0; i < n; i++) {
+        uint64_t c = 0;
+        uint64_t s;
+
+        for (j = 0; j < n; j++) {
+            s = (uint64_t)t[j] + (uint64_t)a[j] * b[i] + c;
+            t[j] = (uint32_t)s;
+            c = s >> 32;
+        }
+        s = (uint64_t)t[n] + c;
+        t[n] = (uint32_t)s;
+        t[n + 1] = (uint32_t)(s >> 32);
+
+        {
+            uint32_t u = t[0] * n0inv;
+            c = 0;
+            s = (uint64_t)t[0] + (uint64_t)u * m[0];
+            c = s >> 32;
+            for (j = 1; j < n; j++) {
+                s = (uint64_t)t[j] + (uint64_t)u * m[j] + c;
+                t[j - 1] = (uint32_t)s;
+                c = s >> 32;
+            }
+            s = (uint64_t)t[n] + c;
+            t[n - 1] = (uint32_t)s;
+            t[n] = (uint32_t)((uint64_t)t[n + 1] + (s >> 32));
+        }
+    }
+
+    if (t[n] != 0) {
+        uint64_t borrow = 0;
+        for (j = 0; j < n; j++) {
+            uint64_t v = (uint64_t)t[j] - m[j] - borrow;
+            r[j] = (uint32_t)v;
+            borrow = (v >> 32) & 1u;
+        }
+    } else {
+        int ge = 0;
+        for (j = n - 1; j >= 0; j--) {
+            if (t[j] != m[j]) {
+                ge = t[j] > m[j];
+                break;
+            }
+        }
+        if (j < 0)
+            ge = 1;
+        if (ge) {
+            uint64_t borrow = 0;
+            for (j = 0; j < n; j++) {
+                uint64_t v = (uint64_t)t[j] - m[j] - borrow;
+                r[j] = (uint32_t)v;
+                borrow = (v >> 32) & 1u;
+            }
+        } else {
+            for (j = 0; j < n; j++)
+                r[j] = t[j];
+        }
+    }
+}
+
+int mont_init(Mont *ctx, const Bn *m)
+{
+    uint32_t m0;
+    uint32_t x;
+    Bn r;
+    int i;
+
+    if (m->n == 0 || (m->n == 1 && m->limb[0] <= 1))
+        return CryptoErrParam;
+    if ((m->limb[0] & 1u) == 0)
+        return CryptoErrParam;
+    /* mod_double 需要写 limb[n], 因此保留至少一个 limb 的余量 */
+    if (m->n >= BN_LIMBS)
+        return CryptoErrParam;
+
+    bn_copy(&ctx->mod, m);
+    ctx->n = m->n;
+    m0 = m->limb[0];
+    x = m0;
+    for (i = 0; i < 5; i++)
+        x *= 2 - m0 * x;
+    ctx->n0inv = (uint32_t)0 - x;
+
+    bn_set_u32(&r, 1);
+    for (i = 0; i < 32 * ctx->n; i++)
+        mod_double(&r, m);
+    bn_copy(&ctx->one, &r);
+
+    for (i = 0; i < 32 * ctx->n; i++)
+        mod_double(&r, m);
+    bn_copy(&ctx->rr, &r);
+
+    cl_secure_zero(&r, sizeof(r));
+    return CryptoOK;
+}
+
+void mont_to(Bn *r, const Bn *a, const Mont *ctx)
+{
+    uint32_t out[BN_LIMBS];
+    mont_mul_raw(out, a->limb, ctx->rr.limb, ctx->mod.limb, ctx->n,
+                 ctx->n0inv);
+    bn_init(r);
+    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)ctx->n);
+    r->n = ctx->n;
+    bn_trim(r);
+}
+
+void mont_from(Bn *r, const Bn *a, const Mont *ctx)
+{
+    uint32_t one[BN_LIMBS];
+    uint32_t out[BN_LIMBS];
+
+    memset(one, 0, sizeof(one));
+    one[0] = 1;
+    mont_mul_raw(out, a->limb, one, ctx->mod.limb, ctx->n, ctx->n0inv);
+    bn_init(r);
+    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)ctx->n);
+    r->n = ctx->n;
+    bn_trim(r);
+}
+
+void mont_mul(Bn *r, const Bn *a, const Bn *b, const Mont *ctx)
+{
+    uint32_t out[BN_LIMBS];
+    mont_mul_raw(out, a->limb, b->limb, ctx->mod.limb, ctx->n, ctx->n0inv);
+    bn_init(r);
+    memcpy(r->limb, out, sizeof(uint32_t) * (size_t)ctx->n);
+    r->n = ctx->n;
+    bn_trim(r);
+}
+
+void mont_sqr(Bn *r, const Bn *a, const Mont *ctx)
+{
+    mont_mul(r, a, a, ctx);
+}
+
+void mont_add(Bn *r, const Bn *a, const Bn *b, const Mont *ctx)
+{
+    bn_add_mod(r, a, b, &ctx->mod);
+}
+
+void mont_sub(Bn *r, const Bn *a, const Bn *b, const Mont *ctx)
+{
+    bn_sub_mod(r, a, b, &ctx->mod);
+}
+
+void mont_set_one(Bn *r, const Mont *ctx)
+{
+    bn_copy(r, &ctx->one);
+}
+
+int bn_mod_exp(Bn *r, const Bn *base, const Bn *exp, const Bn *m)
+{
+    Mont ctx;
+    Bn base_m;
+    Bn acc;
+    int bits;
+    int i;
+    int rc;
+
+    if (m->n == 0 || (m->n == 1 && m->limb[0] <= 1))
+        return CryptoErrParam;
+
+    rc = mont_init(&ctx, m);
+    if (rc != CryptoOK)
+        return rc;
+
+    if (bn_is_zero(exp)) {
+        bn_set_u32(r, 1);
+        cl_secure_zero(&ctx, sizeof(ctx));
+        return CryptoOK;
+    }
+
+    mont_to(&base_m, base, &ctx);
+    bn_copy(&acc, &ctx.one);
+
+    bits = bn_bitlen(exp);
+    for (i = bits - 1; i >= 0; i--) {
+        mont_sqr(&acc, &acc, &ctx);
+        if (bn_get_bit(exp, i))
+            mont_mul(&acc, &acc, &base_m, &ctx);
+    }
+    mont_from(r, &acc, &ctx);
+
+    cl_secure_zero(&ctx, sizeof(ctx));
+    cl_secure_zero(&base_m, sizeof(base_m));
+    cl_secure_zero(&acc, sizeof(acc));
+    return CryptoOK;
+}
+
+/* ------------------------------------------------------------------------- */
+/* 随机数与素性检测                                                            */
+/* ------------------------------------------------------------------------- */
+
+static int bn_random_bits(Bn *r, int bits, int force_top_two, int force_odd)
+{
+    uint8_t buf[BN_LIMBS * 4];
+    size_t bytes = (size_t)((bits + 7) / 8);
+    int attempt;
+
+    if (bits <= 0 || bits > BN_BITS)
+        return CryptoErrParam;
+
+    for (attempt = 0; attempt < 1000; attempt++) {
+        int extra;
+        uint32_t bit;
+
+        if (cl_random_bytes(buf, bytes) != CryptoOK)
+            return CryptoErrRandom;
+
+        extra = (int)(bytes * 8) - bits;
+        if (extra > 0)
+            buf[0] &= (uint8_t)(0xffu >> extra);
+
+        if (bn_from_bytes(r, buf, bytes) != 0)
+            continue;
+
+        if (force_top_two) {
+            for (bit = 1; bit <= 2; bit++) {
+                int pos = bits - (int)bit;
+                if (pos >= 0)
+                    r->limb[pos / 32] |= (uint32_t)1u << (pos % 32);
+            }
+            r->n = (bits + 31) / 32;
+            bn_trim(r);
+        }
+        if (force_odd)
+            r->limb[0] |= 1u;
+
+        if (bn_bitlen(r) == bits)
+            return CryptoOK;
+    }
+    return CryptoErrRandom;
+}
+
+int bn_random_below(Bn *r, const Bn *m)
+{
+    int bits = bn_bitlen(m);
+    uint8_t buf[BN_LIMBS * 4];
+    size_t bytes;
+    int attempt;
+
+    if (bn_is_zero(m))
+        return CryptoErrParam;
+
+    bytes = (size_t)((bits + 7) / 8);
+    for (attempt = 0; attempt < 1000; attempt++) {
+        int extra;
+        if (cl_random_bytes(buf, bytes) != CryptoOK)
+            return CryptoErrRandom;
+        extra = (int)(bytes * 8) - bits;
+        if (extra > 0)
+            buf[0] &= (uint8_t)(0xffu >> extra);
+        if (bn_from_bytes(r, buf, bytes) != 0)
+            continue;
+        if (bn_cmp(r, m) < 0)
+            return CryptoOK;
+    }
+    return CryptoErrRandom;
+}
+
+static const uint32_t SMALL_PRIMES[] = {
+    3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67,
+    71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139,
+    149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223,
+    227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281, 283, 293,
+    307, 311, 313, 317, 331, 337, 347, 349, 353, 359, 367, 373, 379, 383,
+    389, 397, 401, 409, 419, 421, 431, 433, 439, 443, 449, 457, 461, 463,
+    467, 479, 487, 491, 499, 503, 509, 521, 523, 541, 547, 557, 563, 569,
+    571, 577, 587, 593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647,
+    653, 659, 661, 673, 677, 683, 691, 701, 709, 719, 727, 733, 739, 743
+};
+
+int bn_is_prime(const Bn *n, int rounds, int *is_prime)
+{
+    Bn nm1, d, a, x, range;
+    int s = 0;
+    int i;
+    int round;
+    size_t k;
+
+    *is_prime = 0;
+
+    if (n->n == 0)
+        return CryptoOK;
+    if (n->n == 1) {
+        if (n->limb[0] < 2)
+            return CryptoOK;
+        if (n->limb[0] == 2 || n->limb[0] == 3) {
+            *is_prime = 1;
+            return CryptoOK;
+        }
+    }
+    if ((n->limb[0] & 1u) == 0)
+        return CryptoOK;
+
+    for (k = 0; k < CL_ARRAY_LEN(SMALL_PRIMES); k++) {
+        uint32_t p = SMALL_PRIMES[k];
+        uint32_t r = bn_mod_u32(n, p);
+        if (r == 0) {
+            Bn pc;
+            bn_set_u32(&pc, p);
+            *is_prime = (bn_cmp(n, &pc) == 0);
+            return CryptoOK;
+        }
+    }
+
+    bn_copy(&nm1, n);
+    bn_sub_u32(&nm1, &nm1, 1);
+    bn_copy(&d, &nm1);
+    while (bn_get_bit(&d, 0) == 0) {
+        /* 右移一位 */
+        int j;
+        uint32_t carry = 0;
+        for (j = d.n - 1; j >= 0; j--) {
+            uint32_t next = d.limb[j] & 1u;
+            d.limb[j] = (d.limb[j] >> 1) | (carry << 31);
+            carry = next;
+        }
+        bn_trim(&d);
+        s++;
+    }
+
+    bn_copy(&range, n);
+    bn_sub_u32(&range, &range, 3); /* n - 3, 用于随机 [2, n-2] */
+
+    for (round = 0; round < rounds; round++) {
+        int composite = 1;
+        int rc;
+
+        if (round == 0) {
+            bn_set_u32(&a, 2);
+        } else {
+            rc = bn_random_below(&a, &range);
+            if (rc != CryptoOK)
+                return rc;
+            bn_add_u32(&a, &a, 2); /* a in [2, n-2] */
+        }
+
+        rc = bn_mod_exp(&x, &a, &d, n);
+        if (rc != CryptoOK)
+            return rc;
+
+        if (bn_is_one(&x) || bn_cmp(&x, &nm1) == 0)
+            continue;
+
+        for (i = 1; i < s; i++) {
+            Bn two;
+            bn_set_u32(&two, 2);
+            bn_mod_exp(&x, &x, &two, n);
+            if (bn_cmp(&x, &nm1) == 0) {
+                composite = 0;
+                break;
+            }
+        }
+        if (composite)
+            return CryptoOK;
+    }
+
+    *is_prime = 1;
+    return CryptoOK;
+}
+
+int bn_random_prime(Bn *p, int bits, int rounds)
+{
+    int rc;
+    int attempts = 0;
+
+    if (bits < 16 || bits > BN_BITS - 1)
+        return CryptoErrParam;
+
+    rc = bn_random_bits(p, bits, 1, 1);
+    if (rc != CryptoOK)
+        return rc;
+
+    for (;;) {
+        int is_prime = 0;
+
+        rc = bn_is_prime(p, rounds, &is_prime);
+        if (rc != CryptoOK)
+            return rc;
+        if (is_prime)
+            return CryptoOK;
+
+        bn_add_u32(p, p, 2);
+        attempts++;
+        if (bn_bitlen(p) != bits || attempts >= 100000) {
+            /* 溢出或步进过久: 重新随机 */
+            rc = bn_random_bits(p, bits, 1, 1);
+            if (rc != CryptoOK)
+                return rc;
+            attempts = 0;
+        }
+    }
+}

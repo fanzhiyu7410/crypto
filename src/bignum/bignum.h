@@ -1,0 +1,84 @@
+#ifndef CRYPTOLIB_BIGNUM_H
+#define CRYPTOLIB_BIGNUM_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "cryptolib.h"
+
+/*
+ * 固定容量无符号大整数。
+ *   - 小端 limb 顺序: limb[0] 最低位;
+ *   - n 为有效 limb 数, 0 表示数值 0;
+ *   - 容量按 4096 位模数留出余量, 供 RSA-4096 中间值使用。
+ */
+#define BN_LIMBS 160
+#define BN_BITS (BN_LIMBS * 32)
+
+typedef struct {
+    uint32_t limb[BN_LIMBS];
+    int n;
+} Bn;
+
+void bn_init(Bn *a);
+void bn_set_u32(Bn *a, uint32_t v);
+void bn_copy(Bn *r, const Bn *a);
+int bn_is_zero(const Bn *a);
+int bn_is_one(const Bn *a);
+int bn_cmp(const Bn *a, const Bn *b);
+int bn_bitlen(const Bn *a);
+int bn_get_bit(const Bn *a, int bit);
+size_t bn_byte_len(const Bn *a);
+
+int bn_from_bytes(Bn *a, const uint8_t *buf, size_t len);
+int bn_to_bytes(const Bn *a, uint8_t *buf, size_t len);
+
+uint32_t bn_add(Bn *r, const Bn *a, const Bn *b);
+uint32_t bn_sub(Bn *r, const Bn *a, const Bn *b);   /* 要求 a >= b */
+int bn_mul(Bn *r, const Bn *a, const Bn *b);        /* 溢出返回 -1 */
+void bn_add_u32(Bn *r, const Bn *a, uint32_t v);
+int bn_sub_u32(Bn *r, const Bn *a, uint32_t v);     /* 下溢返回 -1 */
+
+uint32_t bn_mod_u32(const Bn *a, uint32_t m);
+void bn_div_u32(Bn *q, uint32_t *rem, const Bn *a, uint32_t d);
+
+/* r = (a + b) mod m, 要求 a,b < m */
+void bn_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m);
+/* r = (a - b) mod m, 要求 a,b < m */
+void bn_sub_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m);
+
+/*
+ * Montgomery 上下文。
+ * 所有域元素以 Montgomery 形式 aR mod m 保存;
+ * 加减可直接进行, 乘法用 mont_mul, 输入输出转换用 mont_to/mont_from。
+ */
+typedef struct {
+    Bn mod;
+    Bn rr;    /* R^2 mod m */
+    Bn one;   /* R mod m */
+    int n;
+    uint32_t n0inv;   /* -m^{-1} mod 2^32 */
+} Mont;
+
+int mont_init(Mont *ctx, const Bn *m);   /* 模数必须为奇数且非 1 */
+void mont_to(Bn *r, const Bn *a, const Mont *ctx);
+void mont_from(Bn *r, const Bn *a, const Mont *ctx);
+void mont_mul(Bn *r, const Bn *a, const Bn *b, const Mont *ctx);
+void mont_sqr(Bn *r, const Bn *a, const Mont *ctx);
+void mont_add(Bn *r, const Bn *a, const Bn *b, const Mont *ctx);
+void mont_sub(Bn *r, const Bn *a, const Bn *b, const Mont *ctx);
+void mont_set_one(Bn *r, const Mont *ctx);
+
+/* r = base^exp mod m, 支持任意奇模数 */
+int bn_mod_exp(Bn *r, const Bn *base, const Bn *exp, const Bn *m);
+
+/* 随机生成一个 [0, m) 内的数 */
+int bn_random_below(Bn *r, const Bn *m);
+
+/* Miller-Rabin 素性检测; rounds 建议 >= 16 */
+int bn_is_prime(const Bn *n, int rounds, int *is_prime);
+
+/* 生成指定位数的随机素数, 最高两位强制为 1 以保证乘积位宽 */
+int bn_random_prime(Bn *p, int bits, int rounds);
+
+#endif /* CRYPTOLIB_BIGNUM_H */
