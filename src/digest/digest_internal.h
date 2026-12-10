@@ -81,6 +81,8 @@ void sha512_224_init(DigestCtx *ctx);
 void sha512_256_init(DigestCtx *ctx);
 void sha256_update(DigestCtx *ctx, const uint8_t *data, size_t len);
 void sha256_final(DigestCtx *ctx, uint8_t *out);
+/* 若 CPU 支持 SHA-NI 则就地压缩并返回 1，否则返回 0 */
+int cl_sha256_compress_hw(uint32_t h[8], const uint8_t block[64]);
 void sha512_update(DigestCtx *ctx, const uint8_t *data, size_t len);
 void sha512_final(DigestCtx *ctx, uint8_t *out);
 

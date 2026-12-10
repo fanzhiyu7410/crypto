@@ -1,8 +1,20 @@
 #include "symmetric/cipher_internal.h"
 #include "common/common.h"
+#include "common/cpu.h"
 #include "common/mem.h"
 
 #include <string.h>
+
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#define CL_AES_HW 1
+#if defined(_MSC_VER)
+#include <wmmintrin.h>
+#include <emmintrin.h>
+#else
+#include <wmmintrin.h>
+#include <emmintrin.h>
+#endif
+#endif
 
 static const uint8_t AES_SBOX[256] = {
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5,
@@ -167,6 +179,66 @@ static void aes_add_round_key(uint8_t s[16], const uint8_t *rk)
         s[i] ^= rk[i];
 }
 
+#if defined(CL_AES_HW)
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("aes")))
+#endif
+static void aes_prepare_dec_keys(AesCtx *ctx)
+{
+    int r;
+
+    memcpy(ctx->rk_dec, ctx->rk + 16 * ctx->rounds, 16);
+    for (r = 1; r < ctx->rounds; r++) {
+        __m128i k = _mm_loadu_si128(
+            (const __m128i *)(ctx->rk + 16 * (ctx->rounds - r)));
+        k = _mm_aesimc_si128(k);
+        _mm_storeu_si128((__m128i *)(ctx->rk_dec + 16 * r), k);
+    }
+    memcpy(ctx->rk_dec + 16 * ctx->rounds, ctx->rk, 16);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("aes")))
+#endif
+static void aes_encrypt_block_ni(const AesCtx *ctx, const uint8_t *in,
+                                 uint8_t *out)
+{
+    __m128i state = _mm_loadu_si128((const __m128i *)in);
+    int r;
+
+    state = _mm_xor_si128(state,
+                          _mm_loadu_si128((const __m128i *)ctx->rk));
+    for (r = 1; r < ctx->rounds; r++)
+        state = _mm_aesenc_si128(
+            state, _mm_loadu_si128((const __m128i *)(ctx->rk + 16 * r)));
+    state = _mm_aesenclast_si128(
+        state,
+        _mm_loadu_si128((const __m128i *)(ctx->rk + 16 * ctx->rounds)));
+    _mm_storeu_si128((__m128i *)out, state);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("aes")))
+#endif
+static void aes_decrypt_block_ni(const AesCtx *ctx, const uint8_t *in,
+                                 uint8_t *out)
+{
+    __m128i state = _mm_loadu_si128((const __m128i *)in);
+    int r;
+
+    state = _mm_xor_si128(state,
+                          _mm_loadu_si128((const __m128i *)ctx->rk_dec));
+    for (r = 1; r < ctx->rounds; r++)
+        state = _mm_aesdec_si128(
+            state,
+            _mm_loadu_si128((const __m128i *)(ctx->rk_dec + 16 * r)));
+    state = _mm_aesdeclast_si128(
+        state,
+        _mm_loadu_si128((const __m128i *)(ctx->rk_dec + 16 * ctx->rounds)));
+    _mm_storeu_si128((__m128i *)out, state);
+}
+#endif /* CL_AES_HW */
+
 void aes_set_key(AesCtx *ctx, const uint8_t *key, size_t key_len)
 {
     uint8_t w[AES_MAX_ROUND_KEYS * 4];
@@ -176,6 +248,7 @@ void aes_set_key(AesCtx *ctx, const uint8_t *key, size_t key_len)
     uint8_t rcon = 0x01;
     int j;
 
+    memset(ctx, 0, sizeof(*ctx));
     memcpy(w, key, key_len);
 
     for (i = nk; i < total; i++) {
@@ -200,50 +273,73 @@ void aes_set_key(AesCtx *ctx, const uint8_t *key, size_t key_len)
     memcpy(ctx->rk, w, total * 4);
     ctx->rounds = (int)nk + 6;
     cl_secure_zero(w, sizeof(w));
+
+#if defined(CL_AES_HW)
+    if (cl_cpu_features() & CL_CPU_AESNI) {
+        aes_prepare_dec_keys(ctx);
+        ctx->use_aesni = 1;
+    }
+#endif
 }
 
 static void aes_encrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out)
 {
-    uint8_t s[16];
-    int round;
+#if defined(CL_AES_HW)
+    if (ctx->use_aesni) {
+        aes_encrypt_block_ni(ctx, in, out);
+        return;
+    }
+#endif
+    {
+        uint8_t s[16];
+        int round;
 
-    memcpy(s, in, 16);
-    aes_add_round_key(s, ctx->rk);
+        memcpy(s, in, 16);
+        aes_add_round_key(s, ctx->rk);
 
-    for (round = 1; round < ctx->rounds; round++) {
+        for (round = 1; round < ctx->rounds; round++) {
+            aes_sub_bytes(s);
+            aes_shift_rows(s);
+            aes_mix_columns(s);
+            aes_add_round_key(s, ctx->rk + 16 * round);
+        }
+
         aes_sub_bytes(s);
         aes_shift_rows(s);
-        aes_mix_columns(s);
-        aes_add_round_key(s, ctx->rk + 16 * round);
+        aes_add_round_key(s, ctx->rk + 16 * ctx->rounds);
+        memcpy(out, s, 16);
+        cl_secure_zero(s, sizeof(s));
     }
-
-    aes_sub_bytes(s);
-    aes_shift_rows(s);
-    aes_add_round_key(s, ctx->rk + 16 * ctx->rounds);
-    memcpy(out, s, 16);
-    cl_secure_zero(s, sizeof(s));
 }
 
 static void aes_decrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out)
 {
-    uint8_t s[16];
-    int round;
+#if defined(CL_AES_HW)
+    if (ctx->use_aesni) {
+        aes_decrypt_block_ni(ctx, in, out);
+        return;
+    }
+#endif
+    {
+        uint8_t s[16];
+        int round;
 
-    memcpy(s, in, 16);
-    aes_add_round_key(s, ctx->rk + 16 * ctx->rounds);
+        memcpy(s, in, 16);
+        aes_add_round_key(s, ctx->rk + 16 * ctx->rounds);
 
-    for (round = ctx->rounds - 1; round >= 1; round--) {
+        for (round = ctx->rounds - 1; round >= 1; round--) {
+            aes_inv_shift_rows(s);
+            aes_inv_sub_bytes(s);
+            aes_add_round_key(s, ctx->rk + 16 * round);
+            aes_inv_mix_columns(s);
+        }
+
         aes_inv_shift_rows(s);
         aes_inv_sub_bytes(s);
-        aes_add_round_key(s, ctx->rk + 16 * round);
-        aes_inv_mix_columns(s);
+        aes_add_round_key(s, ctx->rk);
+        memcpy(out, s, 16);
+        cl_secure_zero(s, sizeof(s));
     }
-
-    aes_inv_shift_rows(s);
-    aes_inv_sub_bytes(s);
-    aes_add_round_key(s, ctx->rk);
-    memcpy(out, s, 16);
-    cl_secure_zero(s, sizeof(s));
 }
 
 static void aes_vt_encrypt(const void *ctx, const uint8_t *in, uint8_t *out)

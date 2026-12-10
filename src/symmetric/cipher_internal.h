@@ -10,8 +10,10 @@
 #define AES_BLOCK_SIZE 16
 
 typedef struct {
-    uint8_t rk[AES_MAX_ROUND_KEYS * 4];
+    uint8_t rk[AES_MAX_ROUND_KEYS * 4];     /* 加密轮密钥 */
+    uint8_t rk_dec[AES_MAX_ROUND_KEYS * 4]; /* AES-NI 解密轮密钥（含 IMC） */
     int rounds;
+    int use_aesni;
 } AesCtx;
 
 typedef struct {

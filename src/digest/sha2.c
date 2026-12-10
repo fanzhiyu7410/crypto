@@ -59,6 +59,9 @@ static void sha256_compress(uint32_t h[8], const uint8_t block[64])
     uint32_t a, b, c, d, e, f, g, hh;
     int i;
 
+    if (cl_sha256_compress_hw(h, block))
+        return;
+
     for (i = 0; i < 16; i++)
         w[i] = cl_load_be32(block + i * 4);
     for (i = 16; i < 64; i++) {

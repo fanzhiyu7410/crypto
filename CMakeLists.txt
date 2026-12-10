@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(cryptolib VERSION 0.2.0 LANGUAGES C)
+project(cryptolib VERSION 0.3.0 LANGUAGES C)
 
 option(CRYPTOLIB_BUILD_TESTS    "构建单元测试" ON)
 option(CRYPTOLIB_BUILD_SHARED   "构建动态库" OFF)

@@ -24,9 +24,9 @@ extern "C" {
 #endif
 
 #define CRYPTOLIB_VERSION_MAJOR 0
-#define CRYPTOLIB_VERSION_MINOR 2
+#define CRYPTOLIB_VERSION_MINOR 3
 #define CRYPTOLIB_VERSION_PATCH 0
-#define CRYPTOLIB_VERSION_STRING "0.2.0"
+#define CRYPTOLIB_VERSION_STRING "0.3.0"
 
 /* ------------------------------------------------------------------------- */
 /* 状态码                                                                     */
