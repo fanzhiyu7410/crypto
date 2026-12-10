@@ -10,10 +10,10 @@
 | 摘要 | MD5、SHA-1、SHA-224/256/384/512、SHA-512/224、SHA-512/256、SHA3-224/256/384/512、SM3 |
 | MAC / KDF | HMAC、PBKDF2、HKDF |
 | 对称加密 | AES-128/192/256、SM4；ECB/CBC/CTR/GCM；PKCS#7 填充（默认） |
-| 非对称 | RSA-1024/2048/3072/4096；ECDSA P-256/P-384/P-521；SM2（sm2p256v1） |
-| 签名填充 | PKCS#1 v1.5、PSS、ECDSA/SM2（原始 r\|\|s） |
+| 非对称 | RSA-1024/2048/3072/4096；ECDSA P-256/P-384/P-521；SM2；Ed25519 |
+| 签名填充 | PKCS#1 v1.5、PSS、ECDSA/SM2/Ed25519（原始字节，不做 DER） |
 | 加密填充 | PKCS#1 v1.5、OAEP；SM2（默认 C1C3C2） |
-| 密钥协商 | ECDH；SM2（基础 ECDH 形式，输出 x 坐标） |
+| 密钥协商 | ECDH；SM2（基础形式）；X25519 |
 | 密钥编码 | 仅原始分量（大端）；不做 ASN.1/PEM，由集成方编排 |
 | 其他 | 密码学安全随机数、密钥清零 |
 
@@ -59,6 +59,7 @@ src/bignum            大数运算、模幂、素性检测
 src/rsa               RSA 密钥、PKCS#1 v1.5、PSS、OAEP、原始分量编解码
 src/ecc               NIST 曲线、ECDSA、ECDH
 src/sm2               SM2 签名/加密/协商
+src/curve25519        Ed25519 签名 / X25519 协商
 src/api               公共接口适配层
 tests                 单元测试、OpenSSL 交叉验证
 tests/data            测试向量

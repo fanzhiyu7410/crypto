@@ -1,6 +1,7 @@
 #include "cryptolib.h"
 
 #include "common/mem.h"
+#include "curve25519/curve25519.h"
 #include "ecc/ecc.h"
 #include "rsa/rsa.h"
 #include "sm2/sm2.h"
@@ -11,7 +12,8 @@
 typedef enum {
     KeyKindNone = 0,
     KeyKindRsa = 1,
-    KeyKindEcc = 2
+    KeyKindEcc = 2,
+    KeyKindC25519 = 3
 } KeyKind;
 
 struct CryptoKey {
@@ -21,6 +23,7 @@ struct CryptoKey {
     union {
         RsaKey rsa;
         EccKey ecc;
+        C25519Key c25519;
     } u;
 };
 
@@ -57,6 +60,11 @@ static int is_ecc_algorithm(AsymmetricAlgorithm algorithm)
            algorithm == AsymmetricECC512 || algorithm == AsymmetricSM2;
 }
 
+static int is_c25519_algorithm(AsymmetricAlgorithm algorithm)
+{
+    return algorithm == AsymmetricEd25519 || algorithm == AsymmetricX25519;
+}
+
 int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
                         CryptoKey **key_out)
 {
@@ -91,6 +99,23 @@ int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
         key->kind = KeyKindEcc;
         key->algorithm = algorithm;
         key->bits = curve->bits;
+        *key_out = key;
+        return CryptoOK;
+    }
+
+    if (is_c25519_algorithm(algorithm)) {
+        if (bits != 0 && bits != 255 && bits != 256) {
+            free(key);
+            return CryptoErrParam;
+        }
+        rc = c25519_generate(&key->u.c25519, algorithm);
+        if (rc != CryptoOK) {
+            free(key);
+            return rc;
+        }
+        key->kind = KeyKindC25519;
+        key->algorithm = algorithm;
+        key->bits = 255;
         *key_out = key;
         return CryptoOK;
     }
@@ -167,6 +192,19 @@ int crypto_key_import_ecc(const CryptoEccKeyBlob *blob, CryptoKey **key_out)
     if (key == NULL)
         return CryptoErrInternal;
 
+    if (is_c25519_algorithm(blob->algorithm)) {
+        rc = c25519_import_blob(blob, &key->u.c25519);
+        if (rc != CryptoOK) {
+            free(key);
+            return rc;
+        }
+        key->kind = KeyKindC25519;
+        key->algorithm = blob->algorithm;
+        key->bits = 255;
+        *key_out = key;
+        return CryptoOK;
+    }
+
     rc = ecc_import_blob(blob, &key->u.ecc);
     if (rc != CryptoOK) {
         free(key);
@@ -185,6 +223,8 @@ int crypto_key_export_ecc(const CryptoKey *key, int is_private,
 {
     if (key == NULL || blob_out == NULL)
         return CryptoErrParam;
+    if (key->kind == KeyKindC25519)
+        return c25519_export_blob(&key->u.c25519, is_private, blob_out);
     if (key->kind != KeyKindEcc)
         return CryptoErrKey;
     return ecc_export_blob(&key->u.ecc, is_private, blob_out);
@@ -239,6 +279,8 @@ static SignatureScheme resolve_scheme(const CryptoKey *key,
         return SignaturePKCS1v15;
     case AsymmetricSM2:
         return SignatureSM2;
+    case AsymmetricEd25519:
+        return SignatureEd25519;
     case AsymmetricECC256:
     case AsymmetricECC384:
     case AsymmetricECC512:
@@ -289,6 +331,12 @@ int crypto_sign(const CryptoKey *key, const SignatureParams *params,
                         (const uint8_t *)msg, msg_len,
                         (uint8_t *)sig, sig_cap, sig_len);
     }
+    if (scheme == SignatureEd25519) {
+        if (key->kind != KeyKindC25519 || key->algorithm != AsymmetricEd25519)
+            return CryptoErrKey;
+        return ed25519_sign(&key->u.c25519, (const uint8_t *)msg, msg_len,
+                            (uint8_t *)sig, sig_cap, sig_len);
+    }
     return CryptoErrNotSupported;
 }
 
@@ -332,6 +380,12 @@ int crypto_verify(const CryptoKey *key, const SignatureParams *params,
         return sm2_verify(&key->u.ecc, defaults.user_id, defaults.user_id_len,
                           (const uint8_t *)msg, msg_len,
                           (const uint8_t *)sig, sig_len);
+    }
+    if (scheme == SignatureEd25519) {
+        if (key->kind != KeyKindC25519 || key->algorithm != AsymmetricEd25519)
+            return CryptoErrKey;
+        return ed25519_verify(&key->u.c25519, (const uint8_t *)msg, msg_len,
+                              (const uint8_t *)sig, sig_len);
     }
     return CryptoErrNotSupported;
 }
@@ -431,6 +485,9 @@ int crypto_agree(const CryptoKey *my_private, const CryptoKey *peer_public,
 {
     if (my_private == NULL || peer_public == NULL)
         return CryptoErrParam;
+    if (my_private->kind == KeyKindC25519 && peer_public->kind == KeyKindC25519)
+        return x25519_agree(&my_private->u.c25519, &peer_public->u.c25519,
+                            (uint8_t *)secret, secret_cap, secret_len);
     if (my_private->kind != KeyKindEcc || peer_public->kind != KeyKindEcc)
         return CryptoErrNotSupported;
     return ecc_agree(&my_private->u.ecc, &peer_public->u.ecc,

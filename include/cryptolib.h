@@ -197,6 +197,8 @@ typedef enum {
     AsymmetricECC384  = 6,   /* secp384r1 / NIST P-384 */
     AsymmetricECC512  = 7,   /* secp521r1 / NIST P-521 (521 位, 习惯称 512 档) */
     AsymmetricSM2     = 8,   /* sm2p256v1, GB/T 32918 */
+    AsymmetricEd25519 = 9,   /* Ed25519 签名, RFC 8032 */
+    AsymmetricX25519  = 10,  /* X25519 密钥协商, RFC 7748 */
     AsymmetricAlgorithmMax
 } AsymmetricAlgorithm;
 
@@ -235,7 +237,7 @@ typedef struct {
  * 生成密钥对。
  *   algorithm : 算法
  *   bits      : 0 = 使用枚举默认值; RSA 可显式指定 2048/3072/4096;
- *               ECC/SM2 必须为 0 或与曲线匹配的位数
+ *               ECC/SM2/Ed25519/X25519 必须为 0 或与曲线匹配的位数
  *   key_out   : 输出密钥对象, 失败时不修改
  */
 int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
@@ -255,8 +257,9 @@ int crypto_key_export_rsa(const CryptoKey *key, int is_private,
 #define CRYPTO_ECC_MAX_BYTES 66
 
 /*
- * ECC 原始分量 (大端)。
- * 公钥: qx/qy; 私钥另含 d。曲线由 algorithm 指定。
+ * ECC / Ed25519 / X25519 原始分量。
+ * NIST/SM2: 大端 qx/qy, 私钥 d。
+ * Ed25519/X25519: d 为 32 字节种子/私钥, qx 为 32 字节公钥, qy_len = 0。
  */
 typedef struct {
     AsymmetricAlgorithm algorithm;
@@ -283,11 +286,12 @@ typedef enum {
     SignaturePKCS1v15= 1,   /* RSA */
     SignaturePSS     = 2,   /* RSA */
     SignatureECDSA   = 3,   /* ECC */
-    SignatureSM2     = 4    /* SM2, 输出定长大端 r||s */
+    SignatureSM2     = 4,   /* SM2, 输出定长大端 r||s */
+    SignatureEd25519 = 5    /* Ed25519, 64 字节 R||S; 摘要固定 SHA-512 */
 } SignatureScheme;
 
 typedef struct {
-    DigestAlgorithm  digest;      /* 默认 SHA256; SM2 固定 SM3 */
+    DigestAlgorithm  digest;      /* 默认 SHA256; SM2 固定 SM3; Ed25519 固定 SHA512 */
     SignatureScheme  scheme;      /* 默认 Auto */
     uint32_t         salt_len;    /* PSS 盐长度, 0 = 摘要长度 */
     const uint8_t   *user_id;     /* SM2 用户标识, NULL = 默认 "1234567812345678" */
@@ -299,7 +303,8 @@ void crypto_signature_params_init(SignatureParams *params);
 
 /*
  * 签名/验签。msg 为原始消息, 摘要由库内部完成。
- * 签名输出: RSA 为定长模数字节; ECDSA/SM2 为定长大端 r||s (不做 DER)。
+ * 签名输出: RSA 为定长模数字节; ECDSA/SM2 为定长大端 r||s;
+ * Ed25519 为 64 字节 R||S (均不做 DER)。
  */
 int crypto_sign(const CryptoKey *key, const SignatureParams *params,
                 const void *msg, size_t msg_len,
@@ -339,7 +344,7 @@ int crypto_private_decrypt(const CryptoKey *key,
                            void *out, size_t out_cap, size_t *out_len);
 
 /*
- * 密钥协商 (ECDH / SM2 key exchange 简化形式), 输出共享秘密的 x 坐标。
+ * 密钥协商 (ECDH / SM2 简化形式 / X25519), 输出共享秘密。
  * 双方各自用自己的私钥和对方公钥调用一次, 结果应相同。
  */
 int crypto_agree(const CryptoKey *my_private, const CryptoKey *peer_public,
