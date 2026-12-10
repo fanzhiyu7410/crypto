@@ -740,34 +740,13 @@ static void mont_mul_raw(uint32_t *r, const uint32_t *a, const uint32_t *b,
     uint32_t t[BN_LIMBS + 2];
     int i, j;
 
+    /* a/b/m 已按 ctx->n 零扩展，避免再拷一层 */
     if (n0inv64 != 0 && n == 8) {
-        uint32_t ap[8], bp[8], mp[8];
-        int k;
-
-        memset(ap, 0, sizeof(ap));
-        memset(bp, 0, sizeof(bp));
-        memset(mp, 0, sizeof(mp));
-        for (k = 0; k < 8; k++) {
-            ap[k] = a[k];
-            bp[k] = b[k];
-            mp[k] = m[k];
-        }
-        cl_mont_mul256(r, ap, bp, mp, n0inv64);
+        cl_mont_mul256(r, a, b, m, n0inv64);
         return;
     }
     if (n0inv64 != 0 && (n == 32 || n == 64)) {
-        uint32_t ap[64], bp[64], mp[64];
-        int k;
-
-        memset(ap, 0, sizeof(uint32_t) * (size_t)n);
-        memset(bp, 0, sizeof(uint32_t) * (size_t)n);
-        memset(mp, 0, sizeof(uint32_t) * (size_t)n);
-        for (k = 0; k < n; k++) {
-            ap[k] = a[k];
-            bp[k] = b[k];
-            mp[k] = m[k];
-        }
-        cl_mont_mul_u32_via64(r, ap, bp, mp, n, n0inv64);
+        cl_mont_mul_u32_via64(r, a, b, m, n, n0inv64);
         return;
     }
     if (n == 8) {
@@ -880,13 +859,18 @@ int mont_init(Mont *ctx, const Bn *m)
     return CryptoOK;
 }
 
-static void mont_store(Bn *r, const uint32_t *out, int n)
+static void mont_store_full(Bn *r, const uint32_t *out, int n)
 {
     memcpy(r->limb, out, sizeof(uint32_t) * (size_t)n);
     if (n < BN_LIMBS)
         memset(r->limb + n, 0, sizeof(uint32_t) * (size_t)(BN_LIMBS - n));
-    r->n = n;
-    bn_trim(r); /* 与旧路径一致：高位 0 时收缩 n，供 bn_cmp/equals */
+    r->n = n; /* 满宽，供链式 mont_mul */
+}
+
+static void mont_store(Bn *r, const uint32_t *out, int n)
+{
+    mont_store_full(r, out, n);
+    bn_trim(r);
 }
 
 void mont_to(Bn *r, const Bn *a, const Mont *ctx)
@@ -894,7 +878,7 @@ void mont_to(Bn *r, const Bn *a, const Mont *ctx)
     uint32_t out[BN_LIMBS];
     mont_mul_raw(out, a->limb, ctx->rr.limb, ctx->mod.limb, ctx->n,
                  ctx->n0inv, ctx->n0inv64);
-    mont_store(r, out, ctx->n);
+    mont_store_full(r, out, ctx->n);
 }
 
 void mont_from(Bn *r, const Bn *a, const Mont *ctx)
@@ -914,37 +898,24 @@ void mont_mul(Bn *r, const Bn *a, const Bn *b, const Mont *ctx)
     uint32_t out[BN_LIMBS];
     mont_mul_raw(out, a->limb, b->limb, ctx->mod.limb, ctx->n, ctx->n0inv,
                  ctx->n0inv64);
-    mont_store(r, out, ctx->n);
+    mont_store_full(r, out, ctx->n);
 }
 
 void mont_sqr(Bn *r, const Bn *a, const Mont *ctx)
 {
     if (ctx->n0inv64 != 0 && ctx->n == 8) {
-        uint32_t out[8], ap[8], mp[8];
-        int k;
+        uint32_t out[8];
 
-        memset(ap, 0, sizeof(ap));
-        memset(mp, 0, sizeof(mp));
-        for (k = 0; k < 8; k++) {
-            ap[k] = a->limb[k];
-            mp[k] = ctx->mod.limb[k];
-        }
-        cl_mont_sqr256(out, ap, mp, ctx->n0inv64);
-        mont_store(r, out, 8);
+        cl_mont_sqr256(out, a->limb, ctx->mod.limb, ctx->n0inv64);
+        mont_store_full(r, out, 8);
         return;
     }
     if (ctx->n0inv64 != 0 && (ctx->n == 32 || ctx->n == 64)) {
-        uint32_t out[64], ap[64], mp[64];
-        int k;
+        uint32_t out[64];
 
-        memset(ap, 0, sizeof(uint32_t) * (size_t)ctx->n);
-        memset(mp, 0, sizeof(uint32_t) * (size_t)ctx->n);
-        for (k = 0; k < ctx->n; k++) {
-            ap[k] = a->limb[k];
-            mp[k] = ctx->mod.limb[k];
-        }
-        cl_mont_mul_u32_via64(out, ap, ap, mp, ctx->n, ctx->n0inv64);
-        mont_store(r, out, ctx->n);
+        cl_mont_mul_u32_via64(out, a->limb, a->limb, ctx->mod.limb, ctx->n,
+                              ctx->n0inv64);
+        mont_store_full(r, out, ctx->n);
         return;
     }
     mont_mul(r, a, a, ctx);
@@ -967,8 +938,8 @@ void mont_set_one(Bn *r, const Mont *ctx)
 
 int bn_mod_exp_mont(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx)
 {
-    /* 6-bit 滑动窗口：预计算奇数倍 base^{1,3,...,63} */
-    enum { WIN = 6, TAB = 1 << (WIN - 1) };
+    /* 7-bit 滑动窗口：预计算奇数倍 base^{1,3,...,127} */
+    enum { WIN = 7, TAB = 1 << (WIN - 1) };
     Bn base_m;
     Bn base2;
     Bn tab[TAB];

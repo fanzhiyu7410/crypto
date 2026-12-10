@@ -27,7 +27,7 @@ typedef struct {
     int a_is_minus3;
 } FeCtx;
 
-enum { COMB_TEETH = 4, COMB_SPAN = 64, COMB_TAB = 1 << COMB_TEETH }; /* 16 */
+enum { COMB_TEETH = 5, COMB_SPAN = 52, COMB_TAB = 1 << COMB_TEETH }; /* 32，ceil(256/5)=52 */
 enum { VWIN = 5, VODD = 1 << (VWIN - 1) }; /* 奇数窗：1P,3P,..31P → 16 */
 enum { JWIN = 3, JN = 1 << JWIN };         /* 联合窗 8×8 */
 
@@ -636,9 +636,12 @@ int fe256_build_g_window(const EccCurve *curve)
 
 static int comb_digit(const Bn *k, int j)
 {
-    return bn_get_bit(k, j) | (bn_get_bit(k, j + COMB_SPAN) << 1) |
-           (bn_get_bit(k, j + 2 * COMB_SPAN) << 2) |
-           (bn_get_bit(k, j + 3 * COMB_SPAN) << 3);
+    int i;
+    int idx = 0;
+
+    for (i = 0; i < COMB_TEETH; i++)
+        idx |= bn_get_bit(k, j + i * COMB_SPAN) << i;
+    return idx;
 }
 
 static int scalar_mul_g_comb(Jac *out, const Bn *k, const Jac *tab,
