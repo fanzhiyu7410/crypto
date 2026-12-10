@@ -22,6 +22,74 @@ void rsa_key_clear(RsaKey *key)
         cl_secure_zero(key, sizeof(*key));
 }
 
+/* r = 2^{32·k} mod m（k = m 的 limb 数） */
+static int bn_twok_mod(Bn *r, const Bn *m)
+{
+    Bn t;
+    int k = m->n;
+    int i;
+
+    if (k <= 0)
+        return -1;
+    bn_set_u32(&t, 1);
+    for (i = 0; i < 32 * k; i++) {
+        if (bn_shl1(&t, &t) != 0)
+            return -1;
+        if (bn_cmp(&t, m) >= 0)
+            bn_sub(&t, &t, m);
+    }
+    bn_copy(r, &t);
+    return 0;
+}
+
+/* m = mh·2^{32·np} + ml → (mh·twok + ml) mod mod；twok_m 为 twok 的 Mont 形 */
+static int bn_mod_via_twok(Bn *r, const Bn *m, const Bn *mod,
+                           const Bn *twok_mont, const Mont *mont)
+{
+    Bn mh, ml, t;
+    int np = mod->n;
+    int i;
+
+    if (m->n <= np) {
+        if (bn_cmp(m, mod) < 0) {
+            bn_copy(r, m);
+            return 0;
+        }
+        return bn_mod(r, m, mod);
+    }
+
+    bn_init(&ml);
+    bn_init(&mh);
+    for (i = 0; i < np && i < m->n; i++)
+        ml.limb[i] = m->limb[i];
+    ml.n = np;
+    while (ml.n > 0 && ml.limb[ml.n - 1] == 0)
+        ml.n--;
+
+    mh.n = m->n - np;
+    for (i = 0; i < mh.n; i++)
+        mh.limb[i] = m->limb[np + i];
+    while (mh.n > 0 && mh.limb[mh.n - 1] == 0)
+        mh.n--;
+
+    if (bn_cmp(&mh, mod) >= 0) {
+        if (bn_mod(&t, &mh, mod) != 0)
+            return -1;
+        bn_copy(&mh, &t);
+    }
+    if (bn_cmp(&ml, mod) >= 0) {
+        if (bn_mod(&t, &ml, mod) != 0)
+            return -1;
+        bn_copy(&ml, &t);
+    }
+
+    mont_to(&t, &mh, mont);
+    mont_mul(&t, &t, twok_mont, mont);
+    mont_from(&t, &t, mont);
+    bn_add_mod(r, &t, &ml, mod);
+    return 0;
+}
+
 int rsa_prepare_mont(RsaKey *key)
 {
     int rc;
@@ -46,6 +114,14 @@ int rsa_prepare_mont(RsaKey *key)
             cl_secure_zero(&key->mont_q, sizeof(key->mont_q));
             return CryptoErrInternal;
         }
+        if (bn_twok_mod(&key->twok_mod_p, &key->p) != 0 ||
+            bn_twok_mod(&key->twok_mod_q, &key->q) != 0) {
+            return CryptoErrInternal;
+        }
+        mont_to(&key->twok_mod_p_mont, &key->twok_mod_p, &key->mont_p);
+        mont_to(&key->twok_mod_q_mont, &key->twok_mod_q, &key->mont_q);
+        if (!bn_is_zero(&key->qinv))
+            mont_to(&key->qinv_mont, &key->qinv, &key->mont_p);
         key->mont_pq_ready = 1;
     }
     return CryptoOK;
@@ -287,8 +363,10 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
         }
     }
 
-    if (bn_mod(&cp, &m, &key->p) != 0 ||
-        bn_mod(&cq, &m, &key->q) != 0) {
+    if (bn_mod_via_twok(&cp, &m, &key->p, &key->twok_mod_p_mont,
+                        &key->mont_p) != 0 ||
+        bn_mod_via_twok(&cq, &m, &key->q, &key->twok_mod_q_mont,
+                        &key->mont_q) != 0) {
         rc = CryptoErrInternal;
         goto done;
     }
@@ -300,12 +378,16 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
     if (rc != CryptoOK)
         goto done;
 
-    /* h = qinv * (m1 - m2) mod p; m = m2 + h*q */
+    /* h = qinv * (m1 - m2) mod p；Mont 乘避免大整数 bn_mul+mod */
     bn_sub_mod(&t, &m1, &m2, &key->p);
-    if (bn_mul(&hn, &key->qinv, &t) != 0 ||
-        bn_mod(&h, &hn, &key->p) != 0) {
-        rc = CryptoErrInternal;
-        goto done;
+    {
+        Bn tm, hm;
+
+        mont_to(&tm, &t, &key->mont_p);
+        mont_mul(&hm, &key->qinv_mont, &tm, &key->mont_p);
+        mont_from(&h, &hm, &key->mont_p);
+        cl_secure_zero(&tm, sizeof(tm));
+        cl_secure_zero(&hm, sizeof(hm));
     }
     if (bn_mul(&t, &h, &key->q) != 0) {
         rc = CryptoErrInternal;

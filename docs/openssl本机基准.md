@@ -15,7 +15,7 @@
 | CPU 特征 | AES-NI / SHA-NI / PCLMUL / VAES / AVX512 / VPCLMUL / BMI2 / ADX |
 | OS | Windows 10（win32 10.0.26300） |
 | 原始输出 | `build/bench_openssl_out.txt`、`build/bench_out.txt` |
-| cryptolib 加速要点 | AES VAES+VPCLMUL；SM3/SM4 asm；RSA Mont 缓存+e=65537+4×64 CIOS；**P-256/SM2 Fe256**（ADX Mont，**4 齿 comb + 混合加点**，阶域紧凑逆元）；Ed25519/X25519 **fe51** |
+| cryptolib 加速要点 | AES VAES+VPCLMUL；SM3/SM4 asm；RSA CRT（twok 约化 + qinv Mont）；**P-256/SM2 Fe256**（ADX、4 齿 comb、**可变基奇数窗**、阶逆元）；Ed25519/X25519 **fe51** |
 
 ## 对照方法
 
@@ -24,7 +24,7 @@
 | 工具 | `bench_openssl.exe` | `bench_hw.exe` |
 | 参数 | `67108864 3`（块字节，最短秒；默认同此） | 同左 |
 | 对称计时 | init/密钥一次 → 连续 `EncryptUpdate` 至 ≥min_sec | 同：连续 `crypto_cipher_update` |
-| 非对称 | EVP（RSA/ECDSA/SM2/Ed25519/ECDH/X25519） | Fe256 comb / 阶逆元 / mont / fe51 |
+| 非对称 | EVP | Fe256 comb/奇数窗 / RSA CRT / fe51 |
 | 校验 | 每次 Update 要求 `outl == bulk` | 每次要求 `written == bulk` |
 | 填充 | ECB/CTR/GCM 关 PKCS；CBC 用 PKCS7 | 与上对齐 |
 
@@ -45,7 +45,7 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 ## 抖动说明（必读）
 
-即便已改为 ≥3s 墙钟，**绝对值仍会大幅波动**（睿频 / 温度 / 前序用例把机器烤热）。本趟双方摘要/对称绝对值偏低（热机），**只信同次倍数**。
+即便已改为 ≥3s 墙钟，**绝对值仍会大幅波动**（睿频 / 温度 / 前序用例把机器烤热）。**只信同次倍数**。
 
 因此：
 
@@ -64,28 +64,28 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 | 项目 | 墙钟 | MiB/s | iters |
 | --- | ---: | ---: | ---: |
-| SHA-256 | 3.024s | **719.6** | 34 |
-| SHA-512 | 3.027s | **317.1** | 15 |
-| SM3 | 3.452s | **74.2** | 4 |
-| HMAC-SHA256 | 3.006s | **681.4** | 32 |
-| AES-128-ECB | 3.007s | **2319.6** | 109 |
-| AES-128-CBC | 3.048s | **1049.9** | 50 |
-| AES-128-CTR | 3.010s | **2041.2** | 96 |
-| AES-128-GCM | 3.015s | **2419.6** | 114 |
-| AES-256-GCM | 3.010s | **2551.6** | 120 |
-| SM4-CBC | 3.113s | **61.7** | 3 |
-| SM4-CTR | 3.066s | **62.6** | 3 |
+| SHA-256 | 3.037s | **1580.8** | 75 |
+| SHA-512 | 3.107s | **494.4** | 24 |
+| SM3 | 3.199s | **80.0** | 4 |
+| HMAC-SHA256 | 3.043s | **672.9** | 32 |
+| AES-128-ECB | 3.000s | **2303.7** | 108 |
+| AES-128-CBC | 3.022s | **1016.4** | 48 |
+| AES-128-CTR | 3.018s | **2184.3** | 103 |
+| AES-128-GCM | 3.010s | **2530.5** | 119 |
+| AES-256-GCM | 3.007s | **2404.7** | 113 |
+| SM4-CBC | 3.073s | **62.5** | 3 |
+| SM4-CTR | 3.102s | **61.9** | 3 |
 
 ### 非对称（ops/s）
 
 | 项目 | keygen | sign / agree | verify |
 | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 8.9 | sign **1518.0** | **28835.1** |
-| ECDSA P-256 | 2865.3 | sign **17554.3** | **6643.5** |
-| SM2 sign | 906.5 | sign **777.4** | **929.5** |
-| Ed25519 | 4814.6 | sign **9551.7** | **3514.1** |
-| ECDH P-256 | — | agree **4177.0** | — |
-| X25519 | — | agree **6323.9** | — |
+| RSA-2048 PKCS1v15 | 12.7 | sign **1301.6** | **23391.8** |
+| ECDSA P-256 | 2106.1 | sign **15552.1** | **5564.1** |
+| SM2 sign | 938.2 | sign **957.2** | **900.4** |
+| Ed25519 | 3753.8 | sign **10386.2** | **4675.7** |
+| ECDH P-256 | — | agree **4164.0** | — |
+| X25519 | — | agree **6551.5** | — |
 | SM2 KAP (A+B) | — | unavailable | — |
 
 ---
@@ -98,30 +98,30 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 | 项目 | 路径 | 墙钟 | MiB/s | iters |
 | --- | --- | ---: | ---: | ---: |
-| SHA-256 | SHA-NI | 3.045s | **693.6** | 33 |
-| SHA-512 | BMI2 | 3.346s | **172.1** | 9 |
-| SM3 | BMI2 | 3.219s | **99.4** | 5 |
-| HMAC-SHA256 | SHA-NI | 3.010s | **680.4** | 32 |
-| AES-128-ECB | AES-NI | 3.024s | **2010.4** | 95 |
-| AES-128-CBC | AES-NI | 3.056s | **900.6** | 43 |
-| AES-128-CTR | VAES | 3.012s | **1848.9** | 87 |
-| AES-128-GCM | VAES+VPCLMUL | 3.037s | **1643.8** | 78 |
-| AES-256-GCM | VAES+VPCLMUL | 3.002s | **1556.1** | 73 |
-| SM4-CBC | x64 T | 3.225s | **79.4** | 4 |
-| SM4-CTR | x64 T | 3.342s | **114.9** | 6 |
-| SM4-GCM | x64 T | 3.528s | **127.0** | 7 |
+| SHA-256 | SHA-NI | 3.014s | **743.2** | 35 |
+| SHA-512 | BMI2 | 3.121s | **184.6** | 9 |
+| SM3 | BMI2 | 3.321s | **115.6** | 6 |
+| HMAC-SHA256 | SHA-NI | 3.041s | **715.6** | 34 |
+| AES-128-ECB | AES-NI | 3.016s | **2037.4** | 96 |
+| AES-128-CBC | AES-NI | 3.062s | **961.3** | 46 |
+| AES-128-CTR | VAES | 3.009s | **1892.8** | 89 |
+| AES-128-GCM | VAES+VPCLMUL | 3.009s | **1701.4** | 80 |
+| AES-256-GCM | VAES+VPCLMUL | 3.031s | **1647.0** | 78 |
+| SM4-CBC | x64 T | 3.090s | **82.9** | 4 |
+| SM4-CTR | x64 T | 3.349s | **133.8** | 7 |
+| SM4-GCM | x64 T | 3.277s | **117.2** | 6 |
 
 ### 非对称（ops/s）
 
 | 项目 | keygen | sign / agree | verify |
 | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 2.0 | sign **351.7** | **11846.2** |
-| ECDSA P-256 | 588.7 | sign **6260.5** | **2068.1** |
-| SM2 sign | 9813.5 | sign **4479.1** | **2480.6** |
-| Ed25519 | 6261.7 | sign **7521.7** | **3765.8** |
-| ECDH P-256 | — | agree **1463.9** | — |
-| X25519 | — | agree **4424.8** | — |
-| SM2 KAP (A+B) | — | exchange **454.9** | — |
+| RSA-2048 PKCS1v15 | 4.6 | sign **308.7** | **11750.9** |
+| ECDSA P-256 | 561.1 | sign **6590.6** | **2282.4** |
+| SM2 sign | 7898.9 | sign **4806.7** | **2395.8** |
+| Ed25519 | 5995.2 | sign **6929.3** | **4356.0** |
+| ECDH P-256 | — | agree **1919.2** | — |
+| X25519 | — | agree **5105.0** | — |
+| SM2 KAP (A+B) | — | exchange **468.6** | — |
 
 ---
 
@@ -129,10 +129,10 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| SHA-256 | **719.6** | 110.2 | SHA-NI 693.6 |
-| SHA-512 | **317.1** | 165.9 | BMI2 172.1 |
-| SM3 | 74.2 | 84.6 | BMI2 **99.4** |
-| HMAC-SHA256 | **681.4** | 113.7 | SHA-NI 680.4 |
+| SHA-256 | **1580.8** | 118.5 | SHA-NI 743.2 |
+| SHA-512 | **494.4** | 181.5 | BMI2 184.6 |
+| SM3 | 80.0 | 98.3 | BMI2 **115.6** |
+| HMAC-SHA256 | 672.9 | 123.3 | SHA-NI **715.6** |
 
 ---
 
@@ -140,14 +140,14 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 | 约差 |
 | --- | ---: | ---: | ---: | --- |
-| AES-128-ECB | **2319.6** | 141.4 | AES-NI 2010.4 | ~1.15× |
-| AES-128-CBC | **1049.9** | 123.9 | AES-NI 900.6 | ~1.17× |
-| AES-128-CTR | **2041.2** | 120.0 | VAES 1848.9 | ~1.10× |
-| AES-128-GCM | **2419.6** | 86.0 | VAES+VPCLMUL 1643.8 | ~1.47× |
-| AES-256-GCM | **2551.6** | 66.4 | VAES+VPCLMUL 1556.1 | ~1.64× |
-| SM4-CBC | 61.7 | 49.5 | x64 T **79.4** | 超 OpenSSL |
-| SM4-CTR | 62.6 | 48.7 | x64 T **114.9** | 超 OpenSSL |
-| SM4-GCM | — | 40.1 | x64 T **127.0** | — |
+| AES-128-ECB | **2303.7** | 162.5 | AES-NI 2037.4 | ~1.13× |
+| AES-128-CBC | **1016.4** | 131.9 | AES-NI 961.3 | ~1.06× |
+| AES-128-CTR | **2184.3** | 129.7 | VAES 1892.8 | ~1.15× |
+| AES-128-GCM | **2530.5** | 84.7 | VAES+VPCLMUL 1701.4 | ~1.49× |
+| AES-256-GCM | **2404.7** | 68.6 | VAES+VPCLMUL 1647.0 | ~1.46× |
+| SM4-CBC | 62.5 | 51.3 | x64 T **82.9** | 超 OpenSSL |
+| SM4-CTR | 61.9 | 53.9 | x64 T **133.8** | 超 OpenSSL |
+| SM4-GCM | — | 42.3 | x64 T **117.2** | — |
 
 ---
 
@@ -155,25 +155,24 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 | 项目 | 指标 | OpenSSL | cryptolib | 约差 |
 | --- | --- | ---: | ---: | --- |
-| RSA-2048 | sign | **1518.0** | 351.7 | ~4.3× |
-| RSA-2048 | verify | **28835.1** | 11846.2 | ~2.4× |
-| ECDSA P-256 | sign | **17554.3** | **6260.5** | ~2.8× |
-| ECDSA P-256 | verify | **6643.5** | 2068.1 | ~3.2× |
-| SM2 | sign | 777.4 | **4479.1** | 超 OpenSSL |
-| SM2 | verify | 929.5 | **2480.6** | 超 OpenSSL |
-| Ed25519 | sign | **9551.7** | 7521.7 | ~1.3× |
-| Ed25519 | verify | 3514.1 | **3765.8** | 超 OpenSSL |
-| ECDH P-256 | agree | **4177.0** | 1463.9 | ~2.9× |
-| X25519 | agree | **6323.9** | 4424.8 | ~1.4× |
-| SM2 KAP | exchange | — | **454.9** | 仅 cryptolib |
+| RSA-2048 | sign | **1301.6** | 308.7 | ~4.2× |
+| RSA-2048 | verify | **23391.8** | 11750.9 | ~2.0× |
+| ECDSA P-256 | sign | **15552.1** | **6590.6** | ~2.4× |
+| ECDSA P-256 | verify | **5564.1** | **2282.4** | ~2.4× |
+| SM2 | sign | 957.2 | **4806.7** | 超 OpenSSL |
+| SM2 | verify | 900.4 | **2395.8** | 超 OpenSSL |
+| Ed25519 | sign | **10386.2** | 6929.3 | ~1.5× |
+| Ed25519 | verify | **4675.7** | 4356.0 | ~1.1× |
+| ECDH P-256 | agree | **4164.0** | **1919.2** | ~2.2× |
+| X25519 | agree | **6551.5** | 5105.0 | ~1.3× |
+| SM2 KAP | exchange | — | **468.6** | 仅 cryptolib |
 
 ---
 
 ## 解读要点
 
-1. **短采样不可信**：先看输出里的秒数与 `(iters=N)`。
-2. **本趟热机**：双方绝对值偏低；只信同次成对倍数。
-3. **CTR / GCM**：本趟 AES-128-GCM 约 **1.5×** OpenSSL。
-4. **SM3 / SM4**：加速路径高于本机 OpenSSL。
-5. **非对称**：阶域紧凑逆元后 ECDSA sign ~**2.8×**；ECDH/verify ~2.9–3.2×；**SM2 签验大幅超过本机 OpenSSL**；Ed25519/X25519 约 **1.3–1.4×**。RSA sign 仍约 **4×**。
-6. **流程**：每次成对基准跑完后，用两份 `build/bench_*_out.txt` **整表重填本文**。
+1. **短采样不可信**：先看秒数与 `(iters=N)`。
+2. **只信同次成对倍数**；本趟 OpenSSL SHA-256 偏冷机峰值。
+3. **GCM** 约 **1.5×** OpenSSL。
+4. **非对称**：奇数窗后 ECDH/ECDSA ~**2.2–2.4×**；**SM2 签验大幅超过本机 OpenSSL**；RSA sign 仍约 **4×**（半模 Mont 乘为主瓶颈）。
+5. **流程**：每次成对基准跑完后，用两份 `build/bench_*_out.txt` **整表重填本文**。

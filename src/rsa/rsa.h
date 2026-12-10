@@ -17,6 +17,11 @@ typedef struct {
     Mont mont_n; /* 公钥模幂缓存 */
     Mont mont_p; /* CRT 半模 */
     Mont mont_q;
+    Bn qinv_mont;      /* qinv 的 Montgomery 形式（mod p） */
+    Bn twok_mod_p;     /* 2^{32·limbs(p)} mod p */
+    Bn twok_mod_q;
+    Bn twok_mod_p_mont;
+    Bn twok_mod_q_mont;
     int mont_n_ready;
     int mont_pq_ready;
     uint32_t bits;

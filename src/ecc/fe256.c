@@ -28,8 +28,8 @@ typedef struct {
 } FeCtx;
 
 enum { COMB_TEETH = 4, COMB_SPAN = 64, COMB_TAB = 1 << COMB_TEETH }; /* 16 */
-enum { VWIN = 5, VTAB = 1 << VWIN }; /* 可变基 32 */
-enum { JWIN = 3, JN = 1 << JWIN };   /* 联合窗 8×8 */
+enum { VWIN = 5, VODD = 1 << (VWIN - 1) }; /* 奇数窗：1P,3P,..31P → 16 */
+enum { JWIN = 3, JN = 1 << JWIN };         /* 联合窗 8×8 */
 
 static Jac g_p256_comb[COMB_TAB];
 static Jac g_sm2_comb[COMB_TAB];
@@ -353,12 +353,13 @@ static void jac_add_mixed(Jac *r, const Jac *p, const Jac *q, const FeCtx *c)
     r->z = z3;
 }
 
-/* r = a^{p-2} = a^{-1}（输入/输出均为 Montgomery 形式） */
+/* r = a^{p-2}；用 5-bit 窗口缩短乘法次数（相对逐位） */
 static void fe_inv(Fe *r, const Fe *a, const FeCtx *c)
 {
-    Fe pm2, acc;
+    enum { WIN = 5, TAB = 1 << WIN };
+    Fe pm2, acc, tab[TAB];
     uint64_t borrow = 2;
-    int i, bit;
+    int i, bit, started = 0;
 
     for (i = 0; i < 4; i++) {
         unsigned __int128 v = (unsigned __int128)c->mod[i] - borrow;
@@ -366,11 +367,40 @@ static void fe_inv(Fe *r, const Fe *a, const FeCtx *c)
         borrow = (uint64_t)(v >> 64) ? 1u : 0u;
     }
 
+    tab[0] = *(const Fe *)c->one;
+    tab[1] = *a;
+    for (i = 2; i < TAB; i++)
+        fe_mul(&tab[i], &tab[i - 1], a, c);
+
     acc = *(const Fe *)c->one;
-    for (bit = 255; bit >= 0; bit--) {
-        fe_sqr(&acc, &acc, c);
-        if ((pm2.v[bit / 64] >> (bit % 64)) & 1ull)
-            fe_mul(&acc, &acc, a, c);
+    for (bit = 255; bit >= 0;) {
+        if (((pm2.v[bit / 64] >> (bit % 64)) & 1ull) == 0) {
+            if (started)
+                fe_sqr(&acc, &acc, c);
+            bit--;
+            continue;
+        }
+        {
+            int l = bit - WIN + 1;
+            int val = 0;
+            int s;
+
+            if (l < 0)
+                l = 0;
+            while (l < bit &&
+                   (((pm2.v[l / 64] >> (l % 64)) & 1ull) == 0))
+                l++;
+            for (s = bit; s >= l; s--) {
+                if (started)
+                    fe_sqr(&acc, &acc, c);
+                val = (val << 1) |
+                      (int)((pm2.v[s / 64] >> (s % 64)) & 1ull);
+                started = 1;
+            }
+            if (val > 0)
+                fe_mul(&acc, &acc, &tab[val], c);
+            bit = l - 1;
+        }
     }
     *r = acc;
 }
@@ -463,13 +493,15 @@ static void batch_affine(Jac *tab, int n, const FeCtx *c)
     }
 }
 
-static int scalar_mul_tab(Jac *out, const Bn *k, const Jac *tab, int win,
+/* 奇数滑动窗口：tab[i] = (2i+1)*P */
+static int scalar_mul_odd(Jac *out, const Bn *k, const Jac *tab, int win,
                           const FeCtx *c)
 {
-    const int tab_n = 1 << win;
+    const int odd_n = 1 << (win - 1);
     Jac acc, tmp, *cur, *nxt, *swp;
     int bits;
     int i;
+    int started = 0;
 
     jac_inf(&acc);
     cur = &acc;
@@ -478,10 +510,12 @@ static int scalar_mul_tab(Jac *out, const Bn *k, const Jac *tab, int win,
     i = bits - 1;
     while (i >= 0) {
         if (!bn_get_bit(k, i)) {
-            jac_dbl(nxt, cur, c);
-            swp = cur;
-            cur = nxt;
-            nxt = swp;
+            if (started) {
+                jac_dbl(nxt, cur, c);
+                swp = cur;
+                cur = nxt;
+                nxt = swp;
+            }
             i--;
             continue;
         }
@@ -496,24 +530,36 @@ static int scalar_mul_tab(Jac *out, const Bn *k, const Jac *tab, int win,
                 l++;
             val = 0;
             for (s = i; s >= l; s--) {
-                jac_dbl(nxt, cur, c);
-                swp = cur;
-                cur = nxt;
-                nxt = swp;
+                if (started) {
+                    jac_dbl(nxt, cur, c);
+                    swp = cur;
+                    cur = nxt;
+                    nxt = swp;
+                }
                 val = (val << 1) | bn_get_bit(k, s);
             }
-            if (val > 0 && val < tab_n) {
-                if (jac_is_affine(&tab[val], c))
-                    jac_add_mixed(nxt, cur, &tab[val], c);
-                else
-                    jac_add(nxt, cur, &tab[val], c);
-                swp = cur;
-                cur = nxt;
-                nxt = swp;
+            /* val 为奇数 */
+            if (val > 0 && (val >> 1) < odd_n) {
+                if (!started) {
+                    *cur = tab[val >> 1];
+                    started = 1;
+                } else if (jac_is_affine(&tab[val >> 1], c)) {
+                    jac_add_mixed(nxt, cur, &tab[val >> 1], c);
+                    swp = cur;
+                    cur = nxt;
+                    nxt = swp;
+                } else {
+                    jac_add(nxt, cur, &tab[val >> 1], c);
+                    swp = cur;
+                    cur = nxt;
+                    nxt = swp;
+                }
             }
             i = l - 1;
         }
     }
+    if (!started)
+        jac_inf(cur);
     *out = *cur;
     return 0;
 }
@@ -663,7 +709,7 @@ int fe256_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
                     const EccCurve *curve)
 {
     FeCtx ctx;
-    Jac base, tab[VTAB];
+    Jac base, twop, tab[VODD];
     Jac acc;
     Bn x, y;
     int t;
@@ -679,13 +725,13 @@ int fe256_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
     if (load_affine_mont(&base, p, curve, &ctx) != 0)
         return CryptoErrInternal;
 
-    jac_inf(&tab[0]);
-    tab[1] = base; /* 仿射，可走混合加点 */
-    for (t = 2; t < VTAB; t++)
-        jac_add(&tab[t], &tab[t - 1], &base, &ctx);
-    /* 单次可变基：整表仿射化成本 > 混合加点收益，仅 tab[1] 用 mixed */
+    /* tab[i] = (2i+1)*P；tab[0]=P 为仿射 */
+    tab[0] = base;
+    jac_dbl(&twop, &base, &ctx);
+    for (t = 1; t < VODD; t++)
+        jac_add(&tab[t], &tab[t - 1], &twop, &ctx);
 
-    if (scalar_mul_tab(&acc, k, tab, VWIN, &ctx) != 0)
+    if (scalar_mul_odd(&acc, k, tab, VWIN, &ctx) != 0)
         return CryptoErrInternal;
     if (jac_to_affine_bn(&x, &y, &acc, &ctx) != 0)
         return CryptoErrInternal;
