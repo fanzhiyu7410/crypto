@@ -1,6 +1,6 @@
 # OpenSSL 本机基准（对照用）
 
-记录本机 OpenSSL 实测结果，便于与 `examples/bench_hw`（cryptolib）对照。  
+记录本机 OpenSSL 与 cryptolib `bench_hw` 实测结果，便于对照。  
 **勿与不同机器/不同 OpenSSL 构建的数字直接混比。**
 
 ## 环境
@@ -46,7 +46,14 @@ Remove-Item Env:OPENSSL_ia32cap
 
 说明：本机 OpenSSL 对 `-evp` **一次只传一个算法名**更稳妥；多个名字时若有一个无法解析会整段失败。
 
-## 非对称（ops/s）
+cryptolib 复现：
+
+```powershell
+cmake --build build --target bench_hw
+.\build\examples\bench_hw.exe
+```
+
+## 非对称（ops/s）— OpenSSL
 
 | 算法 | sign/s 或 op/s | verify/s | keygen/s | 备注 |
 | --- | ---: | ---: | ---: | --- |
@@ -111,34 +118,76 @@ rsa  2048 bits 0.000480s 0.000028s 0.000031s 0.000523s   2082.7  35994.6  32632.
 | AES-128-CTR | 99357 | 103728 | 97579 | 114874 | **97164** | **106193** |
 | AES-128-GCM | 17288 | 40797 | 75320 | 80390 | **85938** | **87921** |
 
-## 与 cryptolib（同机、约同时段）粗对照
+## cryptolib `bench_hw` 快照（2026-12-10）
 
-cryptolib 来源：`bench_hw`，bulk=8 MiB，rounds=3（2026-12-10）。单位换算时 OpenSSL 的 `k` ≈ 1000 字节/秒，下表吞吐列统一写成约 **MiB/s**（粗算，非严格 IEC）。
+来源：`.\build\examples\bench_hw.exe`，bulk=8 MiB，rounds=3。  
+实现要点：AES-NI/SHA-NI/PCLMUL；SM4 T 表；ECC/SM2 为 Jacobian + 域 Montgomery + 固定基 G 表 + 双标量验签；RSA 为 mont + 滑动窗口。
 
-| 项目 | OpenSSL（约） | cryptolib（约） | 备注 |
+### 非对称（ops/s）
+
+| 算法 | keygen | sign | verify / agree |
+| --- | ---: | ---: | ---: |
+| RSA-2048 PKCS1v15 | 0.7 | 32.7 | 281.7 |
+| ECDSA P-256 | 150.5 | 275.3 | 169.8 |
+| SM2 | 324.8 | 225.2 | 163.8 |
+| Ed25519 | 95.3 | 100.9 | 50.5 |
+| ECDH P-256（pair） | — | — | 109.0 |
+| X25519（pair） | — | — | 82.7 |
+| SM2 KAP（A+B） | — | — | 45.0 |
+
+### 摘要 / 对称（MiB/s）
+
+| 项目 | software | 加速路径 |
+| --- | ---: | --- |
+| SHA-256 | 29.9 | SHA-NI 215.3 |
+| SHA-512 | 48.2 | n/a |
+| SM3 | 30.6 | n/a |
+| HMAC-SHA256 | 27.9 | — |
+| AES-128-ECB | 4.8 | AES-NI 162.1（~34×） |
+| AES-128-CBC | 4.6 | AES-NI 96.0（~21×） |
+| AES-128-CTR | 4.3 | AES-NI 86.4（~20×） |
+| AES-128-GCM | 2.7 | AES-NI+PCLMUL 48.1（~18×） |
+| AES-256-GCM | 2.2 | AES-NI+PCLMUL 44.1（~20×） |
+| SM4-CBC / CTR / GCM | 30.7 / 29.6 / 5.2 | T-table（无 ISA） |
+
+## 与 OpenSSL 粗对照（同机）
+
+单位：非对称为 ops/s；对称/摘要吞吐约 MiB/s（OpenSSL `k` ≈ 1000 B/s，粗算）。
+
+| 项目 | OpenSSL（约） | cryptolib（约） | 约差 |
+| --- | ---: | ---: | ---: |
+| RSA-2048 sign | 2100 | 33 | ~64× |
+| RSA-2048 verify | 36000 | 282 | ~128× |
+| ECDSA P-256 sign | 26100 | 275 | ~95× |
+| ECDSA P-256 verify | 9500 | 170 | ~56× |
+| Ed25519 sign | 15300 | 101 | ~151× |
+| X25519 agree | 21000 | 83 | ~253× |
+| SHA-256 | ~930 @8K | 215（SHA-NI）/ 30（软件） | ~4× / ~31× |
+| SHA-512 | ~410 @8K | 48（软件） | ~9× |
+| SM3 | ~100 @8K | 31（软件） | ~3× |
+| AES-128-CTR HW | ~6400 @8K | 86 | ~74× |
+| AES-128-CTR soft | ~95 @8K | 4.3 | ~22× |
+| SM4-CTR | ~88 @8K | 30（T 表） | ~3× |
+
+### ECC 演进（同机 cryptolib，便于看优化收益）
+
+| 阶段 | ECDSA sign | ECDSA verify | 说明 |
 | --- | ---: | ---: | --- |
-| RSA-2048 sign | 2100 /s | 39 /s | 大数/汇编差距 |
-| RSA-2048 verify | 36000 /s | 356 /s | 同上 |
-| ECDSA P-256 sign | 26000 /s | 8.5 /s | 同上 |
-| Ed25519 sign | 15000 /s | 103 /s | 同上 |
-| X25519 | 21000 /s | 75 /s | 同上 |
-| SHA-256 | ~930 MiB/s @8K | ~201 MiB/s（SHA-NI） | OpenSSL 多块/汇编更强 |
-| SHA-512 | ~410 MiB/s @8K | ~39 MiB/s（软件） | cryptolib 无有效 AVX2 路径 |
-| SM3 | ~100 MiB/s @8K | ~21 MiB/s | 双方均为软件为主 |
-| AES-128-CTR HW | ~6400 MiB/s @8K | ~106 MiB/s | OpenSSL 多块 AES-NI |
-| AES-128-CTR soft | ~95 MiB/s @8K | ~5 MiB/s | cryptolib AES 软路径为朴素轮函数 |
-| SM4-CTR | ~88 MiB/s @8K | ~32 MiB/s（T 表） | 同为软件；OpenSSL 更快 |
+| 仿射 + 逐步模逆 | ~8.5 | ~4.5 | 优化前 |
+| Jacobian + Mont + 窗口 | ~259 | ~125 | `9bb7cdc` |
+| + 固定基 G 表 + 双标量验签 | **~275** | **~170** | `c91f428`（本快照） |
 
 ## 解读要点
 
 1. **同机对照才有意义**；OpenSSL 数字是高度优化后的上限参考，不是「算法理论速度」。
 2. cryptolib AES 软件远慢于 OpenSSL 纯软，主要因实现形态（朴素轮 vs 查表/汇编），不代表 AES 算法本身更慢。
-3. 纯软场景下 OpenSSL 的 **SM4 ≈ AES-128-CTR**（约 90–100 MB/s），与「关 AES-NI 后 SM4 并不必然慢一个数量级」的常见结论一致。
-4. cryptolib 的 AES-NI/SHA-NI/PCLMUL 路径正确启用后，相对本库 soft 有数量级提升；与 OpenSSL HW 仍有差距属预期。
+3. 纯软场景下 OpenSSL 的 **SM4 ≈ AES-128-CTR**（约 90–100 MB/s）；本库 SM4 T 表约 30 MiB/s，差距约 3×，小于 AES 软路径差距。
+4. ECC/SM2 经 Jacobian/Mont/窗口/固定基/双标量后已从个位数 ops/s 提到数百；相对 OpenSSL 仍约 **50–100×**，后续可做曲线专用约化与更大 comb 表。
+5. RSA 仍主要吃通用大数；OpenSSL 有 `bn(64,64)` 汇编路径。
 
 ## 更新记录
 
 | 日期 | 说明 |
 | --- | --- |
 | 2026-12-10 | 初版：完整非对称 / 摘要 / AES·SM4 / AES 纯软 |
-| 2026-12-10 | cryptolib ECC 改为 Jacobian + 域 Montgomery + 4-bit 窗口标量乘后，请用新 `bench_hw` 刷新「粗对照」表中 ECDSA/SM2/ECDH 行 |
+| 2026-12-10 | 刷新 cryptolib `bench_hw` 快照与对照表（含 ECC 三阶段演进） |

@@ -14,15 +14,64 @@ CL_INLINE uint32_t sm3_p1(uint32_t x)
     return x ^ cl_rotl32(x, 15) ^ cl_rotl32(x, 23);
 }
 
-CL_INLINE uint32_t sm3_ff(uint32_t x, uint32_t y, uint32_t z, int j)
-{
-    return (j < 16) ? (x ^ y ^ z) : ((x & y) | (x & z) | (y & z));
-}
+/* 预计算 Tj <<< j，避免每轮旋转常量 */
+static const uint32_t SM3_TJ[64] = {
+    0x79cc4519u, 0xf3988a32u, 0xe7311465u, 0xce6228cbu,
+    0x9cc45197u, 0x3988a32fu, 0x7311465eu, 0xe6228cbcu,
+    0xcc451979u, 0x988a32f3u, 0x311465e7u, 0x6228cbceu,
+    0xc451979cu, 0x88a32f39u, 0x11465e73u, 0x228cbce6u,
+    0x9d8a7a87u, 0x3b14f50fu, 0x7629ea1eu, 0xec53d43cu,
+    0xd8a7a879u, 0xb14f50f3u, 0x629ea1e7u, 0xc53d43ceu,
+    0x8a7a879du, 0x14f50f3bu, 0x29ea1e76u, 0x53d43cecu,
+    0xa7a879d8u, 0x4f50f3b1u, 0x9ea1e762u, 0x3d43cec5u,
+    0x7a879d8au, 0xf50f3b14u, 0xea1e7629u, 0xd43cec53u,
+    0xa879d8a7u, 0x50f3b14fu, 0xa1e7629eu, 0x43cec53du,
+    0x879d8a7au, 0x0f3b14f5u, 0x1e7629eau, 0x3cec53d4u,
+    0x79d8a7a8u, 0xf3b14f50u, 0xe7629ea1u, 0xcec53d43u,
+    0x9d8a7a87u, 0x3b14f50fu, 0x7629ea1eu, 0xec53d43cu,
+    0xd8a7a879u, 0xb14f50f3u, 0x629ea1e7u, 0xc53d43ceu,
+    0x8a7a879du, 0x14f50f3bu, 0x29ea1e76u, 0x53d43cecu,
+    0xa7a879d8u, 0x4f50f3b1u, 0x9ea1e762u, 0x3d43cec5u
+};
 
-CL_INLINE uint32_t sm3_gg(uint32_t x, uint32_t y, uint32_t z, int j)
-{
-    return (j < 16) ? (x ^ y ^ z) : ((x & y) | (~x & z));
-}
+#define SM3_FF0(x, y, z) ((x) ^ (y) ^ (z))
+#define SM3_FF1(x, y, z) (((x) & (y)) | ((x) & (z)) | ((y) & (z)))
+#define SM3_GG0(x, y, z) ((x) ^ (y) ^ (z))
+#define SM3_GG1(x, y, z) (((x) & (y)) | (~(x) & (z)))
+
+#define SM3_RND0(a, b, c, d, e, f, g, h, j)                                    \
+    do {                                                                       \
+        uint32_t a12_ = cl_rotl32((a), 12);                                    \
+        uint32_t ss1_ = cl_rotl32(a12_ + (e) + SM3_TJ[(j)], 7);                \
+        uint32_t ss2_ = ss1_ ^ a12_;                                           \
+        uint32_t tt1_ = SM3_FF0((a), (b), (c)) + (d) + ss2_ + w1[(j)];         \
+        uint32_t tt2_ = SM3_GG0((e), (f), (g)) + (h) + ss1_ + w[(j)];          \
+        (d) = (c);                                                             \
+        (c) = cl_rotl32((b), 9);                                               \
+        (b) = (a);                                                             \
+        (a) = tt1_;                                                            \
+        (h) = (g);                                                             \
+        (g) = cl_rotl32((f), 19);                                              \
+        (f) = (e);                                                             \
+        (e) = sm3_p0(tt2_);                                                    \
+    } while (0)
+
+#define SM3_RND1(a, b, c, d, e, f, g, h, j)                                    \
+    do {                                                                       \
+        uint32_t a12_ = cl_rotl32((a), 12);                                    \
+        uint32_t ss1_ = cl_rotl32(a12_ + (e) + SM3_TJ[(j)], 7);                \
+        uint32_t ss2_ = ss1_ ^ a12_;                                           \
+        uint32_t tt1_ = SM3_FF1((a), (b), (c)) + (d) + ss2_ + w1[(j)];         \
+        uint32_t tt2_ = SM3_GG1((e), (f), (g)) + (h) + ss1_ + w[(j)];          \
+        (d) = (c);                                                             \
+        (c) = cl_rotl32((b), 9);                                               \
+        (b) = (a);                                                             \
+        (a) = tt1_;                                                            \
+        (h) = (g);                                                             \
+        (g) = cl_rotl32((f), 19);                                              \
+        (f) = (e);                                                             \
+        (e) = sm3_p0(tt2_);                                                    \
+    } while (0)
 
 static void sm3_compress(uint32_t v[8], const uint8_t block[64])
 {
@@ -40,30 +89,44 @@ static void sm3_compress(uint32_t v[8], const uint8_t block[64])
     for (j = 0; j < 64; j++)
         w1[j] = w[j] ^ w[j + 4];
 
-    a = v[0]; b = v[1]; c = v[2]; d = v[3];
-    e = v[4]; f = v[5]; g = v[6]; h = v[7];
+    a = v[0];
+    b = v[1];
+    c = v[2];
+    d = v[3];
+    e = v[4];
+    f = v[5];
+    g = v[6];
+    h = v[7];
 
-    for (j = 0; j < 64; j++) {
-        uint32_t t = (j < 16) ? 0x79cc4519u : 0x7a879d8au;
-        uint32_t a12 = cl_rotl32(a, 12);
-        uint32_t ss1 = cl_rotl32(a12 + e + cl_rotl32(t, (unsigned)j & 31u), 7);
-        uint32_t ss2 = ss1 ^ a12;
-        uint32_t tt1 = sm3_ff(a, b, c, j) + d + ss2 + w1[j];
-        uint32_t tt2 = sm3_gg(e, f, g, j) + h + ss1 + w[j];
-
-        d = c;
-        c = cl_rotl32(b, 9);
-        b = a;
-        a = tt1;
-        h = g;
-        g = cl_rotl32(f, 19);
-        f = e;
-        e = sm3_p0(tt2);
+    for (j = 0; j < 16; j += 4) {
+        SM3_RND0(a, b, c, d, e, f, g, h, j + 0);
+        SM3_RND0(a, b, c, d, e, f, g, h, j + 1);
+        SM3_RND0(a, b, c, d, e, f, g, h, j + 2);
+        SM3_RND0(a, b, c, d, e, f, g, h, j + 3);
+    }
+    for (j = 16; j < 64; j += 4) {
+        SM3_RND1(a, b, c, d, e, f, g, h, j + 0);
+        SM3_RND1(a, b, c, d, e, f, g, h, j + 1);
+        SM3_RND1(a, b, c, d, e, f, g, h, j + 2);
+        SM3_RND1(a, b, c, d, e, f, g, h, j + 3);
     }
 
-    v[0] ^= a; v[1] ^= b; v[2] ^= c; v[3] ^= d;
-    v[4] ^= e; v[5] ^= f; v[6] ^= g; v[7] ^= h;
+    v[0] ^= a;
+    v[1] ^= b;
+    v[2] ^= c;
+    v[3] ^= d;
+    v[4] ^= e;
+    v[5] ^= f;
+    v[6] ^= g;
+    v[7] ^= h;
 }
+
+#undef SM3_RND0
+#undef SM3_RND1
+#undef SM3_FF0
+#undef SM3_FF1
+#undef SM3_GG0
+#undef SM3_GG1
 
 void sm3_init(DigestCtx *ctx)
 {

@@ -53,6 +53,32 @@ static const uint64_t K512[80] = {
     0x5fcb6fab3ad6faecULL, 0x6c44198c4a475817ULL
 };
 
+#define SHA256_CH(x, y, z) (((x) & (y)) ^ (~(x) & (z)))
+#define SHA256_MAJ(x, y, z) (((x) & (y)) ^ ((x) & (z)) ^ ((y) & (z)))
+#define SHA256_S0(x) \
+    (cl_rotr32((x), 2) ^ cl_rotr32((x), 13) ^ cl_rotr32((x), 22))
+#define SHA256_S1(x) \
+    (cl_rotr32((x), 6) ^ cl_rotr32((x), 11) ^ cl_rotr32((x), 25))
+#define SHA256_G0(x) \
+    (cl_rotr32((x), 7) ^ cl_rotr32((x), 18) ^ ((x) >> 3))
+#define SHA256_G1(x) \
+    (cl_rotr32((x), 17) ^ cl_rotr32((x), 19) ^ ((x) >> 10))
+
+#define SHA256_RND(a, b, c, d, e, f, g, h, i)                                  \
+    do {                                                                       \
+        uint32_t t1_ = (h) + SHA256_S1(e) + SHA256_CH(e, f, g) + K256[(i)] +   \
+                       w[(i)];                                                 \
+        uint32_t t2_ = SHA256_S0(a) + SHA256_MAJ(a, b, c);                     \
+        (h) = (g);                                                             \
+        (g) = (f);                                                             \
+        (f) = (e);                                                             \
+        (e) = (d) + t1_;                                                       \
+        (d) = (c);                                                             \
+        (c) = (b);                                                             \
+        (b) = (a);                                                             \
+        (a) = t1_ + t2_;                                                       \
+    } while (0)
+
 static void sha256_compress(uint32_t h[8], const uint8_t block[64])
 {
     uint32_t w[64];
@@ -64,38 +90,73 @@ static void sha256_compress(uint32_t h[8], const uint8_t block[64])
 
     for (i = 0; i < 16; i++)
         w[i] = cl_load_be32(block + i * 4);
-    for (i = 16; i < 64; i++) {
-        uint32_t s0 = cl_rotr32(w[i - 15], 7) ^ cl_rotr32(w[i - 15], 18) ^
-                      (w[i - 15] >> 3);
-        uint32_t s1 = cl_rotr32(w[i - 2], 17) ^ cl_rotr32(w[i - 2], 19) ^
-                      (w[i - 2] >> 10);
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    for (i = 16; i < 64; i++)
+        w[i] = SHA256_G1(w[i - 2]) + w[i - 7] + SHA256_G0(w[i - 15]) +
+               w[i - 16];
+
+    a = h[0];
+    b = h[1];
+    c = h[2];
+    d = h[3];
+    e = h[4];
+    f = h[5];
+    g = h[6];
+    hh = h[7];
+
+    for (i = 0; i < 64; i += 8) {
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 0);
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 1);
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 2);
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 3);
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 4);
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 5);
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 6);
+        SHA256_RND(a, b, c, d, e, f, g, hh, i + 7);
     }
 
-    a = h[0]; b = h[1]; c = h[2]; d = h[3];
-    e = h[4]; f = h[5]; g = h[6]; hh = h[7];
-
-    for (i = 0; i < 64; i++) {
-        uint32_t s1 = cl_rotr32(e, 6) ^ cl_rotr32(e, 11) ^ cl_rotr32(e, 25);
-        uint32_t ch = (e & f) ^ (~e & g);
-        uint32_t t1 = hh + s1 + ch + K256[i] + w[i];
-        uint32_t s0 = cl_rotr32(a, 2) ^ cl_rotr32(a, 13) ^ cl_rotr32(a, 22);
-        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-        uint32_t t2 = s0 + maj;
-
-        hh = g;
-        g = f;
-        f = e;
-        e = d + t1;
-        d = c;
-        c = b;
-        b = a;
-        a = t1 + t2;
-    }
-
-    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
-    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    h[5] += f;
+    h[6] += g;
+    h[7] += hh;
 }
+
+#undef SHA256_RND
+#undef SHA256_CH
+#undef SHA256_MAJ
+#undef SHA256_S0
+#undef SHA256_S1
+#undef SHA256_G0
+#undef SHA256_G1
+
+#define SHA512_CH(x, y, z) (((x) & (y)) ^ (~(x) & (z)))
+#define SHA512_MAJ(x, y, z) (((x) & (y)) ^ ((x) & (z)) ^ ((y) & (z)))
+#define SHA512_S0(x) \
+    (cl_rotr64((x), 28) ^ cl_rotr64((x), 34) ^ cl_rotr64((x), 39))
+#define SHA512_S1(x) \
+    (cl_rotr64((x), 14) ^ cl_rotr64((x), 18) ^ cl_rotr64((x), 41))
+#define SHA512_G0(x) \
+    (cl_rotr64((x), 1) ^ cl_rotr64((x), 8) ^ ((x) >> 7))
+#define SHA512_G1(x) \
+    (cl_rotr64((x), 19) ^ cl_rotr64((x), 61) ^ ((x) >> 6))
+
+#define SHA512_RND(a, b, c, d, e, f, g, h, i)                                  \
+    do {                                                                       \
+        uint64_t t1_ = (h) + SHA512_S1(e) + SHA512_CH(e, f, g) + K512[(i)] +   \
+                       w[(i)];                                                 \
+        uint64_t t2_ = SHA512_S0(a) + SHA512_MAJ(a, b, c);                     \
+        (h) = (g);                                                             \
+        (g) = (f);                                                             \
+        (f) = (e);                                                             \
+        (e) = (d) + t1_;                                                       \
+        (d) = (c);                                                             \
+        (c) = (b);                                                             \
+        (b) = (a);                                                             \
+        (a) = t1_ + t2_;                                                       \
+    } while (0)
 
 static void sha512_compress(uint64_t h[8], const uint8_t block[128])
 {
@@ -103,41 +164,49 @@ static void sha512_compress(uint64_t h[8], const uint8_t block[128])
     uint64_t a, b, c, d, e, f, g, hh;
     int i;
 
-    /* AVX2 路径仅 bswap+展开，实测无实质加速，默认走标量 */
     for (i = 0; i < 16; i++)
         w[i] = cl_load_be64(block + i * 8);
-    for (i = 16; i < 80; i++) {
-        uint64_t s0 = cl_rotr64(w[i - 15], 1) ^ cl_rotr64(w[i - 15], 8) ^
-                      (w[i - 15] >> 7);
-        uint64_t s1 = cl_rotr64(w[i - 2], 19) ^ cl_rotr64(w[i - 2], 61) ^
-                      (w[i - 2] >> 6);
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    for (i = 16; i < 80; i++)
+        w[i] = SHA512_G1(w[i - 2]) + w[i - 7] + SHA512_G0(w[i - 15]) +
+               w[i - 16];
+
+    a = h[0];
+    b = h[1];
+    c = h[2];
+    d = h[3];
+    e = h[4];
+    f = h[5];
+    g = h[6];
+    hh = h[7];
+
+    for (i = 0; i < 80; i += 8) {
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 0);
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 1);
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 2);
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 3);
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 4);
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 5);
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 6);
+        SHA512_RND(a, b, c, d, e, f, g, hh, i + 7);
     }
 
-    a = h[0]; b = h[1]; c = h[2]; d = h[3];
-    e = h[4]; f = h[5]; g = h[6]; hh = h[7];
-
-    for (i = 0; i < 80; i++) {
-        uint64_t s1 = cl_rotr64(e, 14) ^ cl_rotr64(e, 18) ^ cl_rotr64(e, 41);
-        uint64_t ch = (e & f) ^ (~e & g);
-        uint64_t t1 = hh + s1 + ch + K512[i] + w[i];
-        uint64_t s0 = cl_rotr64(a, 28) ^ cl_rotr64(a, 34) ^ cl_rotr64(a, 39);
-        uint64_t maj = (a & b) ^ (a & c) ^ (b & c);
-        uint64_t t2 = s0 + maj;
-
-        hh = g;
-        g = f;
-        f = e;
-        e = d + t1;
-        d = c;
-        c = b;
-        b = a;
-        a = t1 + t2;
-    }
-
-    h[0] += a; h[1] += b; h[2] += c; h[3] += d;
-    h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    h[0] += a;
+    h[1] += b;
+    h[2] += c;
+    h[3] += d;
+    h[4] += e;
+    h[5] += f;
+    h[6] += g;
+    h[7] += hh;
 }
+
+#undef SHA512_RND
+#undef SHA512_CH
+#undef SHA512_MAJ
+#undef SHA512_S0
+#undef SHA512_S1
+#undef SHA512_G0
+#undef SHA512_G1
 
 void sha256_init(DigestCtx *ctx)
 {
