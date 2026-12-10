@@ -541,3 +541,229 @@ int sm2_decrypt(const EccKey *key,
         return CryptoOK;
     return sm2_decrypt_layout(key, in, in_len, 0, out, out_cap, out_len);
 }
+
+/* x̄ = 2^127 + (x & (2^127 - 1))，适用于 sm2p256v1 */
+static int sm2_xbar(Bn *xbar, const Bn *x)
+{
+    uint8_t xb[32];
+
+    if (bn_to_bytes(x, xb, 32) != 0)
+        return -1;
+    memset(xb, 0, 16);
+    xb[16] = (uint8_t)((xb[16] & 0x7fu) | 0x80u);
+    if (bn_from_bytes(xbar, xb, 32) != 0)
+        return -1;
+    return 0;
+}
+
+static int sm2_confirm_tag(uint8_t prefix,
+                           const uint8_t xy[64],
+                           const uint8_t za[32], const uint8_t zb[32],
+                           const uint8_t ra[64], const uint8_t rb[64],
+                           uint8_t out[32])
+{
+    DigestCtx ctx;
+    const DigestSpec *spec = sm3_spec();
+    uint8_t inner[32];
+
+    spec->init(&ctx);
+    spec->update(&ctx, xy, 32);
+    spec->update(&ctx, za, 32);
+    spec->update(&ctx, zb, 32);
+    spec->update(&ctx, ra, 64);
+    spec->update(&ctx, rb, 64);
+    spec->final(&ctx, inner);
+
+    spec->init(&ctx);
+    spec->update(&ctx, &prefix, 1);
+    spec->update(&ctx, xy + 32, 32);
+    spec->update(&ctx, inner, 32);
+    spec->final(&ctx, out);
+    cl_secure_zero(inner, sizeof(inner));
+    return CryptoOK;
+}
+
+static int sm2_check_ecc_key(const EccKey *key, int need_private)
+{
+    Bn ax, ay;
+
+    if (key == NULL || key->curve == NULL)
+        return CryptoErrParam;
+    if (key->curve->algorithm != AsymmetricSM2)
+        return CryptoErrAlgo;
+    if (need_private && !key->has_private)
+        return CryptoErrKey;
+    if (ecc_point_is_infinity(&key->pub))
+        return CryptoErrKey;
+    if (ecc_point_to_affine(&ax, &ay, &key->pub, key->curve) != CryptoOK)
+        return CryptoErrKey;
+    if (!ecc_point_on_curve(&ax, &ay, key->curve))
+        return CryptoErrKey;
+    return CryptoOK;
+}
+
+int sm2_exchange(Sm2ExchangeRole role,
+                 const EccKey *self_static, const EccKey *self_ephemeral,
+                 const EccKey *peer_static, const EccKey *peer_ephemeral,
+                 const uint8_t *self_id, size_t self_id_len,
+                 const uint8_t *peer_id, size_t peer_id_len,
+                 uint8_t *out_key, size_t key_len,
+                 uint8_t *confirm_out,
+                 const uint8_t *peer_confirm, size_t peer_confirm_len)
+{
+    const EccCurve *curve;
+    const EccKey *key_a_static;
+    const EccKey *key_b_static;
+    const EccKey *ra_key;
+    const EccKey *rb_key;
+    const uint8_t *id_a;
+    const uint8_t *id_b;
+    size_t id_a_len, id_b_len;
+    uint8_t za[32], zb[32];
+    uint8_t ra_xy[64], rb_xy[64], u_xy[64];
+    uint8_t kdf_in[128];
+    uint8_t expect[32];
+    Bn x1, y1, x2, y2, xu, yu;
+    Bn xbar_self, xbar_peer, t, tmp;
+    EccPoint peer_scaled, sum, shared;
+    int rc;
+
+    if (out_key == NULL || key_len == 0)
+        return CryptoErrParam;
+    if (role != Sm2ExchangeInitiator && role != Sm2ExchangeResponder)
+        return CryptoErrParam;
+    if (peer_confirm != NULL && peer_confirm_len != 32)
+        return CryptoErrParam;
+
+    rc = sm2_check_ecc_key(self_static, 1);
+    if (rc != CryptoOK)
+        return rc;
+    rc = sm2_check_ecc_key(self_ephemeral, 1);
+    if (rc != CryptoOK)
+        return rc;
+    rc = sm2_check_ecc_key(peer_static, 0);
+    if (rc != CryptoOK)
+        return rc;
+    rc = sm2_check_ecc_key(peer_ephemeral, 0);
+    if (rc != CryptoOK)
+        return rc;
+
+    curve = self_static->curve;
+    if (self_ephemeral->curve != curve || peer_static->curve != curve ||
+        peer_ephemeral->curve != curve)
+        return CryptoErrKey;
+
+    if (role == Sm2ExchangeInitiator) {
+        key_a_static = self_static;
+        key_b_static = peer_static;
+        ra_key = self_ephemeral;
+        rb_key = peer_ephemeral;
+        id_a = self_id;
+        id_a_len = self_id_len;
+        id_b = peer_id;
+        id_b_len = peer_id_len;
+    } else {
+        key_a_static = peer_static;
+        key_b_static = self_static;
+        ra_key = peer_ephemeral;
+        rb_key = self_ephemeral;
+        id_a = peer_id;
+        id_a_len = peer_id_len;
+        id_b = self_id;
+        id_b_len = self_id_len;
+    }
+
+    rc = sm2_compute_za(key_a_static, id_a, id_a_len, za);
+    if (rc != CryptoOK)
+        return rc;
+    rc = sm2_compute_za(key_b_static, id_b, id_b_len, zb);
+    if (rc != CryptoOK)
+        return rc;
+
+    if (ecc_point_to_affine(&x1, &y1, &ra_key->pub, curve) != CryptoOK ||
+        ecc_point_to_affine(&x2, &y2, &rb_key->pub, curve) != CryptoOK)
+        return CryptoErrInternal;
+    if (bn_to_bytes(&x1, ra_xy, 32) != 0 || bn_to_bytes(&y1, ra_xy + 32, 32) != 0 ||
+        bn_to_bytes(&x2, rb_xy, 32) != 0 || bn_to_bytes(&y2, rb_xy + 32, 32) != 0)
+        return CryptoErrInternal;
+
+    /* t = (d + x̄_self * r) mod n；共享点 = [t](P_peer + [x̄_peer] R_peer) */
+    if (role == Sm2ExchangeInitiator) {
+        if (sm2_xbar(&xbar_self, &x1) != 0 || sm2_xbar(&xbar_peer, &x2) != 0)
+            return CryptoErrInternal;
+        if (bn_mod_mul(&tmp, &xbar_self, &self_ephemeral->d, &curve->n) != 0)
+            return CryptoErrInternal;
+        bn_add_mod(&t, &self_static->d, &tmp, &curve->n);
+
+        if (ecc_point_mul(&peer_scaled, &xbar_peer, &peer_ephemeral->pub,
+                          curve) != CryptoOK ||
+            ecc_point_add(&sum, &peer_static->pub, &peer_scaled, curve) !=
+                CryptoOK ||
+            ecc_point_mul(&shared, &t, &sum, curve) != CryptoOK)
+            return CryptoErrInternal;
+    } else {
+        if (sm2_xbar(&xbar_self, &x2) != 0 || sm2_xbar(&xbar_peer, &x1) != 0)
+            return CryptoErrInternal;
+        if (bn_mod_mul(&tmp, &xbar_self, &self_ephemeral->d, &curve->n) != 0)
+            return CryptoErrInternal;
+        bn_add_mod(&t, &self_static->d, &tmp, &curve->n);
+
+        if (ecc_point_mul(&peer_scaled, &xbar_peer, &peer_ephemeral->pub,
+                          curve) != CryptoOK ||
+            ecc_point_add(&sum, &peer_static->pub, &peer_scaled, curve) !=
+                CryptoOK ||
+            ecc_point_mul(&shared, &t, &sum, curve) != CryptoOK)
+            return CryptoErrInternal;
+    }
+
+    if (ecc_point_is_infinity(&shared))
+        return CryptoErrKey;
+    if (ecc_point_to_affine(&xu, &yu, &shared, curve) != CryptoOK)
+        return CryptoErrInternal;
+    if (bn_to_bytes(&xu, u_xy, 32) != 0 || bn_to_bytes(&yu, u_xy + 32, 32) != 0)
+        return CryptoErrInternal;
+
+    memcpy(kdf_in, u_xy, 64);
+    memcpy(kdf_in + 64, za, 32);
+    memcpy(kdf_in + 96, zb, 32);
+    rc = kdf_sm3(kdf_in, sizeof(kdf_in), out_key, key_len);
+    if (rc != CryptoOK)
+        goto done;
+    if (kdf_is_all_zero(out_key, key_len)) {
+        rc = CryptoErrInternal;
+        goto done;
+    }
+
+    if (confirm_out != NULL) {
+        uint8_t prefix = (role == Sm2ExchangeInitiator) ? 0x03u : 0x02u;
+
+        sm2_confirm_tag(prefix, u_xy, za, zb, ra_xy, rb_xy, confirm_out);
+    }
+
+    if (peer_confirm != NULL) {
+        uint8_t prefix = (role == Sm2ExchangeInitiator) ? 0x02u : 0x03u;
+
+        sm2_confirm_tag(prefix, u_xy, za, zb, ra_xy, rb_xy, expect);
+        if (cl_ct_memcmp(expect, peer_confirm, 32) != 0) {
+            cl_secure_zero(out_key, key_len);
+            if (confirm_out != NULL)
+                cl_secure_zero(confirm_out, 32);
+            rc = CryptoErrAuth;
+            goto done;
+        }
+    }
+
+    rc = CryptoOK;
+
+done:
+    cl_secure_zero(za, sizeof(za));
+    cl_secure_zero(zb, sizeof(zb));
+    cl_secure_zero(u_xy, sizeof(u_xy));
+    cl_secure_zero(kdf_in, sizeof(kdf_in));
+    cl_secure_zero(expect, sizeof(expect));
+    cl_secure_zero(&t, sizeof(t));
+    cl_secure_zero(&tmp, sizeof(tmp));
+    cl_secure_zero(&xbar_self, sizeof(xbar_self));
+    cl_secure_zero(&xbar_peer, sizeof(xbar_peer));
+    return rc;
+}

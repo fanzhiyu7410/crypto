@@ -13,7 +13,7 @@
 | 非对称 | RSA-1024/2048/3072/4096；ECDSA P-256/P-384/P-521；SM2；Ed25519 |
 | 签名填充 | PKCS#1 v1.5、PSS、ECDSA/SM2/Ed25519（原始字节，不做 DER） |
 | 加密填充 | PKCS#1 v1.5、OAEP；SM2（默认 C1C3C2） |
-| 密钥协商 | ECDH；SM2（基础形式）；X25519 |
+| 密钥协商 | ECDH；SM2 简化 ECDH（`crypto_agree`）与完整交换 GB/T 32918.3（`crypto_sm2_exchange`）；X25519 |
 | 密钥编码 | 仅原始分量（大端）；不做 ASN.1/PEM，由集成方编排 |
 | 其他 | 密码学安全随机数、密钥清零 |
 

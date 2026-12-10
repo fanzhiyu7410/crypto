@@ -383,11 +383,46 @@ int crypto_private_decrypt(const CryptoKey *key,
                            void *out, size_t out_cap, size_t *out_len);
 
 /*
- * 密钥协商 (ECDH / SM2 简化形式 / X25519), 输出共享秘密。
+ * 密钥协商 (ECDH / SM2 简化 ECDH / X25519), 输出共享秘密。
  * 双方各自用自己的私钥和对方公钥调用一次, 结果应相同。
+ * 注意：SM2 走曲线 ECDH（共享点 x），不是 GB/T 32918.3 完整交换；
+ * 完整协议见 crypto_sm2_exchange。
  */
 int crypto_agree(const CryptoKey *my_private, const CryptoKey *peer_public,
                  void *secret, size_t secret_cap, size_t *secret_len);
+
+/* GB/T 32918.3 SM2 密钥交换（含可选确认字） */
+typedef enum {
+    Sm2ExchangeInitiator = 1, /* 用户 A */
+    Sm2ExchangeResponder = 2  /* 用户 B */
+} Sm2ExchangeRole;
+
+typedef struct {
+    Sm2ExchangeRole role;
+    const uint8_t *self_id; /* NULL = 默认 "1234567812345678" */
+    size_t self_id_len;
+    const uint8_t *peer_id;
+    size_t peer_id_len;
+    size_t key_len; /* 派生密钥 K 字节数，须 >= 1 */
+} Sm2ExchangeParams;
+
+/* 默认：Initiator、双方默认 user_id、key_len=16 */
+void crypto_sm2_exchange_params_init(Sm2ExchangeParams *params);
+
+/*
+ * 完整 SM2 密钥交换。调用方提供己方长期/临时私钥与对方长期/临时公钥。
+ * confirm_out 非 NULL 时写出己方确认字 32 字节（A→SA，B→SB）；
+ * peer_confirm 非 NULL 时校验对方确认字（须 32 字节），失败返回 CryptoErrAuth。
+ */
+int crypto_sm2_exchange(const Sm2ExchangeParams *params,
+                        const CryptoKey *self_static,
+                        const CryptoKey *self_ephemeral,
+                        const CryptoKey *peer_static,
+                        const CryptoKey *peer_ephemeral,
+                        void *out_key,
+                        uint8_t *confirm_out,
+                        const uint8_t *peer_confirm,
+                        size_t peer_confirm_len);
 
 /* ------------------------------------------------------------------------- */
 /* 随机数                                                                     */

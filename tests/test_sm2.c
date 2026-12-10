@@ -147,6 +147,91 @@ TEST(sm2, agree_ecdh_like)
     crypto_key_free(b);
 }
 
+TEST(sm2, key_exchange_full)
+{
+    CryptoKey *a = NULL;
+    CryptoKey *b = NULL;
+    CryptoKey *ra = NULL;
+    CryptoKey *rb = NULL;
+    Sm2ExchangeParams pa, pb;
+    uint8_t ka[32], kb[32];
+    uint8_t sa[32], sb[32];
+    static const uint8_t id_a[] = "ALICE123@YAHOO.COM";
+    static const uint8_t id_b[] = "BILL456@YAHOO.COM";
+
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &a));
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &b));
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &ra));
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &rb));
+
+    crypto_sm2_exchange_params_init(&pa);
+    pa.role = Sm2ExchangeInitiator;
+    pa.self_id = id_a;
+    pa.self_id_len = sizeof(id_a) - 1;
+    pa.peer_id = id_b;
+    pa.peer_id_len = sizeof(id_b) - 1;
+    pa.key_len = 16;
+
+    crypto_sm2_exchange_params_init(&pb);
+    pb.role = Sm2ExchangeResponder;
+    pb.self_id = id_b;
+    pb.self_id_len = sizeof(id_b) - 1;
+    pb.peer_id = id_a;
+    pb.peer_id_len = sizeof(id_a) - 1;
+    pb.key_len = 16;
+
+    /* 先各自算出 K 与确认字（不验对端） */
+    CHECK_OK(crypto_sm2_exchange(&pa, a, ra, b, rb, ka, sa, NULL, 0));
+    CHECK_OK(crypto_sm2_exchange(&pb, b, rb, a, ra, kb, sb, NULL, 0));
+    CHECK(memcmp(ka, kb, 16) == 0);
+
+    /* 带确认字互验 */
+    CHECK_OK(crypto_sm2_exchange(&pa, a, ra, b, rb, ka, sa, sb, 32));
+    CHECK_OK(crypto_sm2_exchange(&pb, b, rb, a, ra, kb, sb, sa, 32));
+    CHECK(memcmp(ka, kb, 16) == 0);
+
+    /* 篡改确认字应失败 */
+    sb[0] ^= 0x01;
+    CHECK_ERR(crypto_sm2_exchange(&pa, a, ra, b, rb, ka, sa, sb, 32),
+              CryptoErrAuth);
+
+    crypto_key_free(a);
+    crypto_key_free(b);
+    crypto_key_free(ra);
+    crypto_key_free(rb);
+}
+
+TEST(sm2, key_exchange_default_ids)
+{
+    CryptoKey *a = NULL;
+    CryptoKey *b = NULL;
+    CryptoKey *ra = NULL;
+    CryptoKey *rb = NULL;
+    Sm2ExchangeParams pa, pb;
+    uint8_t ka[32], kb[32];
+
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &a));
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &b));
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &ra));
+    CHECK_OK(crypto_key_generate(AsymmetricSM2, 0, &rb));
+
+    crypto_sm2_exchange_params_init(&pa);
+    pa.role = Sm2ExchangeInitiator;
+    pa.key_len = 32;
+    crypto_sm2_exchange_params_init(&pb);
+    pb.role = Sm2ExchangeResponder;
+    pb.key_len = 32;
+
+    CHECK_OK(crypto_sm2_exchange(&pa, a, ra, b, rb, ka, NULL, NULL, 0));
+    CHECK_OK(crypto_sm2_exchange(&pb, b, rb, a, ra, kb, NULL, NULL, 0));
+    CHECK(memcmp(ka, kb, 32) == 0);
+
+    crypto_key_free(a);
+    crypto_key_free(b);
+    crypto_key_free(ra);
+    crypto_key_free(rb);
+}
+
 TEST(sm2, export_import_roundtrip)
 {
     CryptoKey *key = NULL;

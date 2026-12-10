@@ -480,6 +480,68 @@ int crypto_private_decrypt(const CryptoKey *key,
                            (uint8_t *)out, out_cap, out_len);
 }
 
+void crypto_sm2_exchange_params_init(Sm2ExchangeParams *params)
+{
+    if (params == NULL)
+        return;
+    memset(params, 0, sizeof(*params));
+    params->role = Sm2ExchangeInitiator;
+    params->key_len = 16;
+}
+
+static int sm2_key_ok(const CryptoKey *key, int need_private)
+{
+    if (key == NULL || key->kind != KeyKindEcc ||
+        key->algorithm != AsymmetricSM2)
+        return CryptoErrParam;
+    if (need_private && !key->u.ecc.has_private)
+        return CryptoErrKey;
+    return CryptoOK;
+}
+
+int crypto_sm2_exchange(const Sm2ExchangeParams *params,
+                        const CryptoKey *self_static,
+                        const CryptoKey *self_ephemeral,
+                        const CryptoKey *peer_static,
+                        const CryptoKey *peer_ephemeral,
+                        void *out_key,
+                        uint8_t *confirm_out,
+                        const uint8_t *peer_confirm,
+                        size_t peer_confirm_len)
+{
+    Sm2ExchangeParams def;
+    const Sm2ExchangeParams *p = params;
+    int rc;
+
+    if (p == NULL) {
+        crypto_sm2_exchange_params_init(&def);
+        p = &def;
+    }
+    if (out_key == NULL || p->key_len == 0)
+        return CryptoErrParam;
+
+    rc = sm2_key_ok(self_static, 1);
+    if (rc != CryptoOK)
+        return rc;
+    rc = sm2_key_ok(self_ephemeral, 1);
+    if (rc != CryptoOK)
+        return rc;
+    rc = sm2_key_ok(peer_static, 0);
+    if (rc != CryptoOK)
+        return rc;
+    rc = sm2_key_ok(peer_ephemeral, 0);
+    if (rc != CryptoOK)
+        return rc;
+
+    return sm2_exchange(p->role,
+                        &self_static->u.ecc, &self_ephemeral->u.ecc,
+                        &peer_static->u.ecc, &peer_ephemeral->u.ecc,
+                        p->self_id, p->self_id_len,
+                        p->peer_id, p->peer_id_len,
+                        (uint8_t *)out_key, p->key_len,
+                        confirm_out, peer_confirm, peer_confirm_len);
+}
+
 int crypto_agree(const CryptoKey *my_private, const CryptoKey *peer_public,
                  void *secret, size_t secret_cap, size_t *secret_len)
 {
