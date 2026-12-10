@@ -108,8 +108,10 @@ void sha3_final(DigestCtx *ctx, uint8_t *out);
 void sm3_init(DigestCtx *ctx);
 void sm3_update(DigestCtx *ctx, const uint8_t *data, size_t len);
 void sm3_final(DigestCtx *ctx, uint8_t *out);
-/* 若 CPU 支持 SSSE3 则就地压缩并返回 1，否则返回 0 */
+/* BMI2 汇编压缩；成功返回 1 */
 int cl_sm3_compress_hw(uint32_t v[8], const uint8_t block[64]);
+/* BMI2 多块；返回已处理字节数，否则 0 */
+size_t cl_sm3_update_hw(uint32_t v[8], const uint8_t *data, size_t len);
 
 /* 供 HMAC/KDF 使用的便捷封装: 一次或两段输入 */
 void digest_compute(const DigestSpec *spec,

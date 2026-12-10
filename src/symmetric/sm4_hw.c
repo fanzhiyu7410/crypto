@@ -102,12 +102,48 @@ int cl_sm4_hw_available(void)
     return 0;
 }
 
+/* 4 路交错：提高 T 表查询 ILP（CTR/ECB/GCM） */
+static void sm4_crypt4(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
+{
+    uint32_t x0[4], x1[4], x2[4], x3[4];
+    int i, b;
+
+    for (b = 0; b < 4; b++) {
+        x0[b] = cl_load_be32(in + b * 16);
+        x1[b] = cl_load_be32(in + b * 16 + 4);
+        x2[b] = cl_load_be32(in + b * 16 + 8);
+        x3[b] = cl_load_be32(in + b * 16 + 12);
+    }
+
+    for (i = 0; i < 32; i++) {
+        for (b = 0; b < 4; b++) {
+            uint32_t t = x1[b] ^ x2[b] ^ x3[b] ^ rk[i];
+            uint32_t v = x0[b] ^ sm4_t_fn(t);
+            x0[b] = x1[b];
+            x1[b] = x2[b];
+            x2[b] = x3[b];
+            x3[b] = v;
+        }
+    }
+
+    for (b = 0; b < 4; b++) {
+        cl_store_be32(out + b * 16, x3[b]);
+        cl_store_be32(out + b * 16 + 4, x2[b]);
+        cl_store_be32(out + b * 16 + 8, x1[b]);
+        cl_store_be32(out + b * 16 + 12, x0[b]);
+    }
+}
+
 void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
                          size_t nblocks)
 {
-    size_t i;
+    size_t i = 0;
 
     sm4_init_tables();
-    for (i = 0; i < nblocks; i++)
+    while (i + 4u <= nblocks) {
+        sm4_crypt4(rk, in + i * 16, out + i * 16);
+        i += 4u;
+    }
+    for (; i < nblocks; i++)
         sm4_crypt1(rk, in + i * 16, out + i * 16);
 }

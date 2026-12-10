@@ -73,7 +73,7 @@ static const uint32_t SM3_TJ[64] = {
         (e) = sm3_p0(tt2_);                                                    \
     } while (0)
 
-static void sm3_compress(uint32_t v[8], const uint8_t block[64])
+static void sm3_compress_soft(uint32_t v[8], const uint8_t block[64])
 {
     uint32_t w[68];
     uint32_t w1[64];
@@ -121,6 +121,13 @@ static void sm3_compress(uint32_t v[8], const uint8_t block[64])
     v[7] ^= h;
 }
 
+static void sm3_compress(uint32_t v[8], const uint8_t block[64])
+{
+    if (cl_sm3_compress_hw(v, block))
+        return;
+    sm3_compress_soft(v, block);
+}
+
 #undef SM3_RND0
 #undef SM3_RND1
 #undef SM3_FF0
@@ -161,10 +168,18 @@ void sm3_update(DigestCtx *ctx, const uint8_t *data, size_t len)
         len -= need;
     }
 
-    while (len >= 64) {
-        sm3_compress(ctx->u.sm3.v, data);
-        data += 64;
-        len -= 64;
+    if (len >= 64) {
+        size_t done = cl_sm3_update_hw(ctx->u.sm3.v, data, len);
+        if (done > 0) {
+            data += done;
+            len -= done;
+        } else {
+            while (len >= 64) {
+                sm3_compress_soft(ctx->u.sm3.v, data);
+                data += 64;
+                len -= 64;
+            }
+        }
     }
 
     if (len > 0)

@@ -378,7 +378,7 @@ int main(int argc, char **argv)
            (native & CL_CPU_SSSE3) ? "yes" : "no",
            (native & CL_CPU_AVX2) ? "yes" : "no",
            (native & CL_CPU_BMI2) ? "yes" : "no");
-    printf("Accel: AES-NI / SHA-NI / PCLMUL; SHA-512 asm; SM4=T-table\n");
+    printf("Accel: AES-NI(4x) / SHA-NI / PCLMUL; SHA-256/512/SM3 BMI2 asm; SM4=T-table\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
 
     out_cap = bytes + 32;
@@ -429,7 +429,13 @@ int main(int argc, char **argv)
     cl_cpu_features_override(1, 0);
     sec = bench_digest(DigestSM3, data, bytes, digest_rounds);
     print_mibs("software", bytes, digest_rounds, sec);
-    printf("  %-28s %s\n", "simd", "n/a (SSSE3 path disabled)");
+    if (native & CL_CPU_BMI2) {
+        cl_cpu_features_override(1, CL_CPU_BMI2);
+        sec = bench_digest(DigestSM3, data, bytes, digest_rounds);
+        print_mibs("x64-asm-BMI2", bytes, digest_rounds, sec);
+    } else {
+        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+    }
 
     printf("\n[HMAC-SHA256]\n");
     cl_cpu_features_override(1, 0);

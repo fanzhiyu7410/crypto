@@ -82,14 +82,14 @@ cmake --build build --target bench_hw
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| SHA-256 纯软 | **208.3**（关 SHA-NI） | 112.2 | x64-asm-BMI2 **136.6** |
-| SHA-256 SHA-NI | **1116.5** | — | SHA-NI **951.4** |
-| SHA-512 单流 | **429.4** | 236.4 | x64-asm-BMI2 218.9（≈噪声） |
-| SM3 | **112.3** | 139.2 | n/a |
-| HMAC-SHA256 | **~1124** | 174.6 | SHA-NI **758.8** |
+| SHA-256 纯软 | **208.3**（关 SHA-NI） | 105.7 | x64-asm-BMI2 **120.4** |
+| SHA-256 SHA-NI | **1116.5** | — | SHA-NI **641.7**（热节流波动） |
+| SHA-512 单流 | **429.4** | 154.5 | x64-asm-BMI2 153.1（≈噪声） |
+| SM3 | **112.3** | 79.1 | x64-asm-BMI2 **100.0** |
+| HMAC-SHA256 | **~1124** | 97.5 | SHA-NI **656.9** |
 
 > OpenSSL：2026-12-10 本机 `sha256` 默认 `1170724.96k`→**1116.5**；`OPENSSL_ia32cap=0:0`→`218450.92k`→**208.3**；`sha512` `450278.83k`→**429.4**。  
-> cryptolib：同日 Release `bench_hw`（8 MiB，`digest_rounds=40`）。**单流 only**（已去掉 mb2/mb4 对照）。
+> cryptolib：同日 Release `bench_hw`（8 MiB，`digest_rounds=24`）。**单流 only**。摘要加速列受连续跑热节流影响，宜看相对 soft 的 uplift。
 
 OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `218450.92k`，sha512 `450278.83k`，SM3 `117765.23k`，hmac(sha256) `1178939.50k`。
 
@@ -101,25 +101,25 @@ OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `2
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **4712.6** | 15.8 | AES-NI **590.5** |
-| AES-128-CBC | **1554.4** | 14.2 | AES-NI **472.3** |
-| AES-128-CTR | **5061.5** | 15.8 | AES-NI **512.8** |
-| AES-128-GCM | **5400.8** | 7.6 | AES-NI+PCLMUL **221.8** |
-| AES-256-GCM | **5281.3** | 6.3 | AES-NI+PCLMUL **215.5** |
-| SM4-CBC | **93.4** | 72.3 | T-table（无 ISA） |
-| SM4-CTR | **91.3** | 70.0 | T-table（无 ISA） |
-| SM4-GCM | — | 13.1 | T-table（无 ISA） |
+| AES-128-ECB | **4712.6** | 122.4（T 表） | AES-NI 4-way **948.6** |
+| AES-128-CBC | **1554.4** | 215.8（T 表） | AES-NI **419.3** |
+| AES-128-CTR | **5061.5** | 108.8（T 表） | AES-NI 4-way **353.9** |
+| AES-128-GCM | **5400.8** | 14.0 | AES-NI+PCLMUL **362.3** |
+| AES-256-GCM | **5281.3** | 15.6 | AES-NI+PCLMUL **248.4** |
+| SM4-CBC | **93.4** | 58.4 | T-table（无 ISA；CBC 串行） |
+| SM4-CTR | **91.3** | 73.3 | T-table 4-way ILP |
+| SM4-GCM | — | 11.4 | T-table + GHASH 软 |
 
-> AES-ECB/CBC/CTR 加速列为与摘要同次 Release 跑数；GCM/SM4 软件与加速列来自同日其它 Release 快照，数量级一致。
+> 同次 Release `bench_hw`（8 MiB，`cipher_rounds=24`）。AES-NI 多块并行主要利好 ECB/CTR/GCM；CBC 加密仍串行。
 
 ### AES 纯软（`OPENSSL_ia32cap=0:0`）
 
-| 项目 | OpenSSL 纯软 | cryptolib software | 约差 |
+| 项目 | OpenSSL 纯软 | cryptolib software（T 表） | 约差 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **123.2** | 15.8 | ~8× |
-| AES-128-CBC | **281.4** | 14.2 | ~20× |
-| AES-128-CTR | **108.9** | 15.8 | ~7× |
-| AES-128-GCM | **80.8** | 7.6 | ~11× |
+| AES-128-ECB | **123.2** | **122.4** | ≈1× |
+| AES-128-CBC | **281.4** | 215.8 | ~1.3× |
+| AES-128-CTR | **108.9** | 108.8 | ≈1× |
+| AES-128-GCM | **80.8** | 14.0 | ~6×（GHASH 软） |
 
 ---
 
@@ -147,9 +147,9 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. **SHA-256 不要拿软路径去比 OpenSSL 默认 1100+**：那是 SHA-NI。公平对照：纯软 **208 vs 112/137（C/BMI2 汇编）** 仍约 **0.5–0.7×**；SHA-NI **1117 vs 951** 约 **0.85×**。旧印象「SHA-512 已对齐」混用了不同快照；本表同次测量下 SHA-512 单流也约 **0.55×** OpenSSL。
-3. SM3 软件可超过文档旧 OpenSSL 数（本机复测波动）。单流优先；mb2/mb4 已撤出 bench/对照表。
-4. AES 软件仍明显慢于 OpenSSL 纯软（朴素轮 vs 查表/汇编）；AES-NI 路径约 OpenSSL 的 1/8–1/10（OpenSSL 还有多块并行等）。
-5. 纯软场景下 OpenSSL **SM4 ≈ AES-128-CTR**；本库 SM4 T 表约 70 MiB/s，与 OpenSSL SM4 接近（约 0.75×）。
+3. SM3：BMI2 汇编相对纯 C 约 **+26%**（79→100），逼近本机 OpenSSL SM3（112）。单流 only。
+4. AES 软路径已换 T 表，ECB/CTR 与 OpenSSL 纯软基本持平；AES-NI 4 路并行后 ECB≈950、GCM≈360，仍低于 OpenSSL 多块流水上限。
+5. SM4 T 表 + CTR/ECB 四路交错；CBC 串行，CTR 约 73 vs OpenSSL 91（约 0.8×）。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
 
 ### ECC 演进（同机 cryptolib）
@@ -176,3 +176,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | SHA-512 4 路 AVX2 多缓冲：曾有批量收益；按单流需求从 bench/文档对照中撤下 |
 | 2026-12-10 | 澄清 SHA-256：OpenSSL 默认=SHA-NI(~1117)，纯软(~208)；补 BMI2 汇编单流（~137）；去掉 mb2/mb4 bench；同次复测刷新表 |
 | 2026-12-10 | SHA-256 单流再攻：BMI2 汇编改为环形 W[16]+跨块寄存器驻留+ANDN；手写 SHA-NI 汇编因正确性未过关仍用 C intrinsics |
+| 2026-12-10 | SM3 BMI2 汇编单流；AES T 表软路径 + AES-NI 4 路 blocks；SM4 四路交错；刷新对照表 |
