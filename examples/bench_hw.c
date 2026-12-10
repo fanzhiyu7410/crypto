@@ -3,8 +3,7 @@
  *
  * Covers digests / MAC / AES(+HW) / SM4(+SIMD) / RSA / ECC / SM2 / Ed25519 / X25519.
  * Usage: bench_hw [bulk_bytes [rounds]]
- *   bulk_bytes default 8 MiB; rounds overrides both cipher (default 3) and
- *   digest/HMAC (default 24) round counts.
+ *   默认 8 MiB × 32；digest 与 cipher 使用同一 rounds（与 bench_openssl 对齐）。
  *
  * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = T-table software.
  * Asymmetric: software with mont/window optimizations (no dedicated ISA).
@@ -333,8 +332,8 @@ done:
 int main(int argc, char **argv)
 {
     size_t bytes = 8u * 1024u * 1024u;
-    int rounds = 3;          /* 对称默认 */
-    int digest_rounds = 24;  /* 摘要/HMAC 加长，降低 SHA-NI 短时噪声 */
+    int rounds = 32; /* digest 与 cipher 同一次数，降低短时抖动 */
+    int digest_rounds = 32;
     uint32_t native;
     uint8_t *data = NULL;
     uint8_t *out = NULL;
@@ -376,8 +375,8 @@ int main(int argc, char **argv)
 #else
     printf("build=Debug (reconfigure -DCMAKE_BUILD_TYPE=Release for fair numbers)\n");
 #endif
-    printf("bulk=%zu MiB  cipher_rounds=%d  digest_rounds=%d\n",
-           bytes / (1024u * 1024u), rounds, digest_rounds);
+    printf("bulk=%zu MiB  rounds=%d  (digest==cipher; pair with bench_openssl)\n",
+           bytes / (1024u * 1024u), rounds);
     printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s SSSE3=%s AVX2=%s BMI2=%s\n",
            (native & CL_CPU_AESNI) ? "yes" : "no",
            (native & CL_CPU_SHANI) ? "yes" : "no",

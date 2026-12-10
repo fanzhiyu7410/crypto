@@ -13,3 +13,10 @@ target_link_libraries(example_agree PRIVATE cryptolib)
 add_executable(bench_hw bench_hw.c)
 target_link_libraries(bench_hw PRIVATE cryptolib)
 target_include_directories(bench_hw PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
+# 与 bench_hw 同口径：固定 bulk × rounds（可选，需系统 OpenSSL）
+find_package(OpenSSL)
+if(OpenSSL_FOUND)
+    add_executable(bench_openssl bench_openssl.c)
+    target_link_libraries(bench_openssl PRIVATE OpenSSL::Crypto)
+endif()
