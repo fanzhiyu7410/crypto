@@ -28,8 +28,13 @@ static int finish_curve(EccCurve *c)
 {
     if (mont_init(&c->field_mont, &c->p) != CryptoOK)
         return -1;
+    if (mont_init(&c->order_mont, &c->n) != CryptoOK)
+        return -1;
     mont_to(&c->mont_a, &c->a, &c->field_mont);
     c->a_is_minus3 = curve_a_is_minus3(c);
+    c->g_win_ready = 0;
+    if (ecc_build_g_window(c) != 0)
+        return -1;
     return 0;
 }
 

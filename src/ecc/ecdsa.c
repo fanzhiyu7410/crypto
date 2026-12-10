@@ -34,13 +34,15 @@ static int digest_to_int(Bn *out, const uint8_t *hash, size_t hash_len,
     return CryptoOK;
 }
 
-static int bn_mod_mul(Bn *r, const Bn *a, const Bn *b, const Bn *m)
+static int order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
 {
-    Bn t;
+    Bn am, bm, rm;
 
-    if (bn_mul(&t, a, b) != 0)
-        return -1;
-    return bn_mod(r, &t, m);
+    mont_to(&am, a, &curve->order_mont);
+    mont_to(&bm, b, &curve->order_mont);
+    mont_mul(&rm, &am, &bm, &curve->order_mont);
+    mont_from(r, &rm, &curve->order_mont);
+    return 0;
 }
 
 int ecc_sign(const EccKey *key, DigestAlgorithm digest,
@@ -96,10 +98,10 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
 
         if (bn_mod_inverse(&kin, &k, &curve->n) != 0)
             return CryptoErrInternal;
-        if (bn_mod_mul(&tmp, &r, &key->d, &curve->n) != 0)
+        if (order_mul(&tmp, &r, &key->d, curve) != 0)
             return CryptoErrInternal;
         bn_add_mod(&tmp, &tmp, &e, &curve->n);
-        if (bn_mod_mul(&s, &kin, &tmp, &curve->n) != 0)
+        if (order_mul(&s, &kin, &tmp, curve) != 0)
             return CryptoErrInternal;
         if (bn_is_zero(&s))
             continue;
@@ -125,7 +127,7 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
     const EccCurve *curve;
     uint8_t hash[64];
     Bn e, r, s, w, u1, u2, rx, ry, vr;
-    EccPoint p1, p2, sum;
+    EccPoint sum;
     size_t flen;
     int rc;
 
@@ -156,14 +158,19 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
 
     if (bn_mod_inverse(&w, &s, &curve->n) != 0)
         return CryptoErrAuth;
-    if (bn_mod_mul(&u1, &e, &w, &curve->n) != 0 ||
-        bn_mod_mul(&u2, &r, &w, &curve->n) != 0)
+    if (order_mul(&u1, &e, &w, curve) != 0 ||
+        order_mul(&u2, &r, &w, curve) != 0)
         return CryptoErrAuth;
 
-    if (ecc_point_mul_g(&p1, &u1, curve) != CryptoOK ||
-        ecc_point_mul(&p2, &u2, &key->pub, curve) != CryptoOK ||
-        ecc_point_add(&sum, &p1, &p2, curve) != CryptoOK)
-        return CryptoErrAuth;
+    {
+        EccPoint g;
+
+        bn_copy(&g.x, &curve->gx);
+        bn_copy(&g.y, &curve->gy);
+        bn_set_u32(&g.z, 1);
+        if (ecc_point_mul2(&sum, &u1, &g, &u2, &key->pub, curve) != CryptoOK)
+            return CryptoErrAuth;
+    }
     if (ecc_point_is_infinity(&sum))
         return CryptoErrAuth;
     if (ecc_point_to_affine(&rx, &ry, &sum, curve) != CryptoOK)

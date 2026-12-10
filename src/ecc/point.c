@@ -350,15 +350,166 @@ int ecc_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
     return CryptoOK;
 }
 
+int ecc_build_g_window(EccCurve *c)
+{
+    EccPoint g_aff, g_m;
+    int t;
+
+    if (c == NULL)
+        return -1;
+    if (c->g_win_ready)
+        return 0;
+
+    bn_copy(&g_aff.x, &c->gx);
+    bn_copy(&g_aff.y, &c->gy);
+    bn_set_u32(&g_aff.z, 1);
+    point_to_mont(&g_m, &g_aff, c);
+
+    jac_set_inf(&c->g_win[0]);
+    c->g_win[1] = g_m;
+    for (t = 2; t < 16; t++) {
+        if (jac_add_mont(&c->g_win[t], &c->g_win[t - 1], &g_m, c) != CryptoOK)
+            return -1;
+    }
+    c->g_win_ready = 1;
+    return 0;
+}
+
+static int scalar_mul_with_tab(EccPoint *r_m, const Bn *k, const EccPoint *tab,
+                               const EccCurve *curve)
+{
+    enum { WIN = 4, TAB = 1 << WIN };
+    EccPoint acc, tmp;
+    int bits;
+    int i;
+
+    jac_set_inf(&acc);
+    bits = bn_bitlen(k);
+    i = bits - 1;
+    while (i >= 0) {
+        if (!bn_get_bit(k, i)) {
+            if (jac_dbl_mont(&tmp, &acc, curve) != CryptoOK)
+                return CryptoErrInternal;
+            acc = tmp;
+            i--;
+            continue;
+        }
+        {
+            int l = i - WIN + 1;
+            int val;
+            int s;
+
+            if (l < 0)
+                l = 0;
+            while (l < i && !bn_get_bit(k, l))
+                l++;
+            val = 0;
+            for (s = i; s >= l; s--) {
+                if (jac_dbl_mont(&tmp, &acc, curve) != CryptoOK)
+                    return CryptoErrInternal;
+                acc = tmp;
+                val = (val << 1) | bn_get_bit(k, s);
+            }
+            if (val > 0 && val < TAB) {
+                if (jac_add_mont(&tmp, &acc, &tab[val], curve) != CryptoOK)
+                    return CryptoErrInternal;
+                acc = tmp;
+            }
+            i = l - 1;
+        }
+    }
+    *r_m = acc;
+    return CryptoOK;
+}
+
 int ecc_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve)
 {
-    EccPoint g;
+    EccPoint acc_m;
     int rc;
 
-    bn_copy(&g.x, &curve->gx);
-    bn_copy(&g.y, &curve->gy);
-    bn_set_u32(&g.z, 1);
-    rc = ecc_point_mul(r, k, &g, curve);
-    cl_secure_zero(&g, sizeof(g));
-    return rc;
+    if (bn_is_zero(k)) {
+        ecc_point_set_infinity(r);
+        return CryptoOK;
+    }
+    if (!curve->g_win_ready)
+        return CryptoErrInternal;
+
+    rc = scalar_mul_with_tab(&acc_m, k, curve->g_win, curve);
+    if (rc != CryptoOK)
+        return rc;
+    point_from_mont(r, &acc_m, curve);
+    return CryptoOK;
+}
+
+int ecc_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
+                   const Bn *k2, const EccPoint *p2, const EccCurve *curve)
+{
+    EccPoint t[4];
+    EccPoint a1, a2, acc, tmp;
+    Bn x, y;
+    int bits;
+    int i;
+
+    if ((bn_is_zero(k1) || ecc_point_is_infinity(p1)) &&
+        (bn_is_zero(k2) || ecc_point_is_infinity(p2))) {
+        ecc_point_set_infinity(r);
+        return CryptoOK;
+    }
+
+    /* T[1]=P1, T[2]=P2, T[3]=P1+P2（Montgomery） */
+    jac_set_inf(&t[0]);
+    if (bn_is_one(&p1->z)) {
+        point_to_mont(&t[1], p1, curve);
+    } else if (ecc_point_is_infinity(p1)) {
+        jac_set_inf(&t[1]);
+    } else {
+        if (ecc_point_to_affine(&x, &y, p1, curve) != CryptoOK)
+            return CryptoErrInternal;
+        bn_copy(&a1.x, &x);
+        bn_copy(&a1.y, &y);
+        bn_set_u32(&a1.z, 1);
+        point_to_mont(&t[1], &a1, curve);
+    }
+    if (bn_is_one(&p2->z)) {
+        point_to_mont(&t[2], p2, curve);
+    } else if (ecc_point_is_infinity(p2)) {
+        jac_set_inf(&t[2]);
+    } else {
+        if (ecc_point_to_affine(&x, &y, p2, curve) != CryptoOK)
+            return CryptoErrInternal;
+        bn_copy(&a2.x, &x);
+        bn_copy(&a2.y, &y);
+        bn_set_u32(&a2.z, 1);
+        point_to_mont(&t[2], &a2, curve);
+    }
+    if (jac_add_mont(&t[3], &t[1], &t[2], curve) != CryptoOK)
+        return CryptoErrInternal;
+
+    bits = bn_bitlen(k1);
+    i = bn_bitlen(k2);
+    if (i > bits)
+        bits = i;
+
+    jac_set_inf(&acc);
+    for (i = bits - 1; i >= 0; i--) {
+        int idx;
+
+        if (jac_dbl_mont(&tmp, &acc, curve) != CryptoOK)
+            return CryptoErrInternal;
+        acc = tmp;
+        /* idx: bit1=k1, bit0=k2 → 表为 T[1]=P1,T[2]=P2,T[3]=P1+P2 */
+        idx = (bn_get_bit(k1, i) << 1) | bn_get_bit(k2, i);
+        if (idx != 0) {
+            static const int map[4] = {0, 2, 1, 3};
+
+            if (jac_add_mont(&tmp, &acc, &t[map[idx]], curve) != CryptoOK)
+                return CryptoErrInternal;
+            acc = tmp;
+        }
+    }
+
+    point_from_mont(r, &acc, curve);
+    cl_secure_zero(t, sizeof(t));
+    cl_secure_zero(&acc, sizeof(acc));
+    return CryptoOK;
 }

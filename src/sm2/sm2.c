@@ -249,7 +249,7 @@ int sm2_verify(const EccKey *key,
 {
     const EccCurve *curve;
     Bn e, r, s, t, Rcmp;
-    EccPoint sG, tP, sum;
+    EccPoint sum;
     Bn x1, y1;
     int rc;
 
@@ -277,15 +277,16 @@ int sm2_verify(const EccKey *key,
     if (bn_is_zero(&t))
         return CryptoErrAuth;
 
-    rc = ecc_point_mul_g(&sG, &s, curve);
-    if (rc != CryptoOK)
-        return rc;
-    rc = ecc_point_mul(&tP, &t, &key->pub, curve);
-    if (rc != CryptoOK)
-        return rc;
-    rc = ecc_point_add(&sum, &sG, &tP, curve);
-    if (rc != CryptoOK)
-        return rc;
+    {
+        EccPoint g;
+
+        bn_copy(&g.x, &curve->gx);
+        bn_copy(&g.y, &curve->gy);
+        bn_set_u32(&g.z, 1);
+        rc = ecc_point_mul2(&sum, &s, &g, &t, &key->pub, curve);
+        if (rc != CryptoOK)
+            return rc;
+    }
     if (ecc_point_is_infinity(&sum))
         return CryptoErrAuth;
     if (ecc_point_to_affine(&x1, &y1, &sum, curve) != CryptoOK)

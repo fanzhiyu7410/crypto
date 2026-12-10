@@ -10,19 +10,23 @@
 #define ECC_MAX_FIELD 66
 
 typedef struct {
+    Bn x, y, z; /* Jacobian; 无穷远点 z=0；坐标为普通域表示 */
+} EccPoint;
+
+typedef struct {
     const char *name;
     AsymmetricAlgorithm algorithm;
     uint32_t bits;
     size_t field_len; /* 32 / 48 / 66 */
     Bn p, a, b, gx, gy, n;
     Mont field_mont; /* 素数域 Montgomery */
+    Mont order_mont; /* 曲线阶 n 的 Montgomery（标量运算） */
     Bn mont_a;       /* a 的 Montgomery 形式 */
     int a_is_minus3; /* NIST/SM2 常见 a≡-3 (mod p) */
+    /* 固定基 G 的 4-bit 窗口表（Montgomery Jacobian）：i*G, i=0..15 */
+    EccPoint g_win[16];
+    int g_win_ready;
 } EccCurve;
-
-typedef struct {
-    Bn x, y, z; /* Jacobian; 无穷远点 z=0；坐标为普通域表示 */
-} EccPoint;
 
 typedef struct {
     const EccCurve *curve;
@@ -33,6 +37,7 @@ typedef struct {
 
 const EccCurve *ecc_curve_by_algorithm(AsymmetricAlgorithm algorithm);
 const EccCurve *ecc_curve_by_bits(uint32_t bits);
+int ecc_build_g_window(EccCurve *c);
 
 void ecc_point_set_infinity(EccPoint *p);
 int ecc_point_is_infinity(const EccPoint *p);
@@ -46,6 +51,9 @@ int ecc_point_add(EccPoint *r, const EccPoint *p, const EccPoint *q,
 int ecc_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
                   const EccCurve *curve);
 int ecc_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve);
+/* r = k1*P1 + k2*P2（Shamir 交织，用于验签） */
+int ecc_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
+                   const Bn *k2, const EccPoint *p2, const EccCurve *curve);
 
 int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm);
 void ecc_key_clear(EccKey *key);

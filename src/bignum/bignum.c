@@ -409,21 +409,100 @@ void bn_div_u32(Bn *q, uint32_t *rem, const Bn *a, uint32_t d)
         *rem = (uint32_t)r;
 }
 
+static int bn_lshift_bits(Bn *r, const Bn *a, int bits)
+{
+    int words;
+    int rem;
+    int i;
+    uint32_t carry;
+
+    if (bits < 0)
+        return -1;
+    if (bits == 0) {
+        bn_copy(r, a);
+        return 0;
+    }
+    if (bn_is_zero(a)) {
+        bn_init(r);
+        return 0;
+    }
+
+    words = bits / 32;
+    rem = bits % 32;
+    if (a->n + words + (rem ? 1 : 0) > BN_LIMBS)
+        return -1;
+
+    bn_init(r);
+    for (i = 0; i < a->n; i++)
+        r->limb[i + words] = a->limb[i];
+    r->n = a->n + words;
+
+    if (rem) {
+        carry = 0;
+        for (i = words; i < r->n; i++) {
+            uint32_t v = r->limb[i];
+            r->limb[i] = (v << rem) | carry;
+            carry = v >> (32 - rem);
+        }
+        if (carry) {
+            if (r->n >= BN_LIMBS)
+                return -1;
+            r->limb[r->n++] = carry;
+        }
+    }
+    bn_trim(r);
+    return 0;
+}
+
 int bn_mod(Bn *r, const Bn *a, const Bn *m)
 {
     int i;
 
     if (bn_is_zero(m) || r == a)
         return -1;
+    if (bn_cmp(a, m) < 0) {
+        bn_copy(r, a);
+        return 0;
+    }
 
     bn_init(r);
-    for (i = bn_bitlen(a) - 1; i >= 0; i--) {
-        if (bn_shl1(r, r) != 0)
+    /* 按 limb 推进：r = ((r << 32) + limb) mod m，用对齐减法约化 */
+    for (i = a->n - 1; i >= 0; i--) {
+        int j;
+        uint32_t carry = a->limb[i];
+        int n = r->n;
+
+        if (n >= BN_LIMBS)
             return -1;
-        if (bn_get_bit(a, i))
-            bn_add_u32(r, r, 1);
-        if (bn_cmp(r, m) >= 0)
-            bn_sub(r, r, m);
+        for (j = 0; j < n; j++) {
+            uint32_t tmp = r->limb[j];
+            r->limb[j] = carry;
+            carry = tmp;
+        }
+        r->limb[n] = carry;
+        r->n = n + 1;
+        bn_trim(r);
+
+        while (bn_cmp(r, m) >= 0) {
+            int diff = bn_bitlen(r) - bn_bitlen(m);
+            Bn ms;
+
+            if (diff < 0)
+                break;
+            if (bn_lshift_bits(&ms, m, diff) != 0)
+                return -1;
+            if (bn_cmp(r, &ms) < 0) {
+                if (diff == 0) {
+                    bn_sub(r, r, m);
+                } else if (bn_lshift_bits(&ms, m, diff - 1) != 0) {
+                    return -1;
+                } else {
+                    bn_sub(r, r, &ms);
+                }
+            } else {
+                bn_sub(r, r, &ms);
+            }
+        }
     }
     return 0;
 }
