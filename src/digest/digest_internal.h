@@ -85,7 +85,7 @@ void sha256_final(DigestCtx *ctx, uint8_t *out);
 int cl_sha256_compress_hw(uint32_t h[8], const uint8_t block[64]);
 /* 多块 SHA-NI；返回已处理字节数（64 对齐），未加速返回 0 */
 size_t cl_sha256_update_hw(uint32_t h[8], const uint8_t *data, size_t len);
-/* SHA-512 加速占位：当前恒返回 0（BMI2/AVX2 无稳定收益） */
+/* SHA-512：x86-64 BMI2 汇编可用则压缩/多块 update，否则返回 0 */
 int cl_sha512_compress_hw(uint64_t h[8], const uint8_t block[128]);
 size_t cl_sha512_update_hw(uint64_t h[8], const uint8_t *data, size_t len);
 void sha512_update(DigestCtx *ctx, const uint8_t *data, size_t len);

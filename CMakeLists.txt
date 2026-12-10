@@ -1,6 +1,16 @@
 cmake_minimum_required(VERSION 3.16)
 project(cryptolib VERSION 0.3.0 LANGUAGES C)
 
+# GCC/Clang 用 .S（经 cpp）；仅 x86_64 启用
+set(CRYPTOLIB_ASM_SOURCES "")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        enable_language(ASM)
+        list(APPEND CRYPTOLIB_ASM_SOURCES
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_x64.S")
+    endif()
+endif()
+
 option(CRYPTOLIB_BUILD_TESTS    "构建单元测试" ON)
 option(CRYPTOLIB_BUILD_SHARED   "构建动态库" OFF)
 option(CRYPTOLIB_BUILD_EXAMPLES "构建示例程序" ON)
@@ -18,9 +28,15 @@ file(GLOB_RECURSE CRYPTOLIB_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
 
 if(CRYPTOLIB_BUILD_SHARED)
-    add_library(cryptolib SHARED ${CRYPTOLIB_SOURCES})
+    add_library(cryptolib SHARED ${CRYPTOLIB_SOURCES} ${CRYPTOLIB_ASM_SOURCES})
 else()
-    add_library(cryptolib STATIC ${CRYPTOLIB_SOURCES})
+    add_library(cryptolib STATIC ${CRYPTOLIB_SOURCES} ${CRYPTOLIB_ASM_SOURCES})
+endif()
+
+if(CRYPTOLIB_ASM_SOURCES)
+    set_source_files_properties(${CRYPTOLIB_ASM_SOURCES} PROPERTIES LANGUAGE ASM)
+    target_compile_options(cryptolib PRIVATE
+        $<$<COMPILE_LANGUAGE:ASM>:-xassembler-with-cpp>)
 endif()
 
 add_library(cryptolib::cryptolib ALIAS cryptolib)
