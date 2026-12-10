@@ -1,16 +1,13 @@
 /*
- * SM4 T-table 实现（软件优化）。
- *
- * 说明：早先「SSSE3 四路」每轮仍对 4 个 lane 做标量 T 表查询，SIMD 只做 XOR，
- * 还额外引入 load/store，实测相对纯 T 表无加速，已移除。
- * 相对原始 S 盒+逐轮旋转，T 表合并 tau∥L 才是主要收益。
+ * SM4：标量 S 盒（真·软）与 T 表 8 路交错（加速路径）。
+ * 本机无 SM4 ISA；bench 在 soft_forced 下走标量，否则走 T 表。
  */
 #include "symmetric/sm4_hw.h"
 #include "common/common.h"
+#include "common/cpu.h"
 
 #include <string.h>
 
-/* SM4 S 盒（与 sm4.c 一致） */
 static const uint8_t SM4_SBOX[256] = {
     0xd6, 0x90, 0xe9, 0xfe, 0xcc, 0xe1, 0x3d, 0xb7, 0x16, 0xb6, 0x14, 0xc2,
     0x28, 0xfb, 0x2c, 0x05, 0x2b, 0x67, 0x9a, 0x76, 0x2a, 0xbe, 0x04, 0xc3,
@@ -70,8 +67,18 @@ CL_INLINE uint32_t sm4_t_fn(uint32_t x)
            SM4_T2[(x >> 8) & 0xff] ^ SM4_T3[x & 0xff];
 }
 
-static void sm4_crypt1(const uint32_t rk[32], const uint8_t in[16],
-                       uint8_t out[16])
+CL_INLINE uint32_t sm4_tau_l(uint32_t x)
+{
+    uint32_t t =
+        ((uint32_t)SM4_SBOX[(x >> 24) & 0xff] << 24) |
+        ((uint32_t)SM4_SBOX[(x >> 16) & 0xff] << 16) |
+        ((uint32_t)SM4_SBOX[(x >> 8) & 0xff] << 8) |
+        (uint32_t)SM4_SBOX[x & 0xff];
+    return sm4_l_word(t);
+}
+
+static void sm4_crypt1_scalar(const uint32_t rk[32], const uint8_t in[16],
+                              uint8_t out[16])
 {
     uint32_t x0, x1, x2, x3;
     int i;
@@ -82,8 +89,7 @@ static void sm4_crypt1(const uint32_t rk[32], const uint8_t in[16],
     x3 = cl_load_be32(in + 12);
 
     for (i = 0; i < 32; i++) {
-        uint32_t t = x1 ^ x2 ^ x3 ^ rk[i];
-        uint32_t v = x0 ^ sm4_t_fn(t);
+        uint32_t v = x0 ^ sm4_tau_l(x1 ^ x2 ^ x3 ^ rk[i]);
         x0 = x1;
         x1 = x2;
         x2 = x3;
@@ -96,13 +102,32 @@ static void sm4_crypt1(const uint32_t rk[32], const uint8_t in[16],
     cl_store_be32(out + 12, x0);
 }
 
-int cl_sm4_hw_available(void)
+static void sm4_crypt1_ttable(const uint32_t rk[32], const uint8_t in[16],
+                              uint8_t out[16])
 {
-    /* 无专用 ISA；加速来自 T 表软件路径 */
-    return 0;
+    uint32_t x0, x1, x2, x3;
+    int i;
+
+    x0 = cl_load_be32(in);
+    x1 = cl_load_be32(in + 4);
+    x2 = cl_load_be32(in + 8);
+    x3 = cl_load_be32(in + 12);
+
+    for (i = 0; i < 32; i++) {
+        uint32_t v = x0 ^ sm4_t_fn(x1 ^ x2 ^ x3 ^ rk[i]);
+        x0 = x1;
+        x1 = x2;
+        x2 = x3;
+        x3 = v;
+    }
+
+    cl_store_be32(out, x3);
+    cl_store_be32(out + 4, x2);
+    cl_store_be32(out + 8, x1);
+    cl_store_be32(out + 12, x0);
 }
 
-/* 4 路交错：提高 T 表查询 ILP（CTR/ECB/GCM） */
+/* 4 路 + 8 路：大缓冲走 8 路，尾块 4 路（8 路抬 ILP，4 路更省寄存器） */
 static void sm4_crypt4(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
 {
     uint32_t x0[4], x1[4], x2[4], x3[4];
@@ -114,18 +139,16 @@ static void sm4_crypt4(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
         x2[b] = cl_load_be32(in + b * 16 + 8);
         x3[b] = cl_load_be32(in + b * 16 + 12);
     }
-
     for (i = 0; i < 32; i++) {
+        uint32_t r = rk[i];
         for (b = 0; b < 4; b++) {
-            uint32_t t = x1[b] ^ x2[b] ^ x3[b] ^ rk[i];
-            uint32_t v = x0[b] ^ sm4_t_fn(t);
+            uint32_t v = x0[b] ^ sm4_t_fn(x1[b] ^ x2[b] ^ x3[b] ^ r);
             x0[b] = x1[b];
             x1[b] = x2[b];
             x2[b] = x3[b];
             x3[b] = v;
         }
     }
-
     for (b = 0; b < 4; b++) {
         cl_store_be32(out + b * 16, x3[b]);
         cl_store_be32(out + b * 16 + 4, x2[b]);
@@ -134,16 +157,64 @@ static void sm4_crypt4(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
     }
 }
 
+static void sm4_crypt8(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
+{
+    uint32_t x0[8], x1[8], x2[8], x3[8];
+    int i, b;
+
+    for (b = 0; b < 8; b++) {
+        x0[b] = cl_load_be32(in + b * 16);
+        x1[b] = cl_load_be32(in + b * 16 + 4);
+        x2[b] = cl_load_be32(in + b * 16 + 8);
+        x3[b] = cl_load_be32(in + b * 16 + 12);
+    }
+    for (i = 0; i < 32; i++) {
+        uint32_t r = rk[i];
+        for (b = 0; b < 8; b++) {
+            uint32_t v = x0[b] ^ sm4_t_fn(x1[b] ^ x2[b] ^ x3[b] ^ r);
+            x0[b] = x1[b];
+            x1[b] = x2[b];
+            x2[b] = x3[b];
+            x3[b] = v;
+        }
+    }
+    for (b = 0; b < 8; b++) {
+        cl_store_be32(out + b * 16, x3[b]);
+        cl_store_be32(out + b * 16 + 4, x2[b]);
+        cl_store_be32(out + b * 16 + 8, x1[b]);
+        cl_store_be32(out + b * 16 + 12, x0[b]);
+    }
+}
+
+int cl_sm4_hw_available(void)
+{
+    /* 无专用 ISA；T 表 8 路视为加速路径（bench soft_forced 时关闭） */
+    return !cl_cpu_soft_forced();
+}
+
 void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
                          size_t nblocks)
 {
     size_t i = 0;
 
+    if (cl_cpu_soft_forced()) {
+        for (; i < nblocks; i++)
+            sm4_crypt1_scalar(rk, in + i * 16, out + i * 16);
+        return;
+    }
+
     sm4_init_tables();
+    /* 大缓冲优先 8 路；否则 4 路（本机 4 路常更稳） */
+    if (nblocks >= 16u) {
+        while (i + 8u <= nblocks) {
+            sm4_crypt8(rk, in + i * 16, out + i * 16);
+            i += 8u;
+        }
+    }
     while (i + 4u <= nblocks) {
         sm4_crypt4(rk, in + i * 16, out + i * 16);
         i += 4u;
     }
     for (; i < nblocks; i++)
-        sm4_crypt1(rk, in + i * 16, out + i * 16);
+        sm4_crypt1_ttable(rk, in + i * 16, out + i * 16);
 }

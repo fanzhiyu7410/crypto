@@ -86,6 +86,9 @@ void sm4_set_key(Sm4Ctx *ctx, const uint8_t *key)
         k[3] = t;
     }
 
+    for (i = 0; i < 32; i++)
+        ctx->rk_dec[i] = ctx->rk[31 - i];
+
     cl_secure_zero(k, sizeof(k));
 }
 
@@ -102,14 +105,7 @@ static void sm4_encrypt_block(const void *ctx, const uint8_t *in, uint8_t *out)
 
 static void sm4_decrypt_block(const void *ctx, const uint8_t *in, uint8_t *out)
 {
-    const Sm4Ctx *c = (const Sm4Ctx *)ctx;
-    uint32_t rk[32];
-    int i;
-
-    for (i = 0; i < 32; i++)
-        rk[i] = c->rk[31 - i];
-    sm4_crypt(rk, in, out);
-    cl_secure_zero(rk, sizeof(rk));
+    sm4_crypt(((const Sm4Ctx *)ctx)->rk_dec, in, out);
 }
 
 static void sm4_encrypt_blocks(const void *ctx, const uint8_t *in, uint8_t *out,
@@ -121,14 +117,7 @@ static void sm4_encrypt_blocks(const void *ctx, const uint8_t *in, uint8_t *out,
 static void sm4_decrypt_blocks(const void *ctx, const uint8_t *in, uint8_t *out,
                                size_t nblocks)
 {
-    const Sm4Ctx *c = (const Sm4Ctx *)ctx;
-    uint32_t rk[32];
-    int i;
-
-    for (i = 0; i < 32; i++)
-        rk[i] = c->rk[31 - i];
-    cl_sm4_crypt_blocks(rk, in, out, nblocks);
-    cl_secure_zero(rk, sizeof(rk));
+    cl_sm4_crypt_blocks(((const Sm4Ctx *)ctx)->rk_dec, in, out, nblocks);
 }
 
 const BlockCipherVTable sm4_vtable = {

@@ -107,3 +107,8 @@ uint32_t cl_cpu_features(void)
         return g_override_features;
     return cl_cpu_features_native();
 }
+
+int cl_cpu_soft_forced(void)
+{
+    return g_override_enabled && g_override_features == 0u;
+}

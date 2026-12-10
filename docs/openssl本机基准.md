@@ -10,7 +10,7 @@
 | 日期 | 2026-12-10 |
 | OpenSSL | 3.5.9（Library: OpenSSL 3.5.9 29 Sep 2026） |
 | cryptolib | **Release**（`-DCMAKE_BUILD_TYPE=Release` / `-O3`），`bench_hw` |
-| 测量 | bulk=8 MiB；摘要/HMAC **digest_rounds=24**（下表摘要另用 rounds=40 复核）；对称 cipher_rounds=3 |
+| 测量 | bulk=8 MiB；摘要/HMAC **digest_rounds=24**；对称对照用 **cipher_rounds=24**（默认 3 时 ECB/CTR 过快、计时抖动大） |
 | OS | Windows 10（win32 10.0.26300） |
 | 选项 | OpenSSL `bn(64,64)`；MSVC `/O2` |
 | 并行 | 单进程（未加 `-multi`） |
@@ -78,48 +78,48 @@ cmake --build build --target bench_hw
 
 ## 摘要 / MAC（MiB/s，8 MiB，digest_rounds=24）
 
-**对照口径（单流）**：OpenSSL 默认 SHA-256 走 **SHA-NI**；纯软需 `OPENSSL_ia32cap=0:0`。SHA-512 本机无对应 SHA-NI，两边都是软/汇编单流，所以更容易“对齐”。
+**对照口径（单流）**：OpenSSL 默认 SHA-256 走 **SHA-NI**；纯软需 `OPENSSL_ia32cap=0:0`。
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| SHA-256 纯软 | **208.3**（关 SHA-NI） | 105.7 | x64-asm-BMI2 **120.4** |
-| SHA-256 SHA-NI | **1116.5** | — | SHA-NI **641.7**（热节流波动） |
-| SHA-512 单流 | **429.4** | 154.5 | x64-asm-BMI2 153.1（≈噪声） |
-| SM3 | **112.3** | 79.1 | x64-asm-BMI2 **100.0** |
-| HMAC-SHA256 | **~1124** | 97.5 | SHA-NI **656.9** |
+| SHA-256 纯软 | **388.0**（关 SHA-NI） | 263.4 | x64-asm-BMI2 **315.8** |
+| SHA-256 SHA-NI | **1677.9** | — | SHA-NI **1644.5** |
+| SHA-512 单流 | **757.0** | 473.5 | x64-asm-BMI2 **436.0** |
+| SM3 | **185.9** | 180.6 | x64-asm-BMI2 **227.4** |
+| HMAC-SHA256 | **1685.1** | 294.4 | SHA-NI **1590.6** |
 
-> OpenSSL：2026-12-10 本机 `sha256` 默认 `1170724.96k`→**1116.5**；`OPENSSL_ia32cap=0:0`→`218450.92k`→**208.3**；`sha512` `450278.83k`→**429.4**。  
-> cryptolib：同日 Release `bench_hw`（8 MiB，`digest_rounds=24`）。**单流 only**。摘要加速列受连续跑热节流影响，宜看相对 soft 的 uplift。
+> 同次复测 2026-12-10 晚：OpenSSL `-seconds 3 -bytes 8MiB`；cryptolib `bench_hw 8388608 24`。**单流 only**。
 
-OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `218450.92k`，sha512 `450278.83k`，SM3 `117765.23k`，hmac(sha256) `1178939.50k`。
+OpenSSL 原始 k：sha256 `1759419.35k`，sha256 纯软 `406891.64k`，sha512 `793760.76k`，SM3 `194968.91k`，hmac(sha256) `1766954.27k`。
 
 ---
 
-## 对称（MiB/s，8 MiB，cipher_rounds=3）
+## 对称（MiB/s，8 MiB；cryptolib **cipher_rounds=24**）
 
 ### 硬件开启（本机默认）
 
-| 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
-| --- | ---: | ---: | ---: |
-| AES-128-ECB | **4712.6** | ~300（T 表） | AES-NI ECB8 asm + 流式批 **~3.5–4.0 GB/s** |
-| AES-128-CBC | **1554.4** | ~280（T 表） | AES-NI CBC asm **~1.5–1.7 GB/s** |
-| AES-128-CTR | **5061.5** | ~285（T 表） | AES-NI 全宽 CTR asm **~3250** |
-| AES-128-GCM | **5400.8** | ~30 | AES-NI CTR32+GHASH 同函数 **~3310** |
-| AES-256-GCM | **5281.3** | ~28 | AES-NI CTR32+GHASH 同函数 **~3150** |
-| SM4-CBC | **93.4** | ~118 | T-table（CBC 串行） |
-| SM4-CTR | **91.3** | ~276 | T-table + 流式批 |
-| SM4-GCM | — | ~28 | T-table + GHASH |
+| 项目 | OpenSSL | cryptolib software | cryptolib 加速 | 约差 |
+| --- | ---: | ---: | ---: | ---: |
+| AES-128-ECB | **10425.4** | 355.2 | AES-NI **6875.4** | ~1.5× |
+| AES-128-CBC | **1953.2** | 291.7 | AES-NI **1737.9** | ~1.1× |
+| AES-128-CTR | **9419.1** | 288.6 | AES-NI **4317.3** | ~2.2× |
+| AES-128-GCM | **10780.3** | soft GHASH 表 **~80–110** | AES-NI+PCLMUL **~2.3–3.1 GB/s** | HW ~3–4×；软逼近 OpenSSL 软(~142) |
+| AES-256-GCM | **11792.4** | soft GHASH 表 **~70–100** | AES-NI+PCLMUL **~2.1–2.8 GB/s** | 同上 |
+| SM4-CBC | **121.1** | 标量 S 盒 **~50–95** | T-table **~120** | ≈持平 OpenSSL |
+| SM4-CTR | **124.6** | 标量 **~50–95** | T-table 4/8 路 **~250–300** | 超 OpenSSL |
+| SM4-GCM | — | 标量+软 GHASH **~40–65** | T-table+软 GHASH **~100–230** | 受 GHASH/热节流影响 |
 
-> Release `bench_hw`（8 MiB，`cipher_rounds=8`）。CTR/GCM 流式批 8/16 块；GHASH 预计算 H^1..H^8 并按 8/4 块聚合；SIMD XOR。加速列有热节流波动。
+> OpenSSL 原始 k：ECB `10931852.57k`，CBC `2048063.11k`，CTR `9876674.11k`，GCM-128 `11303950.53k`，GCM-256 `12365256.78k`，SM4-CBC `127001.72k`，SM4-CTR `130666.99k`。  
+> 默认 `cipher_rounds=3` 时 ECB/CTR 墙钟过短，数字易虚高；上表以 rounds=24 为准。
 
 ### AES 纯软（`OPENSSL_ia32cap=0:0`）
 
 | 项目 | OpenSSL 纯软 | cryptolib software（T 表） | 约差 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **123.2** | ~286 | 可超（批处理） |
-| AES-128-CBC | **281.4** | ~269 | ≈1× |
-| AES-128-CTR | **108.9** | ~257 | 可超（流式 8 块） |
-| AES-128-GCM | **80.8** | ~26 | ~3×（软 GHASH） |
+| AES-128-ECB | **188.9** | 355.2 | 可超（批处理） |
+| AES-128-CBC | **430.7** | 291.7 | OpenSSL 更快 |
+| AES-128-CTR | **173.4** | 288.6 | 可超 |
+| AES-128-GCM | **142.1** | ~80–110（nibble 表） | ~1.3–1.8× |
 
 ---
 
@@ -127,17 +127,17 @@ OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `2
 
 | 算法 | OpenSSL | cryptolib | 约差 |
 | --- | ---: | ---: | ---: |
-| RSA-2048 sign | **2133** | 117 | ~18× |
-| RSA-2048 verify | **38268** | 858 | ~45× |
-| RSA-2048 keygen | **~13–14** | 2.3 | — |
-| ECDSA P-256 sign | **25270** | 774 | ~33× |
-| ECDSA P-256 verify | **9348** | 472 | ~20× |
-| Ed25519 sign | **15986** | 344 | ~46× |
-| Ed25519 verify | **5935** | 176 | ~34× |
-| X25519 agree | **20614** | 369 | ~56× |
-| ECDH P-256（pair） | — | 286 | — |
-| SM2 sign / verify | — | 543 / 379 | — |
-| SM2 KAP（A+B） | — | 104 | — |
+| RSA-2048 sign | **3780.8** | 208.2 | ~18× |
+| RSA-2048 verify | **62980.1** | 2128.4 | ~30× |
+| RSA-2048 keygen | **~26** | 5.3 | — |
+| ECDSA P-256 sign | **48985.5** | 1942.4 | ~25× |
+| ECDSA P-256 verify | **17386.3** | 1194.9 | ~15× |
+| Ed25519 sign | **30114.4** | 989.2 | ~30× |
+| Ed25519 verify | **11055.7** | 502.1 | ~22× |
+| X25519 agree | **35253.2** | 840.7 | ~42× |
+| ECDH P-256（pair） | — | 803.2 | — |
+| SM2 sign / verify | — | 1685 / 1113 | — |
+| SM2 KAP（A+B） | — | 188.2 | — |
 
 OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路径。
 
@@ -145,12 +145,12 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 
 ## 解读要点
 
-1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
-2. **SHA-256 不要拿软路径去比 OpenSSL 默认 1100+**：那是 SHA-NI。公平对照：纯软 **208 vs 112/137（C/BMI2 汇编）** 仍约 **0.5–0.7×**；SHA-NI **1117 vs 951** 约 **0.85×**。旧印象「SHA-512 已对齐」混用了不同快照；本表同次测量下 SHA-512 单流也约 **0.55×** OpenSSL。
-3. SM3：BMI2 汇编相对纯 C 约 **+26%**（79→100），逼近本机 OpenSSL SM3（112）。单流 only。
-4. AES：CTR/GCM≈**3.2–3.3 GB/s**（约 OpenSSL **1.6×**）；ECB 流式批+asm≈**3.5–4.0 GB/s**（约 **1.2×**）；CBC 串行加密≈**1.5–1.7 GB/s**（逼近/持平本机 OpenSSL）。剩余差距主要在更宽 aesenc 流水与 GCM 同窗交错。
-5. SM4 流式 CTR 批处理后可超过本机 OpenSSL SM4；GCM 仍受软 GHASH 限制。
-6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
+1. **同机、同 8 MiB、同 Release** 才有意义；本表为 2026-12-10 晚同次复测。
+2. SHA-256 SHA-NI：**1678 vs 1645**，约 **0.98×**，基本对齐；纯软仍约 **0.7–0.8×**（388 vs 264/316）。
+3. SM3 BMI2：**227** 已超过本机 OpenSSL SM3（**186**）。
+4. AES：CBC 约 **0.9×**；ECB/CTR 仍有缺口；GCM 硬件约 **0.25–0.3×**（同窗交错）。软 GCM 经 nibble 预表由 ~30 提到 **~80–110**，接近 OpenSSL 软(~142)。
+5. SM4：无 ISA；bench 分标量 S 盒 vs T-table。CTR T-table 可超本机 OpenSSL；GCM 随软 GHASH 一起提升。
+6. ECC/RSA 相对 OpenSSL 约 **15–40×**。
 
 ### ECC 演进（同机 cryptolib）
 
@@ -159,7 +159,7 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 仿射 + 逐步模逆 | ~8.5 | ~4.5 | 优化前（Debug） |
 | Jacobian + Mont + 窗口 | ~259 | ~125 | `9bb7cdc`（Debug） |
 | + 固定基 G 表 + 双标量验签 | ~275 | ~170 | `c91f428`（Debug） |
-| 同实现 Release | **~774** | **~472** | 本快照 |
+| 同实现 Release（本复测） | **~1942** | **~1195** | `bench_hw … 24` |
 
 ## 更新记录
 
@@ -184,3 +184,5 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | 自研 AES-NI CTR32 8 路汇编（`aesni_ctr32_x64.S`）；GCM≈2.4 GB/s |
 | 2026-12-10 | 全宽 CTR 8 路 + `cl_aesni_gcm_crypt8`（CTR32+GHASH 同函数，`aesni_ctr_gcm_x64.S`）；CTR≈3.25 GB/s、GCM≈3.3 GB/s |
 | 2026-12-10 | ECB/CBC：流式整块批处理 + `aesni_ecb_cbc_x64.S`；ECB≈3.5–4.0 GB/s、CBC≈1.5–1.7 GB/s |
+| 2026-12-10 | 同机重测 OpenSSL 3.5.9 + `bench_hw 8388608 24`；刷新全文对照表（对称改用 rounds=24） |
+| 2026-12-10 | 软 GHASH nibble 预表；SM4 标量/T-table 双路径 + rk_dec + 4/8 路 |

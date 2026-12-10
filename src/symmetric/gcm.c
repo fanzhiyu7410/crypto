@@ -12,40 +12,71 @@ typedef struct {
     uint64_t h_lo;
     uint64_t h_pow_hi[CL_GCM_H_POWERS];
     uint64_t h_pow_lo[CL_GCM_H_POWERS];
+    uint64_t h_nib_hi[32][16];
+    uint64_t h_nib_lo[32][16];
     uint8_t buf[16];
     size_t buf_len;
     int use_clmul;
 } GHashCtx;
 
-static void gf128_mul(uint64_t *z_hi, uint64_t *z_lo,
-                      uint64_t x_hi, uint64_t x_lo,
-                      uint64_t y_hi, uint64_t y_lo)
+/* 预计算 32 个 nibble 窗的 16 种组合，热路径 32 次查表 XOR */
+static void ghash_soft_tab_init(uint64_t h_hi, uint64_t h_lo,
+                                uint64_t nib_hi[32][16],
+                                uint64_t nib_lo[32][16])
 {
-    uint64_t zh = 0;
-    uint64_t zl = 0;
-    uint64_t vh = y_hi;
-    uint64_t vl = y_lo;
-    int i;
+    uint64_t sh_hi[128];
+    uint64_t sh_lo[128];
+    uint64_t vh = h_hi;
+    uint64_t vl = h_lo;
+    int i, n, v;
 
     for (i = 0; i < 128; i++) {
-        uint64_t bit;
         uint64_t lsb;
 
-        if (i < 64)
-            bit = (x_hi >> (63 - i)) & 1u;
-        else
-            bit = (x_lo >> (127 - i)) & 1u;
-
-        if (bit) {
-            zh ^= vh;
-            zl ^= vl;
-        }
-
+        sh_hi[i] = vh;
+        sh_lo[i] = vl;
         lsb = vl & 1u;
         vl = (vl >> 1) | (vh << 63);
         vh >>= 1;
         if (lsb)
             vh ^= 0xe100000000000000ULL;
+    }
+
+    for (n = 0; n < 32; n++) {
+        int base = n * 4;
+        for (v = 0; v < 16; v++) {
+            uint64_t a = 0;
+            uint64_t b = 0;
+            int k;
+            for (k = 0; k < 4; k++) {
+                if ((v >> (3 - k)) & 1) {
+                    a ^= sh_hi[base + k];
+                    b ^= sh_lo[base + k];
+                }
+            }
+            nib_hi[n][v] = a;
+            nib_lo[n][v] = b;
+        }
+    }
+}
+
+static void gf128_mul_tab(uint64_t *z_hi, uint64_t *z_lo, uint64_t x_hi,
+                          uint64_t x_lo, uint64_t nib_hi[32][16],
+                          uint64_t nib_lo[32][16])
+{
+    uint64_t zh = 0;
+    uint64_t zl = 0;
+    int n;
+
+    for (n = 0; n < 32; n++) {
+        uint8_t nib;
+
+        if (n < 16)
+            nib = (uint8_t)((x_hi >> (60 - 4 * n)) & 0xfu);
+        else
+            nib = (uint8_t)((x_lo >> (60 - 4 * (n - 16))) & 0xfu);
+        zh ^= nib_hi[n][nib];
+        zl ^= nib_lo[n][nib];
     }
 
     *z_hi = zh;
@@ -61,6 +92,8 @@ static void ghash_init(GHashCtx *c, const uint8_t h[16])
     c->use_clmul = cl_gcm_clmul_available();
     if (c->use_clmul)
         cl_gcm_clmul_init_powers(c->h_hi, c->h_lo, c->h_pow_hi, c->h_pow_lo);
+    else
+        ghash_soft_tab_init(c->h_hi, c->h_lo, c->h_nib_hi, c->h_nib_lo);
 }
 
 static void ghash_block(GHashCtx *c, const uint8_t block[16])
@@ -73,7 +106,8 @@ static void ghash_block(GHashCtx *c, const uint8_t block[16])
     if (c->use_clmul)
         cl_gcm_clmul_mul(&c->y_hi, &c->y_lo, c->h_hi, c->h_lo);
     else
-        gf128_mul(&c->y_hi, &c->y_lo, c->y_hi, c->y_lo, c->h_hi, c->h_lo);
+        gf128_mul_tab(&c->y_hi, &c->y_lo, c->y_hi, c->y_lo, c->h_nib_hi,
+                      c->h_nib_lo);
 }
 
 static void ghash_update(GHashCtx *c, const uint8_t *data, size_t len)
@@ -383,8 +417,8 @@ static void gcm_stream_ghash_block(GcmStream *gs, const uint8_t block[16])
     if (gs->use_clmul)
         cl_gcm_clmul_mul(&gs->y_hi, &gs->y_lo, gs->h_hi, gs->h_lo);
     else
-        gf128_mul(&gs->y_hi, &gs->y_lo, gs->y_hi, gs->y_lo, gs->h_hi,
-                  gs->h_lo);
+        gf128_mul_tab(&gs->y_hi, &gs->y_lo, gs->y_hi, gs->y_lo, gs->h_nib_hi,
+                      gs->h_nib_lo);
 }
 
 static void gcm_stream_ghash_update(GcmStream *gs, const uint8_t *data,
@@ -461,6 +495,8 @@ int cl_gcm_stream_init(GcmStream *gs, const BlockCipherVTable *vt,
     if (gs->use_clmul)
         cl_gcm_clmul_init_powers(gs->h_hi, gs->h_lo, gs->h_pow_hi,
                                  gs->h_pow_lo);
+    else
+        ghash_soft_tab_init(gs->h_hi, gs->h_lo, gs->h_nib_hi, gs->h_nib_lo);
     memcpy(gs->counter, gs->j0, 16);
     return CryptoOK;
 }

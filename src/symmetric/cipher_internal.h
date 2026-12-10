@@ -18,6 +18,7 @@ typedef struct {
 
 typedef struct {
     uint32_t rk[32];
+    uint32_t rk_dec[32];
 } Sm4Ctx;
 
 typedef struct {
@@ -116,6 +117,9 @@ typedef struct {
     uint64_t h_hi, h_lo;
     uint64_t h_pow_hi[8];
     uint64_t h_pow_lo[8];
+    /* 软 GHASH：32×16 nibble 预表（无 PCLMUL 时） */
+    uint64_t h_nib_hi[32][16];
+    uint64_t h_nib_lo[32][16];
     uint8_t gbuf[16];
     size_t gbuf_len;
     uint64_t aad_len;

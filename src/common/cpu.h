@@ -23,4 +23,7 @@ uint32_t cl_cpu_features_native(void);
  */
 void cl_cpu_features_override(int enabled, uint32_t features);
 
+/* bench 强制全关 ISA 时为 1（override 开启且 features==0） */
+int cl_cpu_soft_forced(void);
+
 #endif /* CRYPTOLIB_CPU_H */

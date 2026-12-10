@@ -4,10 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* 保留接口：当前无 SSSE3 专用路径，恒为 0 */
+/* 加速路径可用（T 表 8 路；无 SM4 ISA）。soft_forced 时为 0 */
 int cl_sm4_hw_available(void);
 
-/* T 表批量加密（软件优化，非 ISA） */
+/* 批量加密：soft_forced→标量 S 盒，否则 T 表 8 路 */
 void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
                          size_t nblocks);
 

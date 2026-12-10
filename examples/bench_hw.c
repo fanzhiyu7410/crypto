@@ -11,6 +11,7 @@
  */
 #include "cryptolib.h"
 #include "common/cpu.h"
+#include "symmetric/sm4_hw.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -195,8 +196,14 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
         print_mibs(label, len, rounds, sec_hw);
         printf("  %-28s %8.2fx\n", "speedup", sec_soft / sec_hw);
     } else if (sm4) {
-        /* SM4 已用 T 表软件优化；无 AES-NI 类 ISA。CBC 加密还不能块并行。 */
-        printf("  %-28s %s\n", "simd/isa", "n/a (T-table software)");
+        /* software=标量 S 盒；T-table=8 路（无 SM4 ISA） */
+        cl_cpu_features_override(0, 0);
+        sec_hw = bench_cipher(cc, data, len, out, out_cap, rounds);
+        if (sec_hw < 0.0)
+            return;
+        print_mibs(cl_sm4_hw_available() ? "T-table-8way" : "T-table", len,
+                   rounds, sec_hw);
+        printf("  %-28s %8.2fx\n", "speedup", sec_soft / sec_hw);
         (void)native;
     } else if (!aes) {
         printf("  %-28s %s\n", "hw", "n/a");
@@ -378,7 +385,7 @@ int main(int argc, char **argv)
            (native & CL_CPU_SSSE3) ? "yes" : "no",
            (native & CL_CPU_AVX2) ? "yes" : "no",
            (native & CL_CPU_BMI2) ? "yes" : "no");
-    printf("Accel: AES-NI ECB/CBC/CTR/GCM asm; SHA/SM3 BMI2 asm; SM4=T-table\n");
+    printf("Accel: AES-NI ECB/CBC/CTR/GCM asm; soft GHASH tab; SM4 T-table-8way\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
 
     out_cap = bytes + 32;
