@@ -4,6 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* H^1 .. H^8 预计算表（byte-swap 域） */
+#define CL_GCM_H_POWERS 8
+
 /* 若支持 PCLMULQDQ 返回 1 */
 int cl_gcm_clmul_available(void);
 
@@ -14,9 +17,18 @@ int cl_gcm_clmul_available(void);
 void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo,
                       uint64_t h_hi, uint64_t h_lo);
 
-/* 多块聚合 GHASH（data 为 NIST 字节序密文/AAD 块） */
+/* 预计算 H^1..H^8，供多块聚合复用 */
+void cl_gcm_clmul_init_powers(uint64_t h_hi, uint64_t h_lo,
+                              uint64_t pow_hi[CL_GCM_H_POWERS],
+                              uint64_t pow_lo[CL_GCM_H_POWERS]);
+
+/*
+ * 多块聚合 GHASH（data 为 NIST 字节序）。
+ * 优先按 8/4 块聚合；pow 为 init_powers 结果。
+ */
 void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
-                                uint64_t h_hi, uint64_t h_lo,
+                                const uint64_t pow_hi[CL_GCM_H_POWERS],
+                                const uint64_t pow_lo[CL_GCM_H_POWERS],
                                 const uint8_t *data, size_t nblocks);
 
 #endif /* CRYPTOLIB_GCM_HW_H */

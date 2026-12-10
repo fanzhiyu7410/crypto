@@ -1,7 +1,7 @@
 /*
  * GCM GHASH via PCLMULQDQ。
  * 单块乘法取自 Intel Carry-Less Multiplication 白皮书；
- * 多块聚合：Y' = Y·H^n ⊕ X0·H^n ⊕ … ⊕ X_{n-1}·H，减少约化次数。
+ * 多块聚合复用预计算 H^n，按 8/4 块减少串行约化。
  */
 #include "symmetric/gcm_hw.h"
 #include "common/common.h"
@@ -93,6 +93,15 @@ static void gcm_store_domain(__m128i y, uint64_t *y_hi, uint64_t *y_lo)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("pclmul,sse2")))
 #endif
+static __m128i gcm_pow_load(const uint64_t pow_hi[CL_GCM_H_POWERS],
+                            const uint64_t pow_lo[CL_GCM_H_POWERS], int idx)
+{
+    return _mm_set_epi64x((long long)pow_hi[idx], (long long)pow_lo[idx]);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,sse2")))
+#endif
 void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
                       uint64_t h_lo)
 {
@@ -105,8 +114,27 @@ void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("pclmul,sse2")))
 #endif
-static void gcm_clmul_update4(__m128i *y, __m128i h, __m128i h2, __m128i h3,
-                              __m128i h4, const uint8_t *data)
+void cl_gcm_clmul_init_powers(uint64_t h_hi, uint64_t h_lo,
+                              uint64_t pow_hi[CL_GCM_H_POWERS],
+                              uint64_t pow_lo[CL_GCM_H_POWERS])
+{
+    __m128i h = _mm_set_epi64x((long long)h_hi, (long long)h_lo);
+    __m128i cur = h;
+    int i;
+
+    for (i = 0; i < CL_GCM_H_POWERS; i++) {
+        gcm_store_domain(cur, &pow_hi[i], &pow_lo[i]);
+        if (i + 1 < CL_GCM_H_POWERS)
+            cur = gcm_clmul_gfmul(cur, h);
+    }
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,sse2")))
+#endif
+static void gcm_clmul_update4(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS],
+                              const uint64_t pow_lo[CL_GCM_H_POWERS],
+                              const uint8_t *data)
 {
     __m128i x0 = gcm_load_be_domain(data);
     __m128i x1 = gcm_load_be_domain(data + 16);
@@ -115,29 +143,60 @@ static void gcm_clmul_update4(__m128i *y, __m128i h, __m128i h2, __m128i h3,
     __m128i t;
 
     /* Y' = (Y⊕X0)·H^4 ⊕ X1·H^3 ⊕ X2·H^2 ⊕ X3·H */
-    t = gcm_clmul_gfmul(_mm_xor_si128(*y, x0), h4);
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x1, h3));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x2, h2));
-    t = _mm_xor_si128(t, gcm_clmul_gfmul(x3, h));
+    t = gcm_clmul_gfmul(_mm_xor_si128(*y, x0), gcm_pow_load(pow_hi, pow_lo, 3));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x1, gcm_pow_load(pow_hi, pow_lo, 2)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x2, gcm_pow_load(pow_hi, pow_lo, 1)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x3, gcm_pow_load(pow_hi, pow_lo, 0)));
     *y = t;
 }
 
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("pclmul,sse2")))
 #endif
-void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
-                                uint64_t h_lo, const uint8_t *data,
-                                size_t nblocks)
+static void gcm_clmul_update8(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS],
+                              const uint64_t pow_lo[CL_GCM_H_POWERS],
+                              const uint8_t *data)
+{
+    __m128i x0 = gcm_load_be_domain(data);
+    __m128i x1 = gcm_load_be_domain(data + 16);
+    __m128i x2 = gcm_load_be_domain(data + 32);
+    __m128i x3 = gcm_load_be_domain(data + 48);
+    __m128i x4 = gcm_load_be_domain(data + 64);
+    __m128i x5 = gcm_load_be_domain(data + 80);
+    __m128i x6 = gcm_load_be_domain(data + 96);
+    __m128i x7 = gcm_load_be_domain(data + 112);
+    __m128i t;
+
+    /* Y' = (Y⊕X0)·H^8 ⊕ X1·H^7 ⊕ … ⊕ X7·H */
+    t = gcm_clmul_gfmul(_mm_xor_si128(*y, x0), gcm_pow_load(pow_hi, pow_lo, 7));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x1, gcm_pow_load(pow_hi, pow_lo, 6)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x2, gcm_pow_load(pow_hi, pow_lo, 5)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x3, gcm_pow_load(pow_hi, pow_lo, 4)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x4, gcm_pow_load(pow_hi, pow_lo, 3)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x5, gcm_pow_load(pow_hi, pow_lo, 2)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x6, gcm_pow_load(pow_hi, pow_lo, 1)));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x7, gcm_pow_load(pow_hi, pow_lo, 0)));
+    *y = t;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,sse2")))
+#endif
+void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
+                                const uint64_t pow_hi[CL_GCM_H_POWERS],
+                                const uint64_t pow_lo[CL_GCM_H_POWERS],
+                                const uint8_t *data, size_t nblocks)
 {
     __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
-    __m128i h = _mm_set_epi64x((long long)h_hi, (long long)h_lo);
-    __m128i h2 = gcm_clmul_gfmul(h, h);
-    __m128i h3 = gcm_clmul_gfmul(h2, h);
-    __m128i h4 = gcm_clmul_gfmul(h2, h2);
+    __m128i h = gcm_pow_load(pow_hi, pow_lo, 0);
     size_t i = 0;
 
+    while (i + 8u <= nblocks) {
+        gcm_clmul_update8(&y, pow_hi, pow_lo, data + i * 16u);
+        i += 8u;
+    }
     while (i + 4u <= nblocks) {
-        gcm_clmul_update4(&y, h, h2, h3, h4, data + i * 16u);
+        gcm_clmul_update4(&y, pow_hi, pow_lo, data + i * 16u);
         i += 4u;
     }
     for (; i < nblocks; i++) {
@@ -156,14 +215,29 @@ void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
     (void)h_lo;
 }
 
-void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
-                                uint64_t h_lo, const uint8_t *data,
-                                size_t nblocks)
+void cl_gcm_clmul_init_powers(uint64_t h_hi, uint64_t h_lo,
+                              uint64_t pow_hi[CL_GCM_H_POWERS],
+                              uint64_t pow_lo[CL_GCM_H_POWERS])
+{
+    int i;
+
+    (void)h_hi;
+    (void)h_lo;
+    for (i = 0; i < CL_GCM_H_POWERS; i++) {
+        pow_hi[i] = 0;
+        pow_lo[i] = 0;
+    }
+}
+
+void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
+                                const uint64_t pow_hi[CL_GCM_H_POWERS],
+                                const uint64_t pow_lo[CL_GCM_H_POWERS],
+                                const uint8_t *data, size_t nblocks)
 {
     (void)y_hi;
     (void)y_lo;
-    (void)h_hi;
-    (void)h_lo;
+    (void)pow_hi;
+    (void)pow_lo;
     (void)data;
     (void)nblocks;
 }

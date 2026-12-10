@@ -97,7 +97,7 @@ void cipher_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
                       const uint8_t *iv, uint8_t *buf, size_t len)
 {
     uint8_t counter[32];
-    uint8_t stream[128];
+    uint8_t stream[256];
     size_t bs = vt->block_size;
     size_t off = 0;
     size_t i;
@@ -105,6 +105,22 @@ void cipher_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
     memcpy(counter, iv, bs);
 
     if (vt->encrypt_blocks != NULL && bs == 16) {
+        while (off + 256 <= len) {
+            uint8_t ctrs[256];
+            int k;
+
+            for (k = 0; k < 16; k++) {
+                memcpy(ctrs + (size_t)k * 16u, counter, 16);
+                for (i = 16; i > 0; i--) {
+                    if (++counter[i - 1] != 0)
+                        break;
+                }
+            }
+            vt->encrypt_blocks(ctx, ctrs, stream, 16);
+            cl_xor_bytes(buf + off, buf + off, stream, 256);
+            off += 256;
+            cl_secure_zero(ctrs, sizeof(ctrs));
+        }
         while (off + 128 <= len) {
             uint8_t ctrs[128];
             int k;
@@ -117,8 +133,7 @@ void cipher_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
                 }
             }
             vt->encrypt_blocks(ctx, ctrs, stream, 8);
-            for (i = 0; i < 128; i++)
-                buf[off + i] ^= stream[i];
+            cl_xor_bytes(buf + off, buf + off, stream, 128);
             off += 128;
             cl_secure_zero(ctrs, sizeof(ctrs));
         }

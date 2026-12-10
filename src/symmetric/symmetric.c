@@ -32,7 +32,7 @@ struct CryptoCipher {
     size_t buf_len;
 
     uint8_t counter[16];
-    uint8_t stream[128];
+    uint8_t stream[256];
     size_t stream_len;
     size_t stream_off;
 
@@ -287,6 +287,21 @@ static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len
         if (ctx->stream_off == 0) {
             size_t avail = in_len - off;
 
+            if (ctx->vt->encrypt_blocks != NULL && bs == 16 && avail >= 256) {
+                uint8_t ctrs[256];
+                int k;
+
+                for (k = 0; k < 16; k++) {
+                    memcpy(ctrs + (size_t)k * 16u, ctx->counter, 16);
+                    ctr_inc(ctx->counter, bs);
+                }
+                ctx->vt->encrypt_blocks(ctx->ctx_ptr, ctrs, ctx->stream, 16);
+                cl_xor_bytes(out + off, in + off, ctx->stream, 256);
+                off += 256;
+                cl_secure_zero(ctrs, sizeof(ctrs));
+                ctx->stream_len = 0;
+                continue;
+            }
             if (ctx->vt->encrypt_blocks != NULL && bs == 16 && avail >= 128) {
                 uint8_t ctrs[128];
                 int k;
@@ -296,8 +311,7 @@ static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len
                     ctr_inc(ctx->counter, bs);
                 }
                 ctx->vt->encrypt_blocks(ctx->ctx_ptr, ctrs, ctx->stream, 8);
-                for (i = 0; i < 128; i++)
-                    out[off + i] = (uint8_t)(in[off + i] ^ ctx->stream[i]);
+                cl_xor_bytes(out + off, in + off, ctx->stream, 128);
                 off += 128;
                 cl_secure_zero(ctrs, sizeof(ctrs));
                 ctx->stream_len = 0;

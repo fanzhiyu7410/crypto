@@ -10,6 +10,8 @@ typedef struct {
     uint64_t y_lo;
     uint64_t h_hi;
     uint64_t h_lo;
+    uint64_t h_pow_hi[CL_GCM_H_POWERS];
+    uint64_t h_pow_lo[CL_GCM_H_POWERS];
     uint8_t buf[16];
     size_t buf_len;
     int use_clmul;
@@ -57,6 +59,8 @@ static void ghash_init(GHashCtx *c, const uint8_t h[16])
     c->h_lo = cl_load_be64(h + 8);
     /* LE 上 BE 字经 set_epi64x 即 Gueron byte-swap 域，无需再 bswap */
     c->use_clmul = cl_gcm_clmul_available();
+    if (c->use_clmul)
+        cl_gcm_clmul_init_powers(c->h_hi, c->h_lo, c->h_pow_hi, c->h_pow_lo);
 }
 
 static void ghash_block(GHashCtx *c, const uint8_t block[16])
@@ -78,11 +82,10 @@ static void ghash_update(GHashCtx *c, const uint8_t *data, size_t len)
         size_t nblocks = len / 16u;
         size_t rem;
 
-        /* 按 4 块对齐聚合，尾部再走单块 */
         nblocks -= nblocks % 4u;
         if (nblocks > 0) {
-            cl_gcm_clmul_update_blocks(&c->y_hi, &c->y_lo, c->h_hi, c->h_lo,
-                                       data, nblocks);
+            cl_gcm_clmul_update_blocks(&c->y_hi, &c->y_lo, c->h_pow_hi,
+                                       c->h_pow_lo, data, nblocks);
             data += nblocks * 16u;
             len -= nblocks * 16u;
         }
@@ -175,28 +178,46 @@ static void compute_j0(const BlockCipherVTable *vt, const void *ctx,
     (void)ctx;
 }
 
+static void gcm_fill_ctr32(uint8_t *ctrs, uint8_t counter[16], int n)
+{
+    uint32_t c = cl_load_be32(counter + 12);
+    int k;
+
+    for (k = 0; k < n; k++) {
+        c++;
+        memcpy(ctrs + (size_t)k * 16u, counter, 12);
+        cl_store_be32(ctrs + (size_t)k * 16u + 12, c);
+    }
+    cl_store_be32(counter + 12, c);
+}
+
 static void gcm_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
                           const uint8_t j0[16], uint8_t *buf, size_t len)
 {
     uint8_t counter[16];
-    uint8_t stream[128];
+    uint8_t stream[256];
     size_t off = 0;
     size_t i;
 
     memcpy(counter, j0, 16);
 
     if (vt->encrypt_blocks != NULL) {
+        while (off + 256 <= len) {
+            uint8_t ctrs[256];
+
+            gcm_fill_ctr32(ctrs, counter, 8);
+            gcm_fill_ctr32(ctrs + 128, counter, 8);
+            vt->encrypt_blocks(ctx, ctrs, stream, 16);
+            cl_xor_bytes(buf + off, buf + off, stream, 256);
+            off += 256;
+            cl_secure_zero(ctrs, sizeof(ctrs));
+        }
         while (off + 128 <= len) {
             uint8_t ctrs[128];
-            int k;
 
-            for (k = 0; k < 8; k++) {
-                inc32(counter);
-                memcpy(ctrs + (size_t)k * 16u, counter, 16);
-            }
+            gcm_fill_ctr32(ctrs, counter, 8);
             vt->encrypt_blocks(ctx, ctrs, stream, 8);
-            for (i = 0; i < 128; i++)
-                buf[off + i] ^= stream[i];
+            cl_xor_bytes(buf + off, buf + off, stream, 128);
             off += 128;
             cl_secure_zero(ctrs, sizeof(ctrs));
         }
@@ -367,8 +388,8 @@ static void gcm_stream_ghash_update(GcmStream *gs, const uint8_t *data,
 
         nblocks -= nblocks % 4u;
         if (nblocks > 0) {
-            cl_gcm_clmul_update_blocks(&gs->y_hi, &gs->y_lo, gs->h_hi, gs->h_lo,
-                                       data, nblocks);
+            cl_gcm_clmul_update_blocks(&gs->y_hi, &gs->y_lo, gs->h_pow_hi,
+                                       gs->h_pow_lo, data, nblocks);
             data += nblocks * 16u;
             len -= nblocks * 16u;
         }
@@ -430,6 +451,9 @@ int cl_gcm_stream_init(GcmStream *gs, const BlockCipherVTable *vt,
     gs->h_hi = cl_load_be64(gs->h);
     gs->h_lo = cl_load_be64(gs->h + 8);
     gs->use_clmul = cl_gcm_clmul_available();
+    if (gs->use_clmul)
+        cl_gcm_clmul_init_powers(gs->h_hi, gs->h_lo, gs->h_pow_hi,
+                                 gs->h_pow_lo);
     memcpy(gs->counter, gs->j0, 16);
     return CryptoOK;
 }
@@ -470,19 +494,32 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
         if (gs->stream_off >= gs->stream_len)
             gs->stream_off = 0;
 
-        /* 8 路 CTR：流式大块路径真正打满 AES-NI */
+        /* 16/8 路 CTR：流式大块打满 AES-NI，并与 GHASH 批处理衔接 */
+        if (gs->stream_off == 0 && gs->vt->encrypt_blocks != NULL &&
+            (in_len - off) >= 256) {
+            uint8_t ctrs[256];
+
+            gcm_fill_ctr32(ctrs, gs->counter, 8);
+            gcm_fill_ctr32(ctrs + 128, gs->counter, 8);
+            gs->vt->encrypt_blocks(gs->cipher_ctx, ctrs, gs->stream, 16);
+            cl_xor_bytes(out + off, in + off, gs->stream, 256);
+            if (gs->encrypt)
+                gcm_stream_ghash_update(gs, out + off, 256);
+            else
+                gcm_stream_ghash_update(gs, in + off, 256);
+            gs->ct_len += 256;
+            off += 256;
+            gs->stream_len = 0;
+            cl_secure_zero(ctrs, sizeof(ctrs));
+            continue;
+        }
         if (gs->stream_off == 0 && gs->vt->encrypt_blocks != NULL &&
             (in_len - off) >= 128) {
             uint8_t ctrs[128];
-            int k;
 
-            for (k = 0; k < 8; k++) {
-                inc32(gs->counter);
-                memcpy(ctrs + (size_t)k * 16u, gs->counter, 16);
-            }
+            gcm_fill_ctr32(ctrs, gs->counter, 8);
             gs->vt->encrypt_blocks(gs->cipher_ctx, ctrs, gs->stream, 8);
-            for (i = 0; i < 128; i++)
-                out[off + i] = (uint8_t)(in[off + i] ^ gs->stream[i]);
+            cl_xor_bytes(out + off, in + off, gs->stream, 128);
             if (gs->encrypt)
                 gcm_stream_ghash_update(gs, out + off, 128);
             else
