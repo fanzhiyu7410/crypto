@@ -11,6 +11,7 @@
  */
 #include "cryptolib.h"
 #include "common/cpu.h"
+#include "digest/digest_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -416,6 +417,45 @@ int main(int argc, char **argv)
         print_mibs("x64-asm-BMI2", bytes, digest_rounds, sec);
     } else {
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+    }
+    /* 双缓冲：两条独立 8MiB 消息。吞吐按 2*bytes 计。 */
+    {
+        uint8_t *data2 = (uint8_t *)malloc(bytes);
+        uint8_t o0[64], o1[64], c0[64], c1[64];
+        size_t ol = 0;
+        int r;
+        double t0, t1;
+
+        if (data2 != NULL) {
+            fill_pattern(data2, bytes);
+            data2[0] ^= 0x5au;
+            cl_cpu_features_override(0, 0);
+            (void)crypto_digest(DigestSHA512, data, bytes, c0, sizeof(c0), &ol);
+            (void)crypto_digest(DigestSHA512, data2, bytes, c1, sizeof(c1),
+                                &ol);
+            cl_sha512_mb2(data, data2, bytes, o0, o1);
+            if (memcmp(o0, c0, 64) != 0 || memcmp(o1, c1, 64) != 0)
+                printf("  %-28s %s\n", "mb2-check", "FAIL (mismatch)");
+            else
+                printf("  %-28s %s\n", "mb2-check", "ok");
+
+            t0 = now_sec();
+            for (r = 0; r < digest_rounds; r++) {
+                (void)crypto_digest(DigestSHA512, data, bytes, c0, sizeof(c0),
+                                    &ol);
+                (void)crypto_digest(DigestSHA512, data2, bytes, c1, sizeof(c1),
+                                    &ol);
+            }
+            t1 = now_sec();
+            print_mibs("2x sequential", bytes * 2u, digest_rounds, t1 - t0);
+
+            t0 = now_sec();
+            for (r = 0; r < digest_rounds; r++)
+                cl_sha512_mb2(data, data2, bytes, o0, o1);
+            t1 = now_sec();
+            print_mibs("mb2 interleaved", bytes * 2u, digest_rounds, t1 - t0);
+            free(data2);
+        }
     }
 
     printf("\n[SM3]\n");

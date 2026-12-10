@@ -143,7 +143,7 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. SHA-256 / HMAC 在 **SHA-NI + 多块压缩** 后约 OpenSSL 的 **0.75×**；二者彼此接近，短时 bench 不要解读为 HMAC 更慢。
-3. SM3 软件已接近 OpenSSL（约 **0.9×**）。SHA-512 已接自研 **x64 BMI2 汇编**（`sha512_x64.S`）：短测约 +10%，加长轮次时接近噪声；相对 OpenSSL 仍约 **0.5×**。单流无法靠「多缓冲」提速（块间依赖）；多缓冲仅服务多消息并行。
+3. SM3 软件已接近 OpenSSL（约 **0.9×**）。SHA-512：自研 **x64 BMI2 汇编**相对纯软仅小幅/接近噪声；**双缓冲交错**（`cl_sha512_mb2`）相对「两条顺序摘要」本机无提升（正确性已核对）。相对 OpenSSL 仍约 **0.5×**，再要明显接近需更激进的多路 SIMD asm（如 4/8-buffer AVX）。
 4. AES 软件仍明显慢于 OpenSSL 纯软（朴素轮 vs 查表/汇编）；AES-NI 路径约 OpenSSL 的 1/8–1/10（OpenSSL 还有多块并行等）。
 5. 纯软场景下 OpenSSL **SM4 ≈ AES-128-CTR**；本库 SM4 T 表约 70 MiB/s，与 OpenSSL SM4 接近（约 0.75×）。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
@@ -168,3 +168,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | SHA-2 软件压缩改为寄存器换名轮宏；摘要表按 rounds=40 复核 |
 | 2026-12-10 | 尝试 SHA-512 BMI2-RORX；确认无稳定收益后关闭（与 AVX2 占位一并禁用） |
 | 2026-12-10 | SHA-512 自研 x64 汇编（BMI2 RORX）；步骤1单流对比后再做多缓冲 |
+| 2026-12-10 | SHA-512 双缓冲交错（步骤2）：正确，本机相对 2×顺序无吞吐收益 |
