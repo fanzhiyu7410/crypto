@@ -3,6 +3,7 @@
 #include "common/mem.h"
 #include "ecc/ecc.h"
 #include "rsa/rsa.h"
+#include "sm2/sm2.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +54,7 @@ static AsymmetricAlgorithm rsa_algorithm_for_bits(uint32_t bits)
 static int is_ecc_algorithm(AsymmetricAlgorithm algorithm)
 {
     return algorithm == AsymmetricECC256 || algorithm == AsymmetricECC384 ||
-           algorithm == AsymmetricECC512;
+           algorithm == AsymmetricECC512 || algorithm == AsymmetricSM2;
 }
 
 int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
@@ -281,6 +282,13 @@ int crypto_sign(const CryptoKey *key, const SignatureParams *params,
         return ecc_sign(&key->u.ecc, digest, (const uint8_t *)msg, msg_len,
                         (uint8_t *)sig, sig_cap, sig_len);
     }
+    if (scheme == SignatureSM2) {
+        if (key->kind != KeyKindEcc || key->algorithm != AsymmetricSM2)
+            return CryptoErrKey;
+        return sm2_sign(&key->u.ecc, defaults.user_id, defaults.user_id_len,
+                        (const uint8_t *)msg, msg_len,
+                        (uint8_t *)sig, sig_cap, sig_len);
+    }
     return CryptoErrNotSupported;
 }
 
@@ -318,6 +326,13 @@ int crypto_verify(const CryptoKey *key, const SignatureParams *params,
         return ecc_verify(&key->u.ecc, digest, (const uint8_t *)msg, msg_len,
                           (const uint8_t *)sig, sig_len);
     }
+    if (scheme == SignatureSM2) {
+        if (key->kind != KeyKindEcc || key->algorithm != AsymmetricSM2)
+            return CryptoErrKey;
+        return sm2_verify(&key->u.ecc, defaults.user_id, defaults.user_id_len,
+                          (const uint8_t *)msg, msg_len,
+                          (const uint8_t *)sig, sig_len);
+    }
     return CryptoErrNotSupported;
 }
 
@@ -332,13 +347,24 @@ int crypto_public_encrypt(const CryptoKey *key,
 
     if (key == NULL || out == NULL || out_len == NULL)
         return CryptoErrParam;
-    if (key->kind != KeyKindRsa)
-        return CryptoErrNotSupported;
 
     if (params != NULL)
         defaults = *params;
     else
         crypto_asymmetric_encrypt_params_init(&defaults);
+
+    if (key->kind == KeyKindEcc && key->algorithm == AsymmetricSM2) {
+        padding = defaults.padding == AsymmetricPaddingAuto
+                      ? AsymmetricPaddingSM2
+                      : defaults.padding;
+        if (padding != AsymmetricPaddingSM2)
+            return CryptoErrParam;
+        return sm2_encrypt(&key->u.ecc, (const uint8_t *)in, in_len,
+                           (uint8_t *)out, out_cap, out_len);
+    }
+
+    if (key->kind != KeyKindRsa)
+        return CryptoErrNotSupported;
 
     padding = defaults.padding == AsymmetricPaddingAuto
                   ? AsymmetricPaddingPKCS1v15
@@ -366,13 +392,24 @@ int crypto_private_decrypt(const CryptoKey *key,
 
     if (key == NULL || in == NULL || out == NULL || out_len == NULL)
         return CryptoErrParam;
-    if (key->kind != KeyKindRsa)
-        return CryptoErrNotSupported;
 
     if (params != NULL)
         defaults = *params;
     else
         crypto_asymmetric_encrypt_params_init(&defaults);
+
+    if (key->kind == KeyKindEcc && key->algorithm == AsymmetricSM2) {
+        padding = defaults.padding == AsymmetricPaddingAuto
+                      ? AsymmetricPaddingSM2
+                      : defaults.padding;
+        if (padding != AsymmetricPaddingSM2)
+            return CryptoErrParam;
+        return sm2_decrypt(&key->u.ecc, (const uint8_t *)in, in_len,
+                           (uint8_t *)out, out_cap, out_len);
+    }
+
+    if (key->kind != KeyKindRsa)
+        return CryptoErrNotSupported;
 
     padding = defaults.padding == AsymmetricPaddingAuto
                   ? AsymmetricPaddingPKCS1v15

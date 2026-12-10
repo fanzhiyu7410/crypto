@@ -45,10 +45,19 @@ int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
     key->curve = curve;
 
     for (attempt = 0; attempt < 128; attempt++) {
+        Bn n_minus_1;
+
         if (bn_random_below(&d, &curve->n) != CryptoOK)
             return CryptoErrRandom;
         if (bn_is_zero(&d))
             continue;
+        /* SM2 要求 d ∈ [1, n-2] */
+        if (algorithm == AsymmetricSM2) {
+            if (bn_sub_u32(&n_minus_1, &curve->n, 1) != 0)
+                return CryptoErrInternal;
+            if (bn_cmp(&d, &n_minus_1) == 0)
+                continue;
+        }
 
         rc = ecc_point_mul_g(&key->pub, &d, curve);
         if (rc != CryptoOK)

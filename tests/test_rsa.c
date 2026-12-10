@@ -455,8 +455,9 @@ TEST(rsa, errors)
               CryptoErrParam);
     {
         CryptoKey *tmp = NULL;
-        CHECK_ERR(crypto_key_generate(AsymmetricSM2, 0, &tmp),
-                  CryptoErrNotSupported);
+        /* SM2 已实现，非法超大 RSA 位数仍应失败 */
+        CHECK_ERR(crypto_key_generate(AsymmetricRSA1024, 511, &tmp),
+                  CryptoErrParam);
         CHECK(tmp == NULL);
     }
 }

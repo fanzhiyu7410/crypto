@@ -1,3 +1,6 @@
+# Superpowers 工作区（本地进程/计划，不入库）
+.superpowers/
+
 # 构建产物
 build/
 out/
