@@ -67,6 +67,7 @@ typedef struct {
     Bn one;   /* R mod m */
     int n;
     uint32_t n0inv;   /* -m^{-1} mod 2^32 */
+    uint64_t n0inv64; /* -m^{-1} mod 2^64（n==8 时 4×64 CIOS） */
 } Mont;
 
 int mont_init(Mont *ctx, const Bn *m);   /* 模数必须为奇数且非 1 */
@@ -80,6 +81,12 @@ void mont_set_one(Bn *r, const Mont *ctx);
 
 /* r = base^exp mod m, 支持任意奇模数 */
 int bn_mod_exp(Bn *r, const Bn *base, const Bn *exp, const Bn *m);
+
+/* 使用已初始化的 Montgomery 上下文（避免每次 mont_init） */
+int bn_mod_exp_mont(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx);
+
+/* 小公钥指数专用：e=65537 (=2^16+1) 仅 16 次平方 + 1 次乘 */
+int bn_mod_exp_u32_mont(Bn *r, const Bn *base, uint32_t exp, const Mont *ctx);
 
 /* 随机生成一个 [0, m) 内的数 */
 int bn_random_below(Bn *r, const Bn *m);

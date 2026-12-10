@@ -1,6 +1,6 @@
 /*
  * Curve25519 / Ed25519 / X25519
- * 域与点运算结构源自 TweetNaCl（公有领域），适配本库 SHA-512 与 API。
+ * 域运算：5×51-bit limbs（fe51）；点运算源自 TweetNaCl（公有领域）。
  * 规范: RFC 7748 (X25519), RFC 8032 (Ed25519)。
  */
 #include "curve25519/curve25519.h"
@@ -10,31 +10,58 @@
 
 #include <string.h>
 
-typedef int64_t gf[16];
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+typedef struct {
+    uint64_t lo;
+    uint64_t hi;
+} u128;
+static u128 mul64(uint64_t a, uint64_t b)
+{
+    u128 r;
+    r.lo = _umul128(a, b, &r.hi);
+    return r;
+}
+static u128 add128(u128 a, u128 b)
+{
+    u128 r;
+    unsigned char c = _addcarry_u64(0, a.lo, b.lo, &r.lo);
+    _addcarry_u64(c, a.hi, b.hi, &r.hi);
+    return r;
+}
+static u128 shr128(u128 a, unsigned s)
+{
+    u128 r;
+    r.lo = (a.lo >> s) | (a.hi << (64 - s));
+    r.hi = a.hi >> s;
+    return r;
+}
+#define U128_LO(x) ((x).lo)
+#define U128_HI(x) ((x).hi)
+#define U128_FROM64(x) ((u128){(x), 0})
+#else
+typedef unsigned __int128 u128;
+static u128 mul64(uint64_t a, uint64_t b)
+{
+    return (u128)a * b;
+}
+static u128 add128(u128 a, u128 b)
+{
+    return a + b;
+}
+#define U128_LO(x) ((uint64_t)(x))
+#define U128_HI(x) ((uint64_t)((x) >> 64))
+#define U128_FROM64(x) ((u128)(x))
+#endif
+
+/* fe51: h = Σ h[i]·2^(51·i), 每肢约 51 bit */
+typedef uint64_t gf[5];
+
+#define FE_MASK ((uint64_t)0x7ffffffffffffULL)
 
 static const gf gf0;
-static const gf gf1 = { 1 };
-static const gf gf121665 = { 0xDB41, 1 };
-static const gf D = {
-    0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070,
-    0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203
-};
-static const gf D2 = {
-    0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0,
-    0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406
-};
-static const gf X = {
-    0xd51a, 0x8f25, 0x2d60, 0xc956, 0xa7b2, 0x9525, 0xc760, 0x692c,
-    0xdc5c, 0xfdd6, 0xe231, 0xc0a4, 0x53fe, 0xcd6e, 0x36d3, 0x2169
-};
-static const gf Y = {
-    0x6658, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666,
-    0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666
-};
-static const gf I = {
-    0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43,
-    0xd7a7, 0x3dfb, 0x0099, 0x2b4d, 0xdf0b, 0x4fc1, 0x2480, 0x2b83
-};
+static const gf gf1 = { 1, 0, 0, 0, 0 };
+static const gf gf121665 = { 121665, 0, 0, 0, 0 };
 
 /* L = 2^252 + 27742317777372353535851937790883648493 */
 static const uint8_t L[32] = {
@@ -43,6 +70,148 @@ static const uint8_t L[32] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10
 };
+
+static uint64_t load_le64(const uint8_t *p)
+{
+    return (uint64_t)p[0] | ((uint64_t)p[1] << 8) | ((uint64_t)p[2] << 16) |
+           ((uint64_t)p[3] << 24) | ((uint64_t)p[4] << 32) |
+           ((uint64_t)p[5] << 40) | ((uint64_t)p[6] << 48) |
+           ((uint64_t)p[7] << 56);
+}
+
+static void fe_frombytes(gf h, const uint8_t s[32])
+{
+    uint64_t t0 = load_le64(s);
+    uint64_t t1 = load_le64(s + 8);
+    uint64_t t2 = load_le64(s + 16);
+    uint64_t t3 = load_le64(s + 24);
+
+    h[0] = t0 & FE_MASK;
+    h[1] = ((t0 >> 51) | (t1 << 13)) & FE_MASK;
+    h[2] = ((t1 >> 38) | (t2 << 26)) & FE_MASK;
+    h[3] = ((t2 >> 25) | (t3 << 39)) & FE_MASK;
+    h[4] = (t3 >> 12) & FE_MASK;
+}
+
+static void fe_carry(gf h)
+{
+    uint64_t c;
+
+    c = h[0] >> 51;
+    h[0] &= FE_MASK;
+    h[1] += c;
+    c = h[1] >> 51;
+    h[1] &= FE_MASK;
+    h[2] += c;
+    c = h[2] >> 51;
+    h[2] &= FE_MASK;
+    h[3] += c;
+    c = h[3] >> 51;
+    h[3] &= FE_MASK;
+    h[4] += c;
+    c = h[4] >> 51;
+    h[4] &= FE_MASK;
+    h[0] += c * 19;
+    c = h[0] >> 51;
+    h[0] &= FE_MASK;
+    h[1] += c;
+}
+
+static void fe_tobytes(uint8_t s[32], const gf h)
+{
+    gf t;
+    uint64_t c;
+    int i;
+
+    for (i = 0; i < 5; i++)
+        t[i] = h[i];
+    fe_carry(t);
+    fe_carry(t);
+
+    /* 条件减 p = 2^255-19 */
+    c = (t[0] + 19) >> 51;
+    c = (t[1] + c) >> 51;
+    c = (t[2] + c) >> 51;
+    c = (t[3] + c) >> 51;
+    c = (t[4] + c) >> 51;
+    t[0] += 19 * c;
+    for (i = 0; i < 4; i++) {
+        c = t[i] >> 51;
+        t[i] &= FE_MASK;
+        t[i + 1] += c;
+    }
+    t[4] &= FE_MASK;
+
+    s[0] = (uint8_t)t[0];
+    s[1] = (uint8_t)(t[0] >> 8);
+    s[2] = (uint8_t)(t[0] >> 16);
+    s[3] = (uint8_t)(t[0] >> 24);
+    s[4] = (uint8_t)(t[0] >> 32);
+    s[5] = (uint8_t)(t[0] >> 40);
+    s[6] = (uint8_t)((t[0] >> 48) | (t[1] << 3));
+    s[7] = (uint8_t)(t[1] >> 5);
+    s[8] = (uint8_t)(t[1] >> 13);
+    s[9] = (uint8_t)(t[1] >> 21);
+    s[10] = (uint8_t)(t[1] >> 29);
+    s[11] = (uint8_t)(t[1] >> 37);
+    s[12] = (uint8_t)((t[1] >> 45) | (t[2] << 6));
+    s[13] = (uint8_t)(t[2] >> 2);
+    s[14] = (uint8_t)(t[2] >> 10);
+    s[15] = (uint8_t)(t[2] >> 18);
+    s[16] = (uint8_t)(t[2] >> 26);
+    s[17] = (uint8_t)(t[2] >> 34);
+    s[18] = (uint8_t)(t[2] >> 42);
+    s[19] = (uint8_t)((t[2] >> 50) | (t[3] << 1));
+    s[20] = (uint8_t)(t[3] >> 7);
+    s[21] = (uint8_t)(t[3] >> 15);
+    s[22] = (uint8_t)(t[3] >> 23);
+    s[23] = (uint8_t)(t[3] >> 31);
+    s[24] = (uint8_t)(t[3] >> 39);
+    s[25] = (uint8_t)((t[3] >> 47) | (t[4] << 4));
+    s[26] = (uint8_t)(t[4] >> 4);
+    s[27] = (uint8_t)(t[4] >> 12);
+    s[28] = (uint8_t)(t[4] >> 20);
+    s[29] = (uint8_t)(t[4] >> 28);
+    s[30] = (uint8_t)(t[4] >> 36);
+    s[31] = (uint8_t)(t[4] >> 44);
+}
+
+/* 曲线常量（TweetNaCl 肢展开为字节后 fe_frombytes） */
+static gf D, D2, X, Y, I;
+static int g_fe_const_ready;
+
+static void fe_const_init(void)
+{
+    static const uint8_t d_b[32] = {
+        0xa3, 0x78, 0x59, 0x13, 0xca, 0x4d, 0xeb, 0x75, 0xab, 0xd8, 0x41,
+        0x41, 0x4d, 0x0a, 0x70, 0x00, 0x98, 0xe8, 0x79, 0x77, 0x79, 0x40,
+        0xc7, 0x8c, 0x73, 0xfe, 0x6f, 0x2b, 0xee, 0x6c, 0x03, 0x52};
+    static const uint8_t d2_b[32] = {
+        0x59, 0xf1, 0xb2, 0x26, 0x94, 0x9b, 0xd6, 0xeb, 0x56, 0xb1, 0x83,
+        0x82, 0x9a, 0x14, 0xe0, 0x00, 0x30, 0xd1, 0xf3, 0xee, 0xf2, 0x80,
+        0x8e, 0x19, 0xe7, 0xfc, 0xdf, 0x56, 0xdc, 0xd9, 0x06, 0x24};
+    static const uint8_t x_b[32] = {
+        0x1a, 0xd5, 0x25, 0x8f, 0x60, 0x2d, 0x56, 0xc9, 0xb2, 0xa7, 0x25,
+        0x95, 0x60, 0xc7, 0x2c, 0x69, 0x5c, 0xdc, 0xd6, 0xfd, 0x31, 0xe2,
+        0xa4, 0xc0, 0xfe, 0x53, 0x6e, 0xcd, 0xd3, 0x36, 0x69, 0x21};
+    static const uint8_t y_b[32] = {
+        0x58, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+        0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66,
+        0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66};
+    static const uint8_t i_b[32] = {
+        0xb0, 0xa0, 0x0e, 0x4a, 0x27, 0x1b, 0xee, 0xc4, 0x78, 0xe4, 0x2f,
+        0xad, 0x06, 0x18, 0x43, 0x2f, 0xa7, 0xd7, 0xfb, 0x3d, 0x99, 0x00,
+        0x4d, 0x2b, 0x0b, 0xdf, 0xc1, 0x4f, 0x80, 0x24, 0x83, 0x2b};
+
+    if (g_fe_const_ready)
+        return;
+    fe_frombytes(D, d_b);
+    fe_frombytes(D2, d2_b);
+    fe_frombytes(X, x_b);
+    fe_frombytes(Y, y_b);
+    fe_frombytes(I, i_b);
+    g_fe_const_ready = 1;
+}
 
 static void sha512(const uint8_t *in, size_t in_len, uint8_t out[64])
 {
@@ -86,26 +255,13 @@ static void sha512_3(const uint8_t *a, size_t alen,
     spec->final(&ctx, out);
 }
 
-static void car25519(gf o)
-{
-    int i;
-    int64_t c;
-
-    for (i = 0; i < 16; i++) {
-        o[i] += (1LL << 16);
-        c = o[i] >> 16;
-        o[(i + 1) * (i < 15)] += c - 1 + 37 * (c - 1) * (i == 15);
-        o[i] -= c << 16;
-    }
-}
-
 static void sel25519(gf p, gf q, int b)
 {
-    int64_t c = ~(b - 1);
+    uint64_t c = (uint64_t)(-(int64_t)b);
     int i;
 
-    for (i = 0; i < 16; i++) {
-        int64_t t = c & (p[i] ^ q[i]);
+    for (i = 0; i < 5; i++) {
+        uint64_t t = c & (p[i] ^ q[i]);
         p[i] ^= t;
         q[i] ^= t;
     }
@@ -113,28 +269,7 @@ static void sel25519(gf p, gf q, int b)
 
 static void pack25519(uint8_t *o, const gf n)
 {
-    int i, j;
-    gf m, t;
-
-    for (i = 0; i < 16; i++)
-        t[i] = n[i];
-    car25519(t);
-    car25519(t);
-    car25519(t);
-    for (j = 0; j < 2; j++) {
-        m[0] = t[0] - 0xffed;
-        for (i = 1; i < 15; i++) {
-            m[i] = t[i] - 0xffff - ((m[i - 1] >> 16) & 1);
-            m[i - 1] &= 0xffff;
-        }
-        m[15] = t[15] - 0x7fff - ((m[14] >> 16) & 1);
-        sel25519(t, m, (int)(1 - ((m[15] >> 16) & 1)));
-        m[14] &= 0xffff;
-    }
-    for (i = 0; i < 16; i++) {
-        o[2 * i] = (uint8_t)t[i];
-        o[2 * i + 1] = (uint8_t)(t[i] >> 8);
-    }
+    fe_tobytes(o, n);
 }
 
 static int neq25519(const gf a, const gf b)
@@ -160,50 +295,143 @@ static uint8_t par25519(const gf a)
 
 static void unpack25519(gf o, const uint8_t *n)
 {
-    int i;
+    fe_frombytes(o, n);
+}
 
-    for (i = 0; i < 16; i++)
-        o[i] = n[2 * i] + ((int64_t)n[2 * i + 1] << 8);
-    o[15] &= 0x7fff;
+static void set25519(gf r, const gf a)
+{
+    r[0] = a[0];
+    r[1] = a[1];
+    r[2] = a[2];
+    r[3] = a[3];
+    r[4] = a[4];
 }
 
 static void A(gf o, const gf a, const gf b)
 {
-    int i;
-
-    for (i = 0; i < 16; i++)
-        o[i] = a[i] + b[i];
+    o[0] = a[0] + b[0];
+    o[1] = a[1] + b[1];
+    o[2] = a[2] + b[2];
+    o[3] = a[3] + b[3];
+    o[4] = a[4] + b[4];
 }
 
 static void Z(gf o, const gf a, const gf b)
 {
-    int i;
-
-    for (i = 0; i < 16; i++)
-        o[i] = a[i] - b[i];
+    /* 加足够大的 2p 倍数避免下溢，再 carry */
+    o[0] = a[0] + 0xfffffffffffdaULL - b[0];
+    o[1] = a[1] + 0xffffffffffffeULL - b[1];
+    o[2] = a[2] + 0xffffffffffffeULL - b[2];
+    o[3] = a[3] + 0xffffffffffffeULL - b[3];
+    o[4] = a[4] + 0xffffffffffffeULL - b[4];
+    fe_carry(o);
 }
 
 static void M(gf o, const gf a, const gf b)
 {
-    int64_t t[31];
-    int i, j;
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4];
+    uint64_t b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3], b4 = b[4];
+    uint64_t a1_19 = a1 * 19, a2_19 = a2 * 19, a3_19 = a3 * 19, a4_19 = a4 * 19;
+    u128 c0, c1, c2, c3, c4;
+    uint64_t t0, t1, t2, t3, t4;
+    uint64_t carry;
 
-    for (i = 0; i < 31; i++)
-        t[i] = 0;
-    for (i = 0; i < 16; i++)
-        for (j = 0; j < 16; j++)
-            t[i + j] += a[i] * b[j];
-    for (i = 0; i < 15; i++)
-        t[i] += 38 * t[i + 16];
-    for (i = 0; i < 16; i++)
-        o[i] = t[i];
-    car25519(o);
-    car25519(o);
+    c0 = add128(add128(add128(add128(mul64(a0, b0), mul64(a1_19, b4)),
+                              mul64(a2_19, b3)),
+                       mul64(a3_19, b2)),
+                mul64(a4_19, b1));
+    c1 = add128(add128(add128(add128(mul64(a0, b1), mul64(a1, b0)),
+                              mul64(a2_19, b4)),
+                       mul64(a3_19, b3)),
+                mul64(a4_19, b2));
+    c2 = add128(add128(add128(add128(mul64(a0, b2), mul64(a1, b1)),
+                              mul64(a2, b0)),
+                       mul64(a3_19, b4)),
+                mul64(a4_19, b3));
+    c3 = add128(add128(add128(add128(mul64(a0, b3), mul64(a1, b2)),
+                              mul64(a2, b1)),
+                       mul64(a3, b0)),
+                mul64(a4_19, b4));
+    c4 = add128(add128(add128(add128(mul64(a0, b4), mul64(a1, b3)),
+                              mul64(a2, b2)),
+                       mul64(a3, b1)),
+                mul64(a4, b0));
+
+    t0 = U128_LO(c0) & FE_MASK;
+    carry = (U128_LO(c0) >> 51) | (U128_HI(c0) << 13);
+    c1 = add128(c1, U128_FROM64(carry));
+    t1 = U128_LO(c1) & FE_MASK;
+    carry = (U128_LO(c1) >> 51) | (U128_HI(c1) << 13);
+    c2 = add128(c2, U128_FROM64(carry));
+    t2 = U128_LO(c2) & FE_MASK;
+    carry = (U128_LO(c2) >> 51) | (U128_HI(c2) << 13);
+    c3 = add128(c3, U128_FROM64(carry));
+    t3 = U128_LO(c3) & FE_MASK;
+    carry = (U128_LO(c3) >> 51) | (U128_HI(c3) << 13);
+    c4 = add128(c4, U128_FROM64(carry));
+    t4 = U128_LO(c4) & FE_MASK;
+    carry = (U128_LO(c4) >> 51) | (U128_HI(c4) << 13);
+    t0 += carry * 19;
+    carry = t0 >> 51;
+    t0 &= FE_MASK;
+    t1 += carry;
+
+    o[0] = t0;
+    o[1] = t1;
+    o[2] = t2;
+    o[3] = t3;
+    o[4] = t4;
 }
 
 static void S(gf o, const gf a)
 {
-    M(o, a, a);
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4];
+    uint64_t d0 = a0 * 2, d1 = a1 * 2, d2 = a2 * 2;
+    uint64_t a4_19 = a4 * 19;
+    u128 c0, c1, c2, c3, c4;
+    uint64_t t0, t1, t2, t3, t4;
+    uint64_t carry;
+
+    /* (a0..a4)^2 with 19-reduction folded into high limbs */
+    c0 = add128(mul64(a0, a0), mul64(d1, a4_19));
+    c0 = add128(c0, mul64(d2, a3 * 19));
+
+    c1 = add128(mul64(d0, a1), mul64(d2, a4_19));
+    c1 = add128(c1, mul64(a3, a3 * 19));
+
+    c2 = add128(mul64(d0, a2), mul64(a1, a1));
+    c2 = add128(c2, mul64(a3 * 2, a4_19));
+
+    c3 = add128(mul64(d0, a3), mul64(d1, a2));
+    c3 = add128(c3, mul64(a4, a4_19));
+
+    c4 = add128(mul64(d0, a4), mul64(d1, a3));
+    c4 = add128(c4, mul64(a2, a2));
+
+    t0 = U128_LO(c0) & FE_MASK;
+    carry = (U128_LO(c0) >> 51) | (U128_HI(c0) << 13);
+    c1 = add128(c1, U128_FROM64(carry));
+    t1 = U128_LO(c1) & FE_MASK;
+    carry = (U128_LO(c1) >> 51) | (U128_HI(c1) << 13);
+    c2 = add128(c2, U128_FROM64(carry));
+    t2 = U128_LO(c2) & FE_MASK;
+    carry = (U128_LO(c2) >> 51) | (U128_HI(c2) << 13);
+    c3 = add128(c3, U128_FROM64(carry));
+    t3 = U128_LO(c3) & FE_MASK;
+    carry = (U128_LO(c3) >> 51) | (U128_HI(c3) << 13);
+    c4 = add128(c4, U128_FROM64(carry));
+    t4 = U128_LO(c4) & FE_MASK;
+    carry = (U128_LO(c4) >> 51) | (U128_HI(c4) << 13);
+    t0 += carry * 19;
+    carry = t0 >> 51;
+    t0 &= FE_MASK;
+    t1 += carry;
+
+    o[0] = t0;
+    o[1] = t1;
+    o[2] = t2;
+    o[3] = t3;
+    o[4] = t4;
 }
 
 static void inv25519(gf o, const gf i)
@@ -211,15 +439,13 @@ static void inv25519(gf o, const gf i)
     gf c;
     int a;
 
-    for (a = 0; a < 16; a++)
-        c[a] = i[a];
+    set25519(c, i);
     for (a = 253; a >= 0; a--) {
         S(c, c);
         if (a != 2 && a != 4)
             M(c, c, i);
     }
-    for (a = 0; a < 16; a++)
-        o[a] = c[a];
+    set25519(o, c);
 }
 
 static void pow2523(gf o, const gf i)
@@ -227,23 +453,13 @@ static void pow2523(gf o, const gf i)
     gf c;
     int a;
 
-    for (a = 0; a < 16; a++)
-        c[a] = i[a];
+    set25519(c, i);
     for (a = 250; a >= 0; a--) {
         S(c, c);
         if (a != 1)
             M(c, c, i);
     }
-    for (a = 0; a < 16; a++)
-        o[a] = c[a];
-}
-
-static void set25519(gf r, const gf a)
-{
-    int i;
-
-    for (i = 0; i < 16; i++)
-        r[i] = a[i];
+    set25519(o, c);
 }
 
 typedef struct {
@@ -257,6 +473,7 @@ static void ge_add(Ge *r, Ge *p, Ge *q)
 {
     gf a, b, c, d, tmp, e, f, g, h;
 
+    fe_const_init();
     Z(a, p->y, p->x);
     Z(tmp, q->y, q->x);
     M(a, a, tmp);
@@ -278,14 +495,6 @@ static void ge_add(Ge *r, Ge *p, Ge *q)
     M(r->t, e, h);
 }
 
-static void ge_cswap(Ge *p, Ge *q, uint8_t b)
-{
-    sel25519(p->x, q->x, b);
-    sel25519(p->y, q->y, b);
-    sel25519(p->z, q->z, b);
-    sel25519(p->t, q->t, b);
-}
-
 static void ge_pack(uint8_t *out, Ge *p)
 {
     gf tx, ty, zi;
@@ -299,34 +508,101 @@ static void ge_pack(uint8_t *out, Ge *p)
 
 static void ge_scalarmult(Ge *p, Ge *q, const uint8_t *s)
 {
-    int i;
+    /* 4-bit 窗口：预计算 1Q..15Q，减少可变基加点 */
+    enum { WIN = 4, TAB = 1 << WIN };
+    Ge tab[TAB];
+    Ge t;
+    int ni;
+    int k;
+
+    fe_const_init();
+    set25519(tab[0].x, gf0);
+    set25519(tab[0].y, gf1);
+    set25519(tab[0].z, gf1);
+    set25519(tab[0].t, gf0);
+    tab[1] = *q;
+    for (k = 2; k < TAB; k++) {
+        ge_add(&t, &tab[k - 1], q);
+        tab[k] = t;
+    }
 
     set25519(p->x, gf0);
     set25519(p->y, gf1);
     set25519(p->z, gf1);
     set25519(p->t, gf0);
-    for (i = 255; i >= 0; --i) {
-        uint8_t b = (s[i / 8] >> (i & 7)) & 1;
-        Ge t;
 
-        ge_cswap(p, q, b);
-        ge_add(&t, p, q);
-        *q = t;
-        ge_add(&t, p, p);
-        *p = t;
-        ge_cswap(p, q, b);
+    for (ni = 63; ni >= 0; --ni) {
+        uint8_t byte = s[ni >> 1];
+        int nibble = (ni & 1) ? (byte >> 4) : (byte & 0x0f);
+
+        for (k = 0; k < WIN; k++) {
+            ge_add(&t, p, p);
+            *p = t;
+        }
+        if (nibble != 0) {
+            ge_add(&t, p, &tab[nibble]);
+            *p = t;
+        }
     }
+}
+
+/* 固定基 4-bit 窗口表：i*B, i=0..15（懒初始化一次） */
+static Ge g_base_tab[16];
+static int g_base_tab_ready;
+
+static void ge_base_tab_init(void)
+{
+    Ge b, t;
+    int i;
+
+    if (g_base_tab_ready)
+        return;
+    fe_const_init();
+
+    set25519(g_base_tab[0].x, gf0);
+    set25519(g_base_tab[0].y, gf1);
+    set25519(g_base_tab[0].z, gf1);
+    set25519(g_base_tab[0].t, gf0);
+
+    set25519(b.x, X);
+    set25519(b.y, Y);
+    set25519(b.z, gf1);
+    M(b.t, X, Y);
+    g_base_tab[1] = b;
+    for (i = 2; i < 16; i++) {
+        ge_add(&t, &g_base_tab[i - 1], &b);
+        g_base_tab[i] = t;
+    }
+    g_base_tab_ready = 1;
 }
 
 static void ge_scalarbase(Ge *p, const uint8_t *s)
 {
-    Ge q;
+    int ni;
+    int k;
 
-    set25519(q.x, X);
-    set25519(q.y, Y);
-    set25519(q.z, gf1);
-    M(q.t, X, Y);
-    ge_scalarmult(p, &q, s);
+    ge_base_tab_init();
+
+    set25519(p->x, gf0);
+    set25519(p->y, gf1);
+    set25519(p->z, gf1);
+    set25519(p->t, gf0);
+
+    /* 64 个 nibble，从高到低；每窗 4 次倍点 + 查表加点 */
+    for (ni = 63; ni >= 0; --ni) {
+        uint8_t byte = s[ni >> 1];
+        int nibble = (ni & 1) ? (byte >> 4) : (byte & 0x0f);
+        Ge t;
+
+        for (k = 0; k < 4; k++) {
+            ge_add(&t, p, p);
+            *p = t;
+        }
+        if (nibble != 0) {
+            ge_add(&t, p, &g_base_tab[nibble]);
+            *p = t;
+        }
+    }
 }
 
 /* 约简到 [0, L) —— TweetNaCl modL */
@@ -392,6 +668,7 @@ static int ge_unpackneg(Ge *r, const uint8_t p[32])
 {
     gf t, chk, num, den, den2, den4, den6;
 
+    fe_const_init();
     set25519(r->z, gf1);
     unpack25519(r->y, p);
     S(num, r->y);
@@ -468,11 +745,12 @@ static void x25519_scalarmult(uint8_t *q, const uint8_t *n, const uint8_t *p)
     clamp_x25519(z);
 
     unpack25519(x, p);
-    for (i = 0; i < 16; i++) {
-        b[i] = x[i];
-        d[i] = a[i] = c[i] = 0;
-    }
-    a[0] = d[0] = 1;
+    set25519(b, x);
+    set25519(a, gf0);
+    set25519(c, gf0);
+    set25519(d, gf0);
+    a[0] = 1;
+    d[0] = 1;
 
     for (i = 254; i >= 0; --i) {
         r = (z[i >> 3] >> (i & 7)) & 1;

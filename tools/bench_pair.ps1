@@ -36,3 +36,4 @@ if (Test-Path $ossl) {
 }
 & $hw $Bulk $MinSec 2>&1 | Tee-Object (Join-Path $outDir "bench_out.txt")
 Write-Host "Wrote build/bench_openssl_out.txt and build/bench_out.txt"
+Write-Host "TODO: 用上述两份输出更新 docs/openssl本机基准.md（OpenSSL+cryptolib 全表）"

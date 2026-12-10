@@ -51,7 +51,7 @@ int rsa_import_blob(const CryptoRsaKeyBlob *blob, RsaKey *key)
 
     if (!blob->has_private) {
         key->has_private = 0;
-        return CryptoOK;
+        return rsa_prepare_mont(key);
     }
 
     rc = load_bn(&key->d, blob->d, blob->d_len);
@@ -78,14 +78,12 @@ int rsa_import_blob(const CryptoRsaKeyBlob *blob, RsaKey *key)
             rc = load_bn(&key->qinv, blob->qinv, blob->qinv_len);
             if (rc != CryptoOK)
                 return rc;
-        } else {
-            rc = rsa_fill_crt(key);
-            if (rc != CryptoOK)
-                return rc;
+            return rsa_prepare_mont(key);
         }
+        return rsa_fill_crt(key); /* fill_crt 内会 prepare_mont */
     }
 
-    return CryptoOK;
+    return rsa_prepare_mont(key);
 }
 
 int rsa_export_blob(const RsaKey *key, int is_private, CryptoRsaKeyBlob *blob)

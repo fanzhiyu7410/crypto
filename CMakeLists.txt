@@ -12,7 +12,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sm3_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aesni_ctr_gcm_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aesni_ecb_cbc_x64.S"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_x64.S")
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_x64.S"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_x64.S")
     endif()
 endif()
 

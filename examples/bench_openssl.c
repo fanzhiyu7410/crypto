@@ -2,13 +2,18 @@
  * OpenSSL 固定块大小 × 最短墙钟时间基准（与 bench_hw 同口径）。
  * 用法: bench_openssl [bulk_bytes] [min_sec]
  * 默认: 64 MiB 块，至少跑满 3 秒（对齐 openssl speed -elapsed -seconds）。
+ * 非对称：与 bench_hw 同 ops 数（keygen/sign/verify/agree）。
  *
  * 旧口径「固定 rounds」在 AES-HW 上往往只有 0.1–0.2s，睿频/调度会把吞吐打出数倍抖动。
  */
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/sha.h>
+#include <openssl/err.h>
+#include <openssl/rsa.h>
+#include <openssl/ec.h>
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +47,298 @@ static void print_mibs(const char *name, uint64_t bytes, double sec, int iters)
     double mibs = (double)bytes / (1024.0 * 1024.0) / sec;
     printf("  %-28s %8.3fs  %10.1f MiB/s  (iters=%d)\n", name, sec, mibs,
            iters);
+}
+
+static void print_ops(const char *name, int ops, double sec)
+{
+    printf("  %-28s %8.3fs  %10.1f ops/s\n", name, sec, (double)ops / sec);
+}
+
+static void fill_pattern(uint8_t *buf, size_t n)
+{
+    size_t i;
+    for (i = 0; i < n; i++)
+        buf[i] = (uint8_t)(i * 131u + 17u);
+}
+
+/* 签名：md==NULL 表示 Ed25519 等纯 EdDSA；need_sm2_id 时设置默认用户 ID */
+static int digest_sign(EVP_PKEY *pkey, const EVP_MD *md, int need_sm2_id,
+                       const uint8_t *msg, size_t msg_len, uint8_t *sig,
+                       size_t *sig_len)
+{
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pctx = NULL;
+    size_t len = *sig_len;
+    int ok = 0;
+
+    if (ctx == NULL)
+        return -1;
+    if (EVP_DigestSignInit(ctx, &pctx, md, NULL, pkey) != 1)
+        goto done;
+    if (need_sm2_id && pctx != NULL) {
+        static const char sm2_id[] = "1234567812345678";
+        if (EVP_PKEY_CTX_set1_id(pctx, sm2_id, (int)strlen(sm2_id)) != 1)
+            goto done;
+    }
+    if (EVP_DigestSign(ctx, sig, &len, msg, msg_len) != 1)
+        goto done;
+    *sig_len = len;
+    ok = 1;
+done:
+    EVP_MD_CTX_free(ctx);
+    return ok ? 0 : -1;
+}
+
+static int digest_verify(EVP_PKEY *pkey, const EVP_MD *md, int need_sm2_id,
+                         const uint8_t *msg, size_t msg_len, const uint8_t *sig,
+                         size_t sig_len)
+{
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pctx = NULL;
+    int ok = 0;
+
+    if (ctx == NULL)
+        return -1;
+    if (EVP_DigestVerifyInit(ctx, &pctx, md, NULL, pkey) != 1)
+        goto done;
+    if (need_sm2_id && pctx != NULL) {
+        static const char sm2_id[] = "1234567812345678";
+        if (EVP_PKEY_CTX_set1_id(pctx, sm2_id, (int)strlen(sm2_id)) != 1)
+            goto done;
+    }
+    if (EVP_DigestVerify(ctx, sig, sig_len, msg, msg_len) != 1)
+        goto done;
+    ok = 1;
+done:
+    EVP_MD_CTX_free(ctx);
+    return ok ? 0 : -1;
+}
+
+static int derive_once(EVP_PKEY *priv, EVP_PKEY *peer, uint8_t *out, size_t *out_len)
+{
+    EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(priv, NULL);
+    size_t len = *out_len;
+    int ok = 0;
+
+    if (ctx == NULL)
+        return -1;
+    if (EVP_PKEY_derive_init(ctx) != 1)
+        goto done;
+    if (EVP_PKEY_derive_set_peer(ctx, peer) != 1)
+        goto done;
+    if (EVP_PKEY_derive(ctx, out, &len) != 1)
+        goto done;
+    *out_len = len;
+    ok = 1;
+done:
+    EVP_PKEY_CTX_free(ctx);
+    return ok ? 0 : -1;
+}
+
+static void bench_sign_verify(const char *title, EVP_PKEY *pkey, const EVP_MD *md,
+                              int need_sm2_id, int ops, double keygen_sec)
+{
+    uint8_t msg[32];
+    uint8_t sig[512];
+    size_t sig_len = sizeof(sig);
+    int i;
+    double t0, t1;
+
+    fill_pattern(msg, sizeof(msg));
+    printf("\n[%s]\n", title);
+    print_ops("keygen", 1, keygen_sec);
+
+    if (digest_sign(pkey, md, need_sm2_id, msg, sizeof(msg), sig, &sig_len) !=
+        0) {
+        fprintf(stderr, "openssl %s sign warmup failed\n", title);
+        ERR_print_errors_fp(stderr);
+        return;
+    }
+
+    t0 = now_sec();
+    for (i = 0; i < ops; i++) {
+        sig_len = sizeof(sig);
+        if (digest_sign(pkey, md, need_sm2_id, msg, sizeof(msg), sig, &sig_len) !=
+            0) {
+            fprintf(stderr, "openssl %s sign failed\n", title);
+            return;
+        }
+        g_sink ^= sig[0] ^ sig[sig_len - 1];
+    }
+    t1 = now_sec();
+    print_ops("sign", ops, t1 - t0);
+
+    t0 = now_sec();
+    for (i = 0; i < ops; i++) {
+        if (digest_verify(pkey, md, need_sm2_id, msg, sizeof(msg), sig,
+                          sig_len) != 0) {
+            fprintf(stderr, "openssl %s verify failed\n", title);
+            return;
+        }
+    }
+    t1 = now_sec();
+    print_ops("verify", ops, t1 - t0);
+}
+
+static void bench_agree_pair(const char *title, const char *alg_name, int ops)
+{
+    EVP_PKEY *a = NULL, *b = NULL;
+    uint8_t s1[66], s2[66];
+    size_t n1 = sizeof(s1), n2 = sizeof(s2);
+    int i;
+    double t0, t1;
+
+    printf("\n[%s]\n", title);
+    a = EVP_PKEY_Q_keygen(NULL, NULL, alg_name);
+    b = EVP_PKEY_Q_keygen(NULL, NULL, alg_name);
+    if (a == NULL || b == NULL) {
+        fprintf(stderr, "openssl %s keygen failed\n", title);
+        ERR_print_errors_fp(stderr);
+        goto done;
+    }
+
+    n1 = sizeof(s1);
+    if (derive_once(a, b, s1, &n1) != 0) {
+        fprintf(stderr, "openssl %s derive warmup failed\n", title);
+        ERR_print_errors_fp(stderr);
+        goto done;
+    }
+
+    t0 = now_sec();
+    for (i = 0; i < ops; i++) {
+        n1 = sizeof(s1);
+        n2 = sizeof(s2);
+        if (derive_once(a, b, s1, &n1) != 0 || derive_once(b, a, s2, &n2) != 0) {
+            fprintf(stderr, "openssl %s derive failed\n", title);
+            goto done;
+        }
+        g_sink ^= s1[0] ^ s2[0];
+    }
+    t1 = now_sec();
+    print_ops("agree (pair)", ops, t1 - t0);
+
+done:
+    EVP_PKEY_free(a);
+    EVP_PKEY_free(b);
+}
+
+static void bench_ecdh_p256(int ops)
+{
+    EVP_PKEY *a = NULL, *b = NULL;
+    uint8_t s1[66], s2[66];
+    size_t n1, n2;
+    int i;
+    double t0, t1;
+
+    printf("\n[ECDH P-256]\n");
+    a = EVP_EC_gen("P-256");
+    b = EVP_EC_gen("P-256");
+    if (a == NULL || b == NULL) {
+        EVP_PKEY_free(a);
+        EVP_PKEY_free(b);
+        a = EVP_EC_gen("prime256v1");
+        b = EVP_EC_gen("prime256v1");
+    }
+    if (a == NULL || b == NULL) {
+        fprintf(stderr, "openssl ECDH P-256 keygen failed\n");
+        ERR_print_errors_fp(stderr);
+        goto done;
+    }
+
+    n1 = sizeof(s1);
+    if (derive_once(a, b, s1, &n1) != 0) {
+        fprintf(stderr, "openssl ECDH P-256 derive warmup failed\n");
+        ERR_print_errors_fp(stderr);
+        goto done;
+    }
+
+    t0 = now_sec();
+    for (i = 0; i < ops; i++) {
+        n1 = sizeof(s1);
+        n2 = sizeof(s2);
+        if (derive_once(a, b, s1, &n1) != 0 || derive_once(b, a, s2, &n2) != 0) {
+            fprintf(stderr, "openssl ECDH P-256 derive failed\n");
+            goto done;
+        }
+        g_sink ^= s1[0] ^ s2[0];
+    }
+    t1 = now_sec();
+    print_ops("agree (pair)", ops, t1 - t0);
+
+done:
+    EVP_PKEY_free(a);
+    EVP_PKEY_free(b);
+}
+
+static void run_asymmetric(void)
+{
+    EVP_PKEY *pkey;
+    double t0, t1;
+    const EVP_MD *sm3;
+
+    printf("\n== Asymmetric ==\n");
+
+    /* RSA-2048 PKCS1v15（DigestSign 默认 PKCS1） */
+    t0 = now_sec();
+    pkey = EVP_RSA_gen(2048);
+    t1 = now_sec();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl RSA-2048 keygen failed\n");
+        ERR_print_errors_fp(stderr);
+    } else {
+        bench_sign_verify("RSA-2048 PKCS1v15", pkey, EVP_sha256(), 0, 20,
+                          t1 - t0);
+        EVP_PKEY_free(pkey);
+    }
+
+    /* ECDSA P-256 */
+    t0 = now_sec();
+    pkey = EVP_EC_gen("P-256");
+    if (pkey == NULL)
+        pkey = EVP_EC_gen("prime256v1");
+    t1 = now_sec();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl ECDSA P-256 keygen failed\n");
+        ERR_print_errors_fp(stderr);
+    } else {
+        bench_sign_verify("ECDSA P-256", pkey, EVP_sha256(), 0, 100, t1 - t0);
+        EVP_PKEY_free(pkey);
+    }
+
+    /* SM2 + SM3 */
+    sm3 = EVP_MD_fetch(NULL, "SM3", NULL);
+    t0 = now_sec();
+    pkey = EVP_PKEY_Q_keygen(NULL, NULL, "SM2");
+    t1 = now_sec();
+    if (pkey == NULL || sm3 == NULL) {
+        printf("\n[SM2 sign]\n");
+        printf("  %-28s %s\n", "OpenSSL", "SM2/SM3 unavailable");
+        ERR_print_errors_fp(stderr);
+    } else {
+        bench_sign_verify("SM2 sign", pkey, sm3, 1, 100, t1 - t0);
+    }
+    EVP_PKEY_free(pkey);
+    if (sm3 != NULL)
+        EVP_MD_free((EVP_MD *)sm3);
+
+    /* Ed25519 */
+    t0 = now_sec();
+    pkey = EVP_PKEY_Q_keygen(NULL, NULL, "ED25519");
+    t1 = now_sec();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl Ed25519 keygen failed\n");
+        ERR_print_errors_fp(stderr);
+    } else {
+        bench_sign_verify("Ed25519", pkey, NULL, 0, 200, t1 - t0);
+        EVP_PKEY_free(pkey);
+    }
+
+    bench_ecdh_p256(100);
+    bench_agree_pair("X25519", "X25519", 200);
+
+    /* 上游 OpenSSL 无 GM/T KAP 一键 API，与 cryptolib SM2 exchange 不对齐 */
+    printf("\n[SM2 key exchange KAP]\n");
+    printf("  %-28s %s\n", "OpenSSL", "unavailable (no KAP API)");
 }
 
 static int digest_once(const EVP_MD *md, const uint8_t *data, size_t len,
@@ -324,6 +621,9 @@ int main(int argc, char **argv)
 
     free(data);
     free(out);
+
+    run_asymmetric();
+
     if (g_sink == 0xdeadbeefULL)
         fprintf(stderr, "sink\n");
     printf("\nDone.\n");

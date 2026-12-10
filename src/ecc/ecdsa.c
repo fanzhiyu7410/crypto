@@ -34,15 +34,20 @@ static int digest_to_int(Bn *out, const uint8_t *hash, size_t hash_len,
     return CryptoOK;
 }
 
-static int order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
+/* 阶域乘法：输入/输出均为普通域；中间可链式复用 Montgomery 形式 */
+static void order_to(Bn *rm, const Bn *a, const EccCurve *curve)
 {
-    Bn am, bm, rm;
+    mont_to(rm, a, &curve->order_mont);
+}
 
-    mont_to(&am, a, &curve->order_mont);
-    mont_to(&bm, b, &curve->order_mont);
-    mont_mul(&rm, &am, &bm, &curve->order_mont);
-    mont_from(r, &rm, &curve->order_mont);
-    return 0;
+static void order_from(Bn *r, const Bn *rm, const EccCurve *curve)
+{
+    mont_from(r, rm, &curve->order_mont);
+}
+
+static void order_mul_m(Bn *rm, const Bn *am, const Bn *bm, const EccCurve *curve)
+{
+    mont_mul(rm, am, bm, &curve->order_mont);
 }
 
 int ecc_sign(const EccKey *key, DigestAlgorithm digest,
@@ -52,7 +57,7 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
     const DigestSpec *spec;
     const EccCurve *curve;
     uint8_t hash[64];
-    Bn e, k, r, s, tmp, kin;
+    Bn e, k, r, s, kin;
     EccPoint R;
     Bn rx, ry;
     size_t flen;
@@ -98,11 +103,18 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
 
         if (bn_mod_inverse(&kin, &k, &curve->n) != 0)
             return CryptoErrInternal;
-        if (order_mul(&tmp, &r, &key->d, curve) != 0)
-            return CryptoErrInternal;
-        bn_add_mod(&tmp, &tmp, &e, &curve->n);
-        if (order_mul(&s, &kin, &tmp, curve) != 0)
-            return CryptoErrInternal;
+        {
+            Bn rm, dm, em, kinm, tmpm, sm;
+
+            order_to(&rm, &r, curve);
+            order_to(&dm, &key->d, curve);
+            order_mul_m(&tmpm, &rm, &dm, curve);
+            order_to(&em, &e, curve);
+            mont_add(&tmpm, &tmpm, &em, &curve->order_mont);
+            order_to(&kinm, &kin, curve);
+            order_mul_m(&sm, &kinm, &tmpm, curve);
+            order_from(&s, &sm, curve);
+        }
         if (bn_is_zero(&s))
             continue;
 
@@ -158,9 +170,17 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
 
     if (bn_mod_inverse(&w, &s, &curve->n) != 0)
         return CryptoErrAuth;
-    if (order_mul(&u1, &e, &w, curve) != 0 ||
-        order_mul(&u2, &r, &w, curve) != 0)
-        return CryptoErrAuth;
+    {
+        Bn em, wm, rm, u1m, u2m;
+
+        order_to(&em, &e, curve);
+        order_to(&wm, &w, curve);
+        order_to(&rm, &r, curve);
+        order_mul_m(&u1m, &em, &wm, curve);
+        order_mul_m(&u2m, &rm, &wm, curve);
+        order_from(&u1, &u1m, curve);
+        order_from(&u2, &u2m, curve);
+    }
 
     {
         EccPoint g;

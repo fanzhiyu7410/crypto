@@ -14,6 +14,11 @@ typedef struct {
     Bn p, q;     /* 两个素数 */
     Bn dp, dq;   /* d mod (p-1), d mod (q-1) */
     Bn qinv;     /* q^{-1} mod p */
+    Mont mont_n; /* 公钥模幂缓存 */
+    Mont mont_p; /* CRT 半模 */
+    Mont mont_q;
+    int mont_n_ready;
+    int mont_pq_ready;
     uint32_t bits;
     int has_private;
 } RsaKey;
@@ -23,6 +28,8 @@ size_t rsa_modulus_bytes(const RsaKey *key);
 int rsa_generate(RsaKey *key, uint32_t bits);
 void rsa_key_clear(RsaKey *key);
 int rsa_fill_crt(RsaKey *key);
+/* 初始化/刷新 Mont 缓存（import / generate 后调用） */
+int rsa_prepare_mont(RsaKey *key);
 
 int rsa_public_raw(const RsaKey *key, const uint8_t *in, size_t in_len,
                    uint8_t *out, size_t out_cap, size_t *out_len);

@@ -22,6 +22,35 @@ void rsa_key_clear(RsaKey *key)
         cl_secure_zero(key, sizeof(*key));
 }
 
+int rsa_prepare_mont(RsaKey *key)
+{
+    int rc;
+
+    if (key == NULL)
+        return CryptoErrParam;
+    if (bn_is_zero(&key->n))
+        return CryptoErrKey;
+
+    rc = mont_init(&key->mont_n, &key->n);
+    if (rc != CryptoOK) {
+        key->mont_n_ready = 0;
+        return rc;
+    }
+    key->mont_n_ready = 1;
+
+    key->mont_pq_ready = 0;
+    if (!bn_is_zero(&key->p) && !bn_is_zero(&key->q)) {
+        if (mont_init(&key->mont_p, &key->p) != CryptoOK ||
+            mont_init(&key->mont_q, &key->q) != CryptoOK) {
+            cl_secure_zero(&key->mont_p, sizeof(key->mont_p));
+            cl_secure_zero(&key->mont_q, sizeof(key->mont_q));
+            return CryptoErrInternal;
+        }
+        key->mont_pq_ready = 1;
+    }
+    return CryptoOK;
+}
+
 int rsa_fill_crt(RsaKey *key)
 {
     Bn pm1, qm1, qr;
@@ -52,6 +81,8 @@ int rsa_fill_crt(RsaKey *key)
     cl_secure_zero(&pm1, sizeof(pm1));
     cl_secure_zero(&qm1, sizeof(qm1));
     cl_secure_zero(&qr, sizeof(qr));
+    if (rc == CryptoOK)
+        rc = rsa_prepare_mont(key);
     return rc;
 }
 
@@ -147,6 +178,7 @@ int rsa_generate(RsaKey *key, uint32_t bits)
         goto fail;
 
     *key = tmp;
+    /* mont 已在 fill_crt→prepare_mont 中建好；清零临时副本避免泄漏 */
     cl_secure_zero(&tmp, sizeof(tmp));
     cl_secure_zero(&pm1, sizeof(pm1));
     cl_secure_zero(&qm1, sizeof(qm1));
@@ -192,6 +224,14 @@ static int check_input(const RsaKey *key, const uint8_t *in, size_t in_len,
     return CryptoOK;
 }
 
+static int rsa_ensure_mont_n(const RsaKey *key)
+{
+    if (key->mont_n_ready)
+        return CryptoOK;
+    /* 兼容未走 prepare 的旧路径：懒初始化（去掉 const 仅写缓存） */
+    return rsa_prepare_mont((RsaKey *)key);
+}
+
 static int rsa_raw_exponent(const RsaKey *key, const Bn *exp,
                             const uint8_t *in, size_t in_len,
                             uint8_t *out, size_t out_cap, size_t *out_len)
@@ -204,9 +244,17 @@ static int rsa_raw_exponent(const RsaKey *key, const Bn *exp,
     if (rc != CryptoOK)
         return rc;
 
-    rc = bn_mod_exp(&c, &m, exp, &key->n);
+    rc = rsa_ensure_mont_n(key);
     if (rc != CryptoOK)
-        return rc;
+        goto done;
+
+    /* 公钥 e=65537 走专用快路 */
+    if (exp == &key->e && key->e.n == 1 && key->e.limb[0] == RSA_E)
+        rc = bn_mod_exp_u32_mont(&c, &m, RSA_E, &key->mont_n);
+    else
+        rc = bn_mod_exp_mont(&c, &m, exp, &key->mont_n);
+    if (rc != CryptoOK)
+        goto done;
     if (bn_to_bytes(&c, out, k) != 0)
         rc = CryptoErrInternal;
     else {
@@ -214,6 +262,7 @@ static int rsa_raw_exponent(const RsaKey *key, const Bn *exp,
         rc = CryptoOK;
     }
 
+done:
     cl_secure_zero(&m, sizeof(m));
     cl_secure_zero(&c, sizeof(c));
     return rc;
@@ -230,16 +279,24 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
     if (rc != CryptoOK)
         return rc;
 
+    if (!key->mont_pq_ready) {
+        rc = rsa_prepare_mont((RsaKey *)key);
+        if (rc != CryptoOK || !key->mont_pq_ready) {
+            rc = CryptoErrInternal;
+            goto done;
+        }
+    }
+
     if (bn_mod(&cp, &m, &key->p) != 0 ||
         bn_mod(&cq, &m, &key->q) != 0) {
         rc = CryptoErrInternal;
         goto done;
     }
 
-    rc = bn_mod_exp(&m1, &cp, &key->dp, &key->p);
+    rc = bn_mod_exp_mont(&m1, &cp, &key->dp, &key->mont_p);
     if (rc != CryptoOK)
         goto done;
-    rc = bn_mod_exp(&m2, &cq, &key->dq, &key->q);
+    rc = bn_mod_exp_mont(&m2, &cq, &key->dq, &key->mont_q);
     if (rc != CryptoOK)
         goto done;
 

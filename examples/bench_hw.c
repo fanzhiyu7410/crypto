@@ -462,7 +462,7 @@ int main(int argc, char **argv)
            (native & CL_CPU_VAES) ? "yes" : "no",
            (native & CL_CPU_AVX512) ? "yes" : "no");
     printf("Accel: AES-NI/VAES CTR/GCM; soft GHASH tab; SM4 x64 T-asm\n");
-    printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
+    printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont cache/window)\n");
 
     out_cap = bytes + 32;
     data = (uint8_t *)malloc(bytes);
