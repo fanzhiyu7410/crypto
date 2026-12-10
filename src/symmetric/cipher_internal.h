@@ -44,7 +44,24 @@ void aes_ctr32_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
 void aes_ctr_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
                         const uint8_t *in, uint8_t *out, size_t nblocks);
 
-/* AES-NI + PCLMUL：CTR32 与 GHASH 同循环（encrypt=1 哈希 out，否则哈希 in） */
+/* AES-NI + PCLMUL：CTR32 与 GHASH 同函数（encrypt=1 哈希 out，否则哈希 in） */
+typedef struct {
+    const uint8_t *rk;       /* +0 */
+    const uint8_t *in;       /* +8 */
+    uint8_t *out;            /* +16 */
+    uint8_t *counter;        /* +24 */
+    uint64_t *y_hi;          /* +32 */
+    uint64_t *y_lo;          /* +40 */
+    const uint64_t *pow_hi;  /* +48 */
+    const uint64_t *pow_lo;  /* +56 */
+    int rounds;              /* +64 */
+    int encrypt;             /* +68 */
+} ClAesGcmBlk8;
+
+#if defined(__x86_64__) || defined(_M_X64)
+void cl_aesni_gcm_crypt8(ClAesGcmBlk8 *p);
+#endif
+
 size_t cl_gcm_aesni_crypt(const AesCtx *ctx, uint8_t counter[16],
                           const uint8_t *in, uint8_t *out, size_t len,
                           uint64_t *y_hi, uint64_t *y_lo,

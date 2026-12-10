@@ -17,9 +17,11 @@
 #endif
 
 #if defined(__x86_64__) || defined(_M_X64)
-#define CL_AESNI_CTR32_ASM 1
+#define CL_AESNI_CTR_ASM 1
 void cl_aesni_ctr32_xor8(const uint8_t *rk, int rounds, uint8_t counter[16],
                          const uint8_t *in, uint8_t *out);
+void cl_aesni_ctr_xor8(const uint8_t *rk, int rounds, uint8_t counter[16],
+                       const uint8_t *in, uint8_t *out);
 #endif
 
 static const uint8_t AES_SBOX[256] = {
@@ -514,7 +516,7 @@ static void aes_ctr32_xor_ni(const AesCtx *ctx, uint8_t counter[16],
 {
     size_t i = 0;
 
-#if defined(CL_AESNI_CTR32_ASM)
+#if defined(CL_AESNI_CTR_ASM)
     while (i + 8u <= nblocks) {
         cl_aesni_ctr32_xor8(ctx->rk, ctx->rounds, counter, in, out);
         in += 128;
@@ -542,84 +544,16 @@ __attribute__((target("aes")))
 static void aes_ctr_xor_ni(const AesCtx *ctx, uint8_t counter[16],
                            const uint8_t *in, uint8_t *out, size_t nblocks)
 {
-    const __m128i *rk = (const __m128i *)(const void *)ctx->rk;
-    int rounds = ctx->rounds;
     size_t i = 0;
 
+#if defined(CL_AESNI_CTR_ASM)
     while (i + 8u <= nblocks) {
-        __m128i s0, s1, s2, s3, s4, s5, s6, s7, k;
-        uint8_t ctrs[128];
-        int r, t;
-        size_t j;
-
-        for (t = 0; t < 8; t++) {
-            memcpy(ctrs + (size_t)t * 16u, counter, 16);
-            for (j = 16; j > 0; j--) {
-                if (++counter[j - 1] != 0)
-                    break;
-            }
-        }
-        s0 = _mm_loadu_si128((const __m128i *)(ctrs + 0));
-        s1 = _mm_loadu_si128((const __m128i *)(ctrs + 16));
-        s2 = _mm_loadu_si128((const __m128i *)(ctrs + 32));
-        s3 = _mm_loadu_si128((const __m128i *)(ctrs + 48));
-        s4 = _mm_loadu_si128((const __m128i *)(ctrs + 64));
-        s5 = _mm_loadu_si128((const __m128i *)(ctrs + 80));
-        s6 = _mm_loadu_si128((const __m128i *)(ctrs + 96));
-        s7 = _mm_loadu_si128((const __m128i *)(ctrs + 112));
-
-        k = rk[0];
-        s0 = _mm_xor_si128(s0, k);
-        s1 = _mm_xor_si128(s1, k);
-        s2 = _mm_xor_si128(s2, k);
-        s3 = _mm_xor_si128(s3, k);
-        s4 = _mm_xor_si128(s4, k);
-        s5 = _mm_xor_si128(s5, k);
-        s6 = _mm_xor_si128(s6, k);
-        s7 = _mm_xor_si128(s7, k);
-        for (r = 1; r < rounds; r++) {
-            k = rk[r];
-            s0 = _mm_aesenc_si128(s0, k);
-            s1 = _mm_aesenc_si128(s1, k);
-            s2 = _mm_aesenc_si128(s2, k);
-            s3 = _mm_aesenc_si128(s3, k);
-            s4 = _mm_aesenc_si128(s4, k);
-            s5 = _mm_aesenc_si128(s5, k);
-            s6 = _mm_aesenc_si128(s6, k);
-            s7 = _mm_aesenc_si128(s7, k);
-        }
-        k = rk[rounds];
-        s0 = _mm_aesenclast_si128(s0, k);
-        s1 = _mm_aesenclast_si128(s1, k);
-        s2 = _mm_aesenclast_si128(s2, k);
-        s3 = _mm_aesenclast_si128(s3, k);
-        s4 = _mm_aesenclast_si128(s4, k);
-        s5 = _mm_aesenclast_si128(s5, k);
-        s6 = _mm_aesenclast_si128(s6, k);
-        s7 = _mm_aesenclast_si128(s7, k);
-
-        _mm_storeu_si128((__m128i *)(out + 0),
-                         _mm_xor_si128(s0, _mm_loadu_si128((const __m128i *)(in + 0))));
-        _mm_storeu_si128((__m128i *)(out + 16),
-                         _mm_xor_si128(s1, _mm_loadu_si128((const __m128i *)(in + 16))));
-        _mm_storeu_si128((__m128i *)(out + 32),
-                         _mm_xor_si128(s2, _mm_loadu_si128((const __m128i *)(in + 32))));
-        _mm_storeu_si128((__m128i *)(out + 48),
-                         _mm_xor_si128(s3, _mm_loadu_si128((const __m128i *)(in + 48))));
-        _mm_storeu_si128((__m128i *)(out + 64),
-                         _mm_xor_si128(s4, _mm_loadu_si128((const __m128i *)(in + 64))));
-        _mm_storeu_si128((__m128i *)(out + 80),
-                         _mm_xor_si128(s5, _mm_loadu_si128((const __m128i *)(in + 80))));
-        _mm_storeu_si128((__m128i *)(out + 96),
-                         _mm_xor_si128(s6, _mm_loadu_si128((const __m128i *)(in + 96))));
-        _mm_storeu_si128(
-            (__m128i *)(out + 112),
-            _mm_xor_si128(s7, _mm_loadu_si128((const __m128i *)(in + 112))));
-        cl_secure_zero(ctrs, sizeof(ctrs));
+        cl_aesni_ctr_xor8(ctx->rk, ctx->rounds, counter, in, out);
         in += 128;
         out += 128;
         i += 8u;
     }
+#endif
     for (; i < nblocks; i++, in += 16, out += 16) {
         uint8_t ks[16];
         size_t j;
