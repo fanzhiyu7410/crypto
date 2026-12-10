@@ -41,6 +41,8 @@ static uint32_t detect_x86(void)
         cl_cpuid(1, 0, &a, &b, &c, &d);
         if (c & (1u << 25)) /* AES-NI */
             feats |= CL_CPU_AESNI;
+        if (c & (1u << 1)) /* PCLMULQDQ */
+            feats |= CL_CPU_PCLMUL;
     }
     cl_cpuid(0, 0, &a, &b, &c, &d);
     if (a >= 7) {

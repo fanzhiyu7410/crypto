@@ -143,11 +143,18 @@ static void run_aes_case(const AesCase *ac, uint32_t native, const uint8_t *data
     print_rate("software", len, rounds, sec_soft);
 
     if (native & CL_CPU_AESNI) {
-        cl_cpu_features_override(1, CL_CPU_AESNI);
+        uint32_t hw = CL_CPU_AESNI;
+        const char *label = "AES-NI";
+
+        if ((native & CL_CPU_PCLMUL) && ac->gcm) {
+            hw |= CL_CPU_PCLMUL;
+            label = "AES-NI+PCLMUL";
+        }
+        cl_cpu_features_override(1, hw);
         sec_hw = bench_aes_case(ac, data, len, out, out_cap, rounds);
         if (sec_hw < 0.0)
             return;
-        print_rate("AES-NI", len, rounds, sec_hw);
+        print_rate(label, len, rounds, sec_hw);
         printf("  speedup               %8.2fx\n", sec_soft / sec_hw);
     } else {
         printf("  AES-NI                (unavailable)\n");
@@ -182,10 +189,10 @@ int main(int argc, char **argv)
     native = cl_cpu_features_native();
     printf("cryptolib %s  bench  size=%zu MiB  rounds=%d\n", crypto_version(),
            bytes / (1024u * 1024u), rounds);
-    printf("CPU native: AES-NI=%s  SHA-NI=%s\n",
+    printf("CPU native: AES-NI=%s  SHA-NI=%s  PCLMUL=%s\n",
            (native & CL_CPU_AESNI) ? "yes" : "no",
-           (native & CL_CPU_SHANI) ? "yes" : "no");
-    printf("note: GCM 仍用软件 GHASH，AES-NI 加速比通常低于 CTR/ECB\n");
+           (native & CL_CPU_SHANI) ? "yes" : "no",
+           (native & CL_CPU_PCLMUL) ? "yes" : "no");
 
     out_cap = bytes + 32; /* CBC PKCS7 最多多一块 */
     data = (uint8_t *)malloc(bytes);

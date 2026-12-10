@@ -95,8 +95,9 @@ MD5、SHA-1、RSA-1024 仅为兼容性保留，不应在新系统中使用。
 
 ## 性能说明
 
-在 x86/x64 上运行时探测 CPU 特性：支持则启用 **AES-NI**（AES 加解密块）与
-**SHA-NI**（SHA-256 压缩），否则自动回退纯 C。不改变任何公共 API 语义。
+在 x86/x64 上运行时探测 CPU 特性：支持则启用 **AES-NI**（AES 加解密块）、
+**SHA-NI**（SHA-256 压缩）与 **PCLMULQDQ**（GCM GHASH），否则自动回退纯 C。
+不改变任何公共 API 语义。
 
 吞吐对比（SHA-256 + AES-128 ECB/CBC/CTR/GCM；默认 16 MiB × 3 轮）：
 

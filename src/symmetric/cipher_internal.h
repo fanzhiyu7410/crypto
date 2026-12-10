@@ -80,6 +80,7 @@ typedef struct {
     int aad_done;
     int encrypt;
     int started;
+    int use_clmul; /* GHASH 走 PCLMULQDQ（状态为 byte-swap 域） */
 } GcmStream;
 
 int cl_gcm_stream_init(GcmStream *gs, const BlockCipherVTable *vt,

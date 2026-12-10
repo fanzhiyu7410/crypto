@@ -1,4 +1,5 @@
 #include "symmetric/cipher_internal.h"
+#include "symmetric/gcm_hw.h"
 #include "common/common.h"
 #include "common/mem.h"
 
@@ -11,6 +12,7 @@ typedef struct {
     uint64_t h_lo;
     uint8_t buf[16];
     size_t buf_len;
+    int use_clmul;
 } GHashCtx;
 
 static void gf128_mul(uint64_t *z_hi, uint64_t *z_lo,
@@ -53,6 +55,8 @@ static void ghash_init(GHashCtx *c, const uint8_t h[16])
     memset(c, 0, sizeof(*c));
     c->h_hi = cl_load_be64(h);
     c->h_lo = cl_load_be64(h + 8);
+    /* LE 上 BE 字经 set_epi64x 即 Gueron byte-swap 域，无需再 bswap */
+    c->use_clmul = cl_gcm_clmul_available();
 }
 
 static void ghash_block(GHashCtx *c, const uint8_t block[16])
@@ -62,7 +66,10 @@ static void ghash_block(GHashCtx *c, const uint8_t block[16])
 
     c->y_hi ^= x_hi;
     c->y_lo ^= x_lo;
-    gf128_mul(&c->y_hi, &c->y_lo, c->y_hi, c->y_lo, c->h_hi, c->h_lo);
+    if (c->use_clmul)
+        cl_gcm_clmul_mul(&c->y_hi, &c->y_lo, c->h_hi, c->h_lo);
+    else
+        gf128_mul(&c->y_hi, &c->y_lo, c->y_hi, c->y_lo, c->h_hi, c->h_lo);
 }
 
 static void ghash_update(GHashCtx *c, const uint8_t *data, size_t len)
@@ -306,7 +313,11 @@ static void gcm_stream_ghash_block(GcmStream *gs, const uint8_t block[16])
 
     gs->y_hi ^= x_hi;
     gs->y_lo ^= x_lo;
-    gf128_mul(&gs->y_hi, &gs->y_lo, gs->y_hi, gs->y_lo, gs->h_hi, gs->h_lo);
+    if (gs->use_clmul)
+        cl_gcm_clmul_mul(&gs->y_hi, &gs->y_lo, gs->h_hi, gs->h_lo);
+    else
+        gf128_mul(&gs->y_hi, &gs->y_lo, gs->y_hi, gs->y_lo, gs->h_hi,
+                  gs->h_lo);
 }
 
 static void gcm_stream_ghash_update(GcmStream *gs, const uint8_t *data,
@@ -362,6 +373,7 @@ int cl_gcm_stream_init(GcmStream *gs, const BlockCipherVTable *vt,
 
     gs->h_hi = cl_load_be64(gs->h);
     gs->h_lo = cl_load_be64(gs->h + 8);
+    gs->use_clmul = cl_gcm_clmul_available();
     memcpy(gs->counter, gs->j0, 16);
     return CryptoOK;
 }

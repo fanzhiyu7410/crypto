@@ -3,8 +3,9 @@
 
 #include <stdint.h>
 
-#define CL_CPU_AESNI (1u << 0)
-#define CL_CPU_SHANI (1u << 1)
+#define CL_CPU_AESNI  (1u << 0)
+#define CL_CPU_SHANI  (1u << 1)
+#define CL_CPU_PCLMUL (1u << 2)
 
 /* 惰性探测并缓存；非 x86 恒为 0。可被 override 覆盖。 */
 uint32_t cl_cpu_features(void);
