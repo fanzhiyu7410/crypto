@@ -9,7 +9,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
         list(APPEND CRYPTOLIB_ASM_SOURCES
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_x64.S"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sm3_x64.S")
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sm3_x64.S"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aesni_ctr32_x64.S")
     endif()
 endif()
 

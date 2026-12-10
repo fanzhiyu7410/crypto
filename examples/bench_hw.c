@@ -378,7 +378,7 @@ int main(int argc, char **argv)
            (native & CL_CPU_SSSE3) ? "yes" : "no",
            (native & CL_CPU_AVX2) ? "yes" : "no",
            (native & CL_CPU_BMI2) ? "yes" : "no");
-    printf("Accel: AES-NI CTR32/CTR xor + GHASH8; SHA/SM3 BMI2 asm; SM4=T-table\n");
+    printf("Accel: AES-NI CTR32 asm + GHASH8; SHA/SM3 BMI2 asm; SM4=T-table\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
 
     out_cap = bytes + 32;

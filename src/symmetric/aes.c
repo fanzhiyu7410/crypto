@@ -16,6 +16,12 @@
 #endif
 #endif
 
+#if defined(__x86_64__) || defined(_M_X64)
+#define CL_AESNI_CTR32_ASM 1
+void cl_aesni_ctr32_xor8(const uint8_t *rk, int rounds, uint8_t counter[16],
+                         const uint8_t *in, uint8_t *out);
+#endif
+
 static const uint8_t AES_SBOX[256] = {
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5,
     0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
@@ -506,95 +512,27 @@ __attribute__((target("aes")))
 static void aes_ctr32_xor_ni(const AesCtx *ctx, uint8_t counter[16],
                              const uint8_t *in, uint8_t *out, size_t nblocks)
 {
-    const __m128i *rk = (const __m128i *)(const void *)ctx->rk;
-    int rounds = ctx->rounds;
-    uint32_t ctr = cl_load_be32(counter + 12);
     size_t i = 0;
 
+#if defined(CL_AESNI_CTR32_ASM)
     while (i + 8u <= nblocks) {
-        __m128i s0, s1, s2, s3, s4, s5, s6, s7, k;
-        __m128i base = _mm_loadu_si128((const __m128i *)counter);
-        uint8_t blk[128];
-        int r, t;
-
-        for (t = 0; t < 8; t++) {
-            ctr++;
-            _mm_storeu_si128((__m128i *)(blk + (size_t)t * 16u), base);
-            cl_store_be32(blk + (size_t)t * 16u + 12, ctr);
-        }
-
-        s0 = _mm_loadu_si128((const __m128i *)(blk + 0));
-        s1 = _mm_loadu_si128((const __m128i *)(blk + 16));
-        s2 = _mm_loadu_si128((const __m128i *)(blk + 32));
-        s3 = _mm_loadu_si128((const __m128i *)(blk + 48));
-        s4 = _mm_loadu_si128((const __m128i *)(blk + 64));
-        s5 = _mm_loadu_si128((const __m128i *)(blk + 80));
-        s6 = _mm_loadu_si128((const __m128i *)(blk + 96));
-        s7 = _mm_loadu_si128((const __m128i *)(blk + 112));
-
-        k = rk[0];
-        s0 = _mm_xor_si128(s0, k);
-        s1 = _mm_xor_si128(s1, k);
-        s2 = _mm_xor_si128(s2, k);
-        s3 = _mm_xor_si128(s3, k);
-        s4 = _mm_xor_si128(s4, k);
-        s5 = _mm_xor_si128(s5, k);
-        s6 = _mm_xor_si128(s6, k);
-        s7 = _mm_xor_si128(s7, k);
-        for (r = 1; r < rounds; r++) {
-            k = rk[r];
-            s0 = _mm_aesenc_si128(s0, k);
-            s1 = _mm_aesenc_si128(s1, k);
-            s2 = _mm_aesenc_si128(s2, k);
-            s3 = _mm_aesenc_si128(s3, k);
-            s4 = _mm_aesenc_si128(s4, k);
-            s5 = _mm_aesenc_si128(s5, k);
-            s6 = _mm_aesenc_si128(s6, k);
-            s7 = _mm_aesenc_si128(s7, k);
-        }
-        k = rk[rounds];
-        s0 = _mm_aesenclast_si128(s0, k);
-        s1 = _mm_aesenclast_si128(s1, k);
-        s2 = _mm_aesenclast_si128(s2, k);
-        s3 = _mm_aesenclast_si128(s3, k);
-        s4 = _mm_aesenclast_si128(s4, k);
-        s5 = _mm_aesenclast_si128(s5, k);
-        s6 = _mm_aesenclast_si128(s6, k);
-        s7 = _mm_aesenclast_si128(s7, k);
-
-        _mm_storeu_si128((__m128i *)(out + 0),
-                         _mm_xor_si128(s0, _mm_loadu_si128((const __m128i *)(in + 0))));
-        _mm_storeu_si128((__m128i *)(out + 16),
-                         _mm_xor_si128(s1, _mm_loadu_si128((const __m128i *)(in + 16))));
-        _mm_storeu_si128((__m128i *)(out + 32),
-                         _mm_xor_si128(s2, _mm_loadu_si128((const __m128i *)(in + 32))));
-        _mm_storeu_si128((__m128i *)(out + 48),
-                         _mm_xor_si128(s3, _mm_loadu_si128((const __m128i *)(in + 48))));
-        _mm_storeu_si128((__m128i *)(out + 64),
-                         _mm_xor_si128(s4, _mm_loadu_si128((const __m128i *)(in + 64))));
-        _mm_storeu_si128((__m128i *)(out + 80),
-                         _mm_xor_si128(s5, _mm_loadu_si128((const __m128i *)(in + 80))));
-        _mm_storeu_si128((__m128i *)(out + 96),
-                         _mm_xor_si128(s6, _mm_loadu_si128((const __m128i *)(in + 96))));
-        _mm_storeu_si128(
-            (__m128i *)(out + 112),
-            _mm_xor_si128(s7, _mm_loadu_si128((const __m128i *)(in + 112))));
-        cl_secure_zero(blk, sizeof(blk));
+        cl_aesni_ctr32_xor8(ctx->rk, ctx->rounds, counter, in, out);
         in += 128;
         out += 128;
         i += 8u;
     }
-
-    cl_store_be32(counter + 12, ctr);
-
-    for (; i < nblocks; i++, in += 16, out += 16) {
-        uint8_t ks[16];
-        size_t j;
-        ctr++;
-        cl_store_be32(counter + 12, ctr);
-        aes_encrypt_block_ni(ctx, counter, ks);
-        for (j = 0; j < 16; j++)
-            out[j] = (uint8_t)(in[j] ^ ks[j]);
+#endif
+    {
+        uint32_t ctr = cl_load_be32(counter + 12);
+        for (; i < nblocks; i++, in += 16, out += 16) {
+            uint8_t ks[16];
+            size_t j;
+            ctr++;
+            cl_store_be32(counter + 12, ctr);
+            aes_encrypt_block_ni(ctx, counter, ks);
+            for (j = 0; j < 16; j++)
+                out[j] = (uint8_t)(in[j] ^ ks[j]);
+        }
     }
 }
 

@@ -101,11 +101,11 @@ OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `2
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **4712.6** | ~280（T 表） | AES-NI 8-way **~1380** |
-| AES-128-CBC | **1554.4** | ~210（T 表） | AES-NI **~850** |
-| AES-128-CTR | **5061.5** | ~240（T 表） | AES-NI CTR xor **~1420–1540** |
-| AES-128-GCM | **5400.8** | ~24 | AES-NI+单次约化 GHASH8 **~1230** |
-| AES-256-GCM | **5281.3** | ~25 | AES-NI+单次约化 GHASH8 **~1140** |
+| AES-128-ECB | **4712.6** | ~280（T 表） | AES-NI 8-way **~1500** |
+| AES-128-CBC | **1554.4** | ~210（T 表） | AES-NI **~1260** |
+| AES-128-CTR | **5061.5** | ~240（T 表） | AES-NI CTR xor **~1620** |
+| AES-128-GCM | **5400.8** | ~24 | AES-NI CTR32 asm+GHASH **~2370** |
+| AES-256-GCM | **5281.3** | ~25 | AES-NI CTR32 asm+GHASH **~2190** |
 | SM4-CBC | **93.4** | ~118 | T-table（CBC 串行） |
 | SM4-CTR | **91.3** | ~276 | T-table + 流式批 |
 | SM4-GCM | — | ~28 | T-table + GHASH |
@@ -148,7 +148,7 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. **SHA-256 不要拿软路径去比 OpenSSL 默认 1100+**：那是 SHA-NI。公平对照：纯软 **208 vs 112/137（C/BMI2 汇编）** 仍约 **0.5–0.7×**；SHA-NI **1117 vs 951** 约 **0.85×**。旧印象「SHA-512 已对齐」混用了不同快照；本表同次测量下 SHA-512 单流也约 **0.55×** OpenSSL。
 3. SM3：BMI2 汇编相对纯 C 约 **+26%**（79→100），逼近本机 OpenSSL SM3（112）。单流 only。
-4. AES：CTR≈1.4–1.5 GB/s；GCM 在 GHASH 改为 256-bit 累加+单次约化后≈**1.2 GB/s**；相对 OpenSSL（~5 GB/s）约 **3–4×**，剩余主要在 asm 级 AES∥pclmul 交错。
+4. AES：自研 CTR32 8 路汇编后 GCM≈**2.4 GB/s**、CTR≈1.6 GB/s；相对 OpenSSL GCM(~5.4) 约 **2.3×**，CTR(~5.0) 约 **3×**。剩余差距在 aesenc∥pclmul 同窗交错与 CTR 全宽计数器汇编。
 5. SM4 流式 CTR 批处理后可超过本机 OpenSSL SM4；GCM 仍受软 GHASH 限制。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
 
@@ -181,3 +181,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | SIMD XOR；CTR/GCM 批至 16 块；GHASH 预计算 H^1..H^8 与 8 块聚合；GCM≈0.9–1.0 GB/s |
 | 2026-12-10 | AES-NI 专用 CTR/CTR32 xor；GCM 走 CTR32+GHASH 同批；GHASH 输入改 SSSE3 字节逆序；CTR≈1.5 GB/s |
 | 2026-12-10 | GHASH 多块改为未约化 256-bit 累加后单次 reduce；计数器 SIMD 填充；GCM≈1.2 GB/s |
+| 2026-12-10 | 自研 AES-NI CTR32 8 路汇编（`aesni_ctr32_x64.S`）；GCM≈2.4 GB/s |
