@@ -43,6 +43,10 @@ void aes_ctr32_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
                           const uint8_t *in, uint8_t *out, size_t nblocks);
 void aes_ctr_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
                         const uint8_t *in, uint8_t *out, size_t nblocks);
+void aes_cbc_encrypt_blocks(const AesCtx *ctx, uint8_t iv[16],
+                            const uint8_t *in, uint8_t *out, size_t nblocks);
+void aes_cbc_decrypt_blocks(const AesCtx *ctx, uint8_t iv[16],
+                            const uint8_t *in, uint8_t *out, size_t nblocks);
 
 /* AES-NI + PCLMUL：CTR32 与 GHASH 同函数（encrypt=1 哈希 out，否则哈希 in） */
 typedef struct {

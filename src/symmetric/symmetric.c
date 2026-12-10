@@ -179,6 +179,88 @@ static int block_process_one(CryptoCipher *ctx, const uint8_t *in, uint8_t *out)
     return CryptoErrParam;
 }
 
+static int block_process_many(CryptoCipher *ctx, const uint8_t *in, uint8_t *out,
+                              size_t nblocks)
+{
+    size_t bs = ctx->block_size;
+    size_t i;
+
+    if (nblocks == 0)
+        return CryptoOK;
+
+    if (ctx->mode == CipherModeECB) {
+        if (ctx->encrypt && ctx->vt->encrypt_blocks != NULL)
+            ctx->vt->encrypt_blocks(ctx->ctx_ptr, in, out, nblocks);
+        else if (!ctx->encrypt && ctx->vt->decrypt_blocks != NULL)
+            ctx->vt->decrypt_blocks(ctx->ctx_ptr, in, out, nblocks);
+        else {
+            for (i = 0; i < nblocks; i++) {
+                int rc = block_process_one(ctx, in + i * bs, out + i * bs);
+                if (rc != CryptoOK)
+                    return rc;
+            }
+        }
+        return CryptoOK;
+    }
+
+    if (ctx->mode == CipherModeCBC) {
+        if (ctx->vt == &aes_vtable) {
+            const AesCtx *aes = (const AesCtx *)ctx->ctx_ptr;
+            if (ctx->encrypt)
+                aes_cbc_encrypt_blocks(aes, ctx->iv, in, out, nblocks);
+            else
+                aes_cbc_decrypt_blocks(aes, ctx->iv, in, out, nblocks);
+            return CryptoOK;
+        }
+
+        if (ctx->encrypt) {
+            for (i = 0; i < nblocks; i++) {
+                int rc = block_process_one(ctx, in + i * bs, out + i * bs);
+                if (rc != CryptoOK)
+                    return rc;
+            }
+            return CryptoOK;
+        }
+
+        /* 通用 CBC 解密：有 decrypt_blocks 时按 8 块批处理 */
+        if (ctx->vt->decrypt_blocks != NULL && bs == 16) {
+            size_t off = 0;
+            for (; off + 8u <= nblocks; off += 8u) {
+                uint8_t cts[128];
+                size_t b;
+                size_t j;
+
+                memcpy(cts, in + off * 16u, 128);
+                ctx->vt->decrypt_blocks(ctx->ctx_ptr, in + off * 16u,
+                                       out + off * 16u, 8);
+                for (j = 0; j < 16; j++)
+                    out[off * 16u + j] ^= ctx->iv[j];
+                for (b = 1; b < 8; b++) {
+                    for (j = 0; j < 16; j++)
+                        out[off * 16u + b * 16u + j] ^=
+                            cts[(b - 1) * 16u + j];
+                }
+                memcpy(ctx->iv, cts + 112, 16);
+                cl_secure_zero(cts, sizeof(cts));
+            }
+            for (; off < nblocks; off++) {
+                int rc = block_process_one(ctx, in + off * bs, out + off * bs);
+                if (rc != CryptoOK)
+                    return rc;
+            }
+            return CryptoOK;
+        }
+
+        for (i = 0; i < nblocks; i++) {
+            int rc = block_process_one(ctx, in + i * bs, out + i * bs);
+            if (rc != CryptoOK)
+                return rc;
+        }
+        return CryptoOK;
+    }
+    return CryptoErrParam;
+}
+
 int crypto_cipher_init(CryptoCipher **ctx_out,
                        SymmetricAlgorithm algorithm,
                        const CipherParams *params,
@@ -355,11 +437,13 @@ static int stream_block_update(CryptoCipher *ctx, const uint8_t *in,
 {
     size_t bs = ctx->block_size;
     size_t out_off = 0;
-    size_t keep;
+    size_t keep = (ctx->encrypt || ctx->padding == PaddingNone) ? 0 : bs;
+    int rc;
 
     *written = 0;
 
-    while (in_len > 0) {
+    /* 先消化残留缓冲（与原逻辑一致：解密+PKCS7 至少留一块） */
+    while (in_len > 0 && ctx->buf_len > 0) {
         size_t take = CL_MIN(sizeof(ctx->buf) - ctx->buf_len, in_len);
 
         memcpy(ctx->buf + ctx->buf_len, in, take);
@@ -367,24 +451,39 @@ static int stream_block_update(CryptoCipher *ctx, const uint8_t *in,
         in += take;
         in_len -= take;
 
-        if (ctx->encrypt || ctx->padding == PaddingNone)
-            keep = 0;
-        else
-            keep = bs; /* 解密 + PKCS7：至少保留一个完整块到 final */
-
         while (ctx->buf_len >= bs + keep) {
             if (out_off + bs > out_cap)
                 return CryptoErrSize;
-            {
-                int rc = block_process_one(ctx, ctx->buf, out + out_off);
-
-                if (rc != CryptoOK)
-                    return rc;
-            }
+            rc = block_process_one(ctx, ctx->buf, out + out_off);
+            if (rc != CryptoOK)
+                return rc;
             memmove(ctx->buf, ctx->buf + bs, ctx->buf_len - bs);
             ctx->buf_len -= bs;
             out_off += bs;
         }
+    }
+
+    /* 整块直接批处理，避免每块经 32B 小缓冲 */
+    if (ctx->buf_len == 0 && in_len >= bs + keep) {
+        size_t nbytes = in_len - keep;
+        size_t nblocks = nbytes / bs;
+        size_t use = nblocks * bs;
+
+        if (out_off + use > out_cap)
+            return CryptoErrSize;
+        rc = block_process_many(ctx, in, out + out_off, nblocks);
+        if (rc != CryptoOK)
+            return rc;
+        out_off += use;
+        in += use;
+        in_len -= use;
+    }
+
+    if (in_len > 0) {
+        if (ctx->buf_len + in_len > sizeof(ctx->buf))
+            return CryptoErrInternal;
+        memcpy(ctx->buf + ctx->buf_len, in, in_len);
+        ctx->buf_len += in_len;
     }
 
     *written = out_off;

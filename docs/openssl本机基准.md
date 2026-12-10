@@ -101,8 +101,8 @@ OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `2
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **4712.6** | ~280（T 表） | AES-NI 8-way **~1500** |
-| AES-128-CBC | **1554.4** | ~210（T 表） | AES-NI **~1260** |
+| AES-128-ECB | **4712.6** | ~300（T 表） | AES-NI ECB8 asm + 流式批 **~3.5–4.0 GB/s** |
+| AES-128-CBC | **1554.4** | ~280（T 表） | AES-NI CBC asm **~1.5–1.7 GB/s** |
 | AES-128-CTR | **5061.5** | ~285（T 表） | AES-NI 全宽 CTR asm **~3250** |
 | AES-128-GCM | **5400.8** | ~30 | AES-NI CTR32+GHASH 同函数 **~3310** |
 | AES-256-GCM | **5281.3** | ~28 | AES-NI CTR32+GHASH 同函数 **~3150** |
@@ -148,7 +148,7 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. **SHA-256 不要拿软路径去比 OpenSSL 默认 1100+**：那是 SHA-NI。公平对照：纯软 **208 vs 112/137（C/BMI2 汇编）** 仍约 **0.5–0.7×**；SHA-NI **1117 vs 951** 约 **0.85×**。旧印象「SHA-512 已对齐」混用了不同快照；本表同次测量下 SHA-512 单流也约 **0.55×** OpenSSL。
 3. SM3：BMI2 汇编相对纯 C 约 **+26%**（79→100），逼近本机 OpenSSL SM3（112）。单流 only。
-4. AES：全宽 CTR + CTR32∥GHASH 同函数后 CTR≈**3.25 GB/s**、GCM≈**3.3 GB/s**；相对 OpenSSL 约 **1.6×**。剩余差距主要在 aesenc 与 pclmul 真正同窗交错及更宽流水。
+4. AES：CTR/GCM≈**3.2–3.3 GB/s**（约 OpenSSL **1.6×**）；ECB 流式批+asm≈**3.5–4.0 GB/s**（约 **1.2×**）；CBC 串行加密≈**1.5–1.7 GB/s**（逼近/持平本机 OpenSSL）。剩余差距主要在更宽 aesenc 流水与 GCM 同窗交错。
 5. SM4 流式 CTR 批处理后可超过本机 OpenSSL SM4；GCM 仍受软 GHASH 限制。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
 
@@ -183,3 +183,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | GHASH 多块改为未约化 256-bit 累加后单次 reduce；计数器 SIMD 填充；GCM≈1.2 GB/s |
 | 2026-12-10 | 自研 AES-NI CTR32 8 路汇编（`aesni_ctr32_x64.S`）；GCM≈2.4 GB/s |
 | 2026-12-10 | 全宽 CTR 8 路 + `cl_aesni_gcm_crypt8`（CTR32+GHASH 同函数，`aesni_ctr_gcm_x64.S`）；CTR≈3.25 GB/s、GCM≈3.3 GB/s |
+| 2026-12-10 | ECB/CBC：流式整块批处理 + `aesni_ecb_cbc_x64.S`；ECB≈3.5–4.0 GB/s、CBC≈1.5–1.7 GB/s |
