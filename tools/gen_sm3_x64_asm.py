@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generate SM3 x86-64 BMI2 assembly (self-authored, single-stream)."""
+"""Generate SM3 x86-64 BMI2 assembly (self-authored, single-stream).
+
+优化：rorx 旋转；消息扩展与压缩轮交错（每轮扩展一个 W[j+16]）。
+"""
 from pathlib import Path
 
 # Tj <<< (j % 32)
@@ -21,14 +24,29 @@ TJ = [
 A, B, C, D, E, F, G, H = (
     "r12d", "r13d", "r14d", "r15d", "ebx", "ebp", "esi", "edi"
 )
-# stack: W[68]*4=272, W1[64]*4=256 -> use W[68] then derive W1 on the fly in rounds
-# Simpler: W[68]=272, SAVE=32, ptrs
 W_BYTES = 272
 SAVE = 272
 LOC_STATE = 304
 LOC_DATA = 312
 LOC_N = 320
 FRAME = 336
+
+
+def emit_expand(e, j: int) -> None:
+    """W[j] = P1(W[j-16]^W[j-9]^rol(W[j-3],15)) ^ rol(W[j-13],7) ^ W[j-6]"""
+    e(f"    /* expand W[{j}] */")
+    e(f"    movl {(j - 16) * 4}(%rsp), %eax")
+    e(f"    xorl {(j - 9) * 4}(%rsp), %eax")
+    e(f"    rorxl $17, {(j - 3) * 4}(%rsp), %ecx")  # rol 15
+    e("    xorl %ecx, %eax")
+    e("    rorxl $17, %eax, %edx")  # rol 15 of x
+    e("    rorxl $9, %eax, %ecx")  # rol 23 of x
+    e("    xorl %edx, %eax")
+    e("    xorl %ecx, %eax")
+    e(f"    rorxl $25, {(j - 13) * 4}(%rsp), %ecx")  # rol 7
+    e("    xorl %ecx, %eax")
+    e(f"    xorl {(j - 6) * 4}(%rsp), %eax")
+    e(f"    movl %eax, {j * 4}(%rsp)")
 
 
 def main() -> None:
@@ -85,6 +103,7 @@ def main() -> None:
     e(f"    cmpq $1, {LOC_N}(%rsp)")
     e("    jbe 1f")
     e("    prefetcht0 64(%r8)")
+    e("    prefetcht0 128(%r8)")
     e("1:")
     for i, reg in enumerate([A, B, C, D, E, F, G, H]):
         e(f"    movl %{reg}, {SAVE + i * 4}(%rsp)")
@@ -94,52 +113,26 @@ def main() -> None:
         e("    bswapl %eax")
         e(f"    movl %eax, {i * 4}(%rsp)")
 
-    # expand W[16..67]
-    for j in range(16, 68):
-        # x = w[j-16] ^ w[j-9] ^ rol(w[j-3],15)
-        e(f"    movl {(j - 16) * 4}(%rsp), %eax")
-        e(f"    xorl {(j - 9) * 4}(%rsp), %eax")
-        e(f"    movl {(j - 3) * 4}(%rsp), %ecx")
-        e("    roll $15, %ecx")
-        e("    xorl %ecx, %eax")
-        # p1(x) = x ^ rol(x,15) ^ rol(x,23)
-        e("    movl %eax, %edx")
-        e("    roll $15, %edx")
-        e("    movl %eax, %ecx")
-        e("    roll $23, %ecx")
-        e("    xorl %edx, %eax")
-        e("    xorl %ecx, %eax")
-        # ^ rol(w[j-13],7) ^ w[j-6]
-        e(f"    movl {(j - 13) * 4}(%rsp), %ecx")
-        e("    roll $7, %ecx")
-        e("    xorl %ecx, %eax")
-        e(f"    xorl {(j - 6) * 4}(%rsp), %eax")
-        e(f"    movl %eax, {j * 4}(%rsp)")
-
     ra, rb, rc, rd, re, rf, rg, rh = A, B, C, D, E, F, G, H
 
-    def round_j(j: int, ff1: bool) -> None:
+    def emit_round(j: int, ff1: bool) -> None:
         nonlocal ra, rb, rc, rd, re, rf, rg, rh
-        # a12 = rol(a,12); ss1 = rol(a12+e+TJ[j],7); ss2 = ss1^a12
         e(f"    /* sm3 round {j} */")
-        e(f"    movl %{ra}, %eax")
-        e("    roll $12, %eax")
+        e(f"    rorxl $20, %{ra}, %eax")  # a12
         e(f"    movl %{re}, %ecx")
         e("    addl %eax, %ecx")
         e(f"    addl SM3_TJ+{j * 4}(%rip), %ecx")
-        e("    roll $7, %ecx")  # ss1 in ecx
+        e("    rorxl $25, %ecx, %ecx")  # ss1
         e("    movl %ecx, %edx")
-        e("    xorl %eax, %edx")  # ss2 in edx
+        e("    xorl %eax, %edx")  # ss2
         # w1 = w[j]^w[j+4]
         e(f"    movl {j * 4}(%rsp), %r9d")
         e(f"    xorl {(j + 4) * 4}(%rsp), %r9d")
-        # tt1 = FF(a,b,c) + d + ss2 + w1
         if not ff1:
             e(f"    movl %{ra}, %r10d")
             e(f"    xorl %{rb}, %r10d")
             e(f"    xorl %{rc}, %r10d")
         else:
-            # (a&b)|(a&c)|(b&c)
             e(f"    movl %{ra}, %r10d")
             e(f"    andl %{rb}, %r10d")
             e(f"    movl %{ra}, %eax")
@@ -151,13 +144,11 @@ def main() -> None:
         e(f"    addl %{rd}, %r10d")
         e("    addl %edx, %r10d")
         e("    addl %r9d, %r10d")  # tt1
-        # tt2 = GG(e,f,g) + h + ss1 + w[j]
         if not ff1:
             e(f"    movl %{re}, %r9d")
             e(f"    xorl %{rf}, %r9d")
             e(f"    xorl %{rg}, %r9d")
         else:
-            # (e&f)|(~e&g)
             e(f"    movl %{re}, %r9d")
             e(f"    andl %{rf}, %r9d")
             e(f"    movl %{re}, %eax")
@@ -167,33 +158,34 @@ def main() -> None:
         e(f"    addl %{rh}, %r9d")
         e("    addl %ecx, %r9d")
         e(f"    addl {j * 4}(%rsp), %r9d")  # tt2
-        # d=c; c=rol(b,9); b=a; a=tt1; h=g; g=rol(f,19); f=e; e=p0(tt2)
         e(f"    movl %{rc}, %{rd}")
-        e(f"    movl %{rb}, %eax")
-        e("    roll $9, %eax")
+        e(f"    rorxl $23, %{rb}, %eax")  # rol 9
         e(f"    movl %eax, %{rc}")
         e(f"    movl %{ra}, %{rb}")
         e(f"    movl %r10d, %{ra}")
         e(f"    movl %{rg}, %{rh}")
-        e(f"    movl %{rf}, %eax")
-        e("    roll $19, %eax")
+        e(f"    rorxl $13, %{rf}, %eax")  # rol 19
         e(f"    movl %eax, %{rg}")
         e(f"    movl %{re}, %{rf}")
-        # p0(tt2)= tt2 ^ rol(tt2,9) ^ rol(tt2,17)
-        e("    movl %r9d, %eax")
-        e("    roll $9, %eax")
-        e("    movl %r9d, %ecx")
-        e("    roll $17, %ecx")
+        # p0(tt2)
+        e("    rorxl $23, %r9d, %eax")  # rol 9
+        e("    rorxl $15, %r9d, %ecx")  # rol 17
         e("    xorl %eax, %r9d")
         e("    xorl %ecx, %r9d")
         e(f"    movl %r9d, %{re}")
 
-    for j in range(16):
-        round_j(j, False)
-    for j in range(16, 64):
-        round_j(j, True)
+    # rounds 0..51: interleave expand W[j+16]; rounds 52..63: rounds only
+    # Need W[j+4] available: for round j, W[0..j+4] must exist.
+    # After load W[0..15]: rounds 0..11 ok without expand.
+    # Round j (j>=0) can expand W[j+16] after round uses W[j] and W[j+4].
+    # Expanding W[16] during round 0: W[16] needs W[0],W[7],W[13],W[3],W[10] — all loaded. OK.
+    # For round j, after computing round, expand W[j+16] for j in 0..51.
 
-    # v ^= working
+    for j in range(64):
+        emit_round(j, j >= 16)
+        if j <= 51:
+            emit_expand(e, j + 16)
+
     for i, reg in enumerate([A, B, C, D, E, F, G, H]):
         e(f"    xorl {SAVE + i * 4}(%rsp), %{reg}")
     e(f"    addq $64, {LOC_DATA}(%rsp)")

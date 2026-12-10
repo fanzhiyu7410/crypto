@@ -33,17 +33,28 @@ static const uint8_t SM4_SBOX[256] = {
     0xd7, 0xcb, 0x39, 0x48
 };
 
-static uint32_t SM4_T0[256];
-static uint32_t SM4_T1[256];
-static uint32_t SM4_T2[256];
-static uint32_t SM4_T3[256];
-static int g_tables_ready;
-
 static uint32_t sm4_l_word(uint32_t b)
 {
     return b ^ cl_rotl32(b, 2) ^ cl_rotl32(b, 10) ^ cl_rotl32(b, 18) ^
            cl_rotl32(b, 24);
 }
+
+CL_INLINE uint32_t sm4_tau_l(uint32_t x)
+{
+    uint32_t t =
+        ((uint32_t)SM4_SBOX[(x >> 24) & 0xff] << 24) |
+        ((uint32_t)SM4_SBOX[(x >> 16) & 0xff] << 16) |
+        ((uint32_t)SM4_SBOX[(x >> 8) & 0xff] << 8) |
+        (uint32_t)SM4_SBOX[x & 0xff];
+    return sm4_l_word(t);
+}
+
+#if !(defined(__x86_64__) || defined(_M_X64))
+static uint32_t SM4_T0[256];
+static uint32_t SM4_T1[256];
+static uint32_t SM4_T2[256];
+static uint32_t SM4_T3[256];
+static int g_tables_ready;
 
 static void sm4_init_tables(void)
 {
@@ -66,16 +77,7 @@ CL_INLINE uint32_t sm4_t_fn(uint32_t x)
     return SM4_T0[(x >> 24) & 0xff] ^ SM4_T1[(x >> 16) & 0xff] ^
            SM4_T2[(x >> 8) & 0xff] ^ SM4_T3[x & 0xff];
 }
-
-CL_INLINE uint32_t sm4_tau_l(uint32_t x)
-{
-    uint32_t t =
-        ((uint32_t)SM4_SBOX[(x >> 24) & 0xff] << 24) |
-        ((uint32_t)SM4_SBOX[(x >> 16) & 0xff] << 16) |
-        ((uint32_t)SM4_SBOX[(x >> 8) & 0xff] << 8) |
-        (uint32_t)SM4_SBOX[x & 0xff];
-    return sm4_l_word(t);
-}
+#endif
 
 static void sm4_crypt1_scalar(const uint32_t rk[32], const uint8_t in[16],
                               uint8_t out[16])
@@ -102,6 +104,7 @@ static void sm4_crypt1_scalar(const uint32_t rk[32], const uint8_t in[16],
     cl_store_be32(out + 12, x0);
 }
 
+#if !(defined(__x86_64__) || defined(_M_X64))
 static void sm4_crypt1_ttable(const uint32_t rk[32], const uint8_t in[16],
                               uint8_t out[16])
 {
@@ -127,7 +130,6 @@ static void sm4_crypt1_ttable(const uint32_t rk[32], const uint8_t in[16],
     cl_store_be32(out + 12, x0);
 }
 
-#if !(defined(__x86_64__) || defined(_M_X64))
 /* 非 x64：C T 表 4/8 路 */
 static void sm4_crypt4(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
 {
@@ -206,20 +208,17 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
     }
 
 #if defined(__x86_64__) || defined(_M_X64)
-    if (nblocks >= 16u) {
-        while (i + 8u <= nblocks) {
-            cl_sm4_crypt8_asm(rk, in + i * 16, out + i * 16);
-            i += 8u;
-        }
+    while (i + 8u <= nblocks) {
+        cl_sm4_crypt8_asm(rk, in + i * 16, out + i * 16);
+        i += 8u;
     }
     while (i + 4u <= nblocks) {
         cl_sm4_crypt4_asm(rk, in + i * 16, out + i * 16);
         i += 4u;
     }
-    if (i < nblocks) {
-        sm4_init_tables();
-        for (; i < nblocks; i++)
-            sm4_crypt1_ttable(rk, in + i * 16, out + i * 16);
+    while (i < nblocks) {
+        cl_sm4_crypt1_asm(rk, in + i * 16, out + i * 16);
+        i++;
     }
 #else
     sm4_init_tables();

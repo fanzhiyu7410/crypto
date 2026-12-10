@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generate SM4 T-table x64 assembly (4-way / 8-way), self-authored."""
+"""Generate SM4 T-table x64 assembly (1/4/8-way), self-authored.
+
+优化：n 路逻辑旋转索引（每轮每块只回写 1 字）；1 路全寄存器展开。
+"""
 from pathlib import Path
 
 SM4_SBOX = [
@@ -58,7 +61,6 @@ def emit_table(e, name: str, vals: list[int]) -> None:
 
 
 def emit_t_fn_edx(e, dst: str) -> None:
-    """dst = T(edx); bases: r12=T0 r13=T1 r14=T2 r15=T3; clobbers eax."""
     e("    movzbl %dl, %eax")
     e(f"    movl (%r15,%rax,4), %{dst}")
     e("    movzbl %dh, %eax")
@@ -78,58 +80,6 @@ def emit_load_be4(e, ptr: str, off: int, regs: list[str]) -> None:
         e(f"    bswapl %{r}")
 
 
-def emit_crypt_n(e, n: int) -> None:
-    """
-    n-way SM4. rsi=rk, r11=in, rdi=out.
-    r12..r15 = T0..T3 bases (set by caller).
-    State on stack: x0[n], x1[n], x2[n], x3[n].
-    """
-    xoff = [0, n * 4, 2 * n * 4, 3 * n * 4]
-    st_bytes = ((4 * n * 4 + 15) // 16) * 16
-    e(f"    subq ${st_bytes}, %rsp")
-
-    for b in range(n):
-        regs = ["eax", "ebx", "ecx", "edx"]
-        emit_load_be4(e, "r11", b * 16, regs)
-        e(f"    movl %eax, {xoff[0] + b * 4}(%rsp)")
-        e(f"    movl %ebx, {xoff[1] + b * 4}(%rsp)")
-        e(f"    movl %ecx, {xoff[2] + b * 4}(%rsp)")
-        e(f"    movl %edx, {xoff[3] + b * 4}(%rsp)")
-
-    for rnd in range(32):
-        e(f"    movl {rnd * 4}(%rsi), %r8d")
-        for b in range(n):
-            e(f"    movl {xoff[1] + b * 4}(%rsp), %edx")
-            e(f"    xorl {xoff[2] + b * 4}(%rsp), %edx")
-            e(f"    xorl {xoff[3] + b * 4}(%rsp), %edx")
-            e("    xorl %r8d, %edx")
-            emit_t_fn_edx(e, "ecx")
-            e(f"    xorl {xoff[0] + b * 4}(%rsp), %ecx")
-            e(f"    movl {xoff[1] + b * 4}(%rsp), %eax")
-            e(f"    movl %eax, {xoff[0] + b * 4}(%rsp)")
-            e(f"    movl {xoff[2] + b * 4}(%rsp), %eax")
-            e(f"    movl %eax, {xoff[1] + b * 4}(%rsp)")
-            e(f"    movl {xoff[3] + b * 4}(%rsp), %eax")
-            e(f"    movl %eax, {xoff[2] + b * 4}(%rsp)")
-            e(f"    movl %ecx, {xoff[3] + b * 4}(%rsp)")
-
-    for b in range(n):
-        e(f"    movl {xoff[3] + b * 4}(%rsp), %eax")
-        e("    bswapl %eax")
-        e(f"    movl %eax, {b * 16}(%rdi)")
-        e(f"    movl {xoff[2] + b * 4}(%rsp), %eax")
-        e("    bswapl %eax")
-        e(f"    movl %eax, {b * 16 + 4}(%rdi)")
-        e(f"    movl {xoff[1] + b * 4}(%rsp), %eax")
-        e("    bswapl %eax")
-        e(f"    movl %eax, {b * 16 + 8}(%rdi)")
-        e(f"    movl {xoff[0] + b * 4}(%rsp), %eax")
-        e("    bswapl %eax")
-        e(f"    movl %eax, {b * 16 + 12}(%rdi)")
-
-    e(f"    addq ${st_bytes}, %rsp")
-
-
 def emit_load_t_bases(e) -> None:
     e("    leaq SM4_T0(%rip), %r12")
     e("    leaq SM4_T1(%rip), %r13")
@@ -137,10 +87,107 @@ def emit_load_t_bases(e) -> None:
     e("    leaq SM4_T3(%rip), %r15")
 
 
+def emit_crypt1(e, in_reg: str) -> None:
+    # 状态 ebx/ecx/ebp/r8d；T 结果必须落在非 eax 的临时寄存器（eax 被查表索引占用）
+    regs = ["ebx", "ecx", "ebp", "r8d"]
+    emit_load_be4(e, in_reg, 0, regs)
+    for rnd in range(32):
+        x0, x1, x2, x3 = regs
+        e(f"    movl {rnd * 4}(%rsi), %edx")
+        e(f"    xorl %{x1}, %edx")
+        e(f"    xorl %{x2}, %edx")
+        e(f"    xorl %{x3}, %edx")
+        emit_t_fn_edx(e, "r9d")
+        e(f"    xorl %{x0}, %r9d")
+        e(f"    movl %r9d, %{x0}")
+        regs = [regs[1], regs[2], regs[3], regs[0]]
+    for i, r in enumerate([regs[3], regs[2], regs[1], regs[0]]):
+        e(f"    movl %{r}, %eax")
+        e("    bswapl %eax")
+        e(f"    movl %eax, {i * 4}(%rdi)")
+
+
+def emit_crypt_n(e, n: int) -> None:
+    st_bytes = ((4 * n * 4 + 15) // 16) * 16
+    e(f"    subq ${st_bytes}, %rsp")
+    for b in range(n):
+        tmps = ["eax", "ebx", "ecx", "edx"]
+        emit_load_be4(e, "r11", b * 16, tmps)
+        e(f"    movl %eax, {0 * n * 4 + b * 4}(%rsp)")
+        e(f"    movl %ebx, {1 * n * 4 + b * 4}(%rsp)")
+        e(f"    movl %ecx, {2 * n * 4 + b * 4}(%rsp)")
+        e(f"    movl %edx, {3 * n * 4 + b * 4}(%rsp)")
+
+    idx = [0, 1, 2, 3]
+    for rnd in range(32):
+        e(f"    movl {rnd * 4}(%rsi), %r8d")
+        for b in range(n):
+            i0, i1, i2, i3 = idx
+            e(f"    movl {i1 * n * 4 + b * 4}(%rsp), %edx")
+            e(f"    xorl {i2 * n * 4 + b * 4}(%rsp), %edx")
+            e(f"    xorl {i3 * n * 4 + b * 4}(%rsp), %edx")
+            e("    xorl %r8d, %edx")
+            emit_t_fn_edx(e, "ecx")
+            e(f"    xorl {i0 * n * 4 + b * 4}(%rsp), %ecx")
+            e(f"    movl %ecx, {i0 * n * 4 + b * 4}(%rsp)")
+        idx = [idx[1], idx[2], idx[3], idx[0]]
+
+    for b in range(n):
+        for oi, li in enumerate([idx[3], idx[2], idx[1], idx[0]]):
+            e(f"    movl {li * n * 4 + b * 4}(%rsp), %eax")
+            e("    bswapl %eax")
+            e(f"    movl %eax, {b * 16 + oi * 4}(%rdi)")
+    e(f"    addq ${st_bytes}, %rsp")
+
+
+def emit_fn(e, name: str, n: int, win64: bool) -> None:
+    e(f".globl {name}")
+    if win64:
+        e(f".def {name}; .scl 2; .type 32; .endef")
+    else:
+        e(f".type {name}, @function")
+    e(f"{name}:")
+    if win64:
+        for r in ["rbx", "rsi", "rdi", "rbp", "r12", "r13", "r14", "r15"]:
+            e(f"    pushq %{r}")
+        e("    movq %rcx, %rsi")
+        if n == 1:
+            e("    movq %r8, %rdi")
+            emit_load_t_bases(e)
+            emit_crypt1(e, "rdx")
+        else:
+            e("    movq %rdx, %r11")
+            e("    movq %r8, %rdi")
+            emit_load_t_bases(e)
+            emit_crypt_n(e, n)
+        for r in ["r15", "r14", "r13", "r12", "rbp", "rdi", "rsi", "rbx"]:
+            e(f"    popq %{r}")
+    else:
+        for r in ["rbx", "rbp", "r12", "r13", "r14", "r15"]:
+            e(f"    pushq %{r}")
+        e("    movq %rdi, %rax")
+        e("    movq %rsi, %r11")
+        e("    movq %rdx, %rdi")
+        e("    movq %rax, %rsi")
+        emit_load_t_bases(e)
+        if n == 1:
+            emit_crypt1(e, "r11")
+        else:
+            emit_crypt_n(e, n)
+        for r in ["r15", "r14", "r13", "r12", "rbp", "rbx"]:
+            e(f"    popq %{r}")
+    e("    ret")
+
+
 def main() -> None:
     t0, t1, t2, t3 = build_tables()
     out: list[str] = []
     e = out.append
+    fns = [
+        ("cl_sm4_crypt1_asm", 1),
+        ("cl_sm4_crypt4_asm", 4),
+        ("cl_sm4_crypt8_asm", 8),
+    ]
 
     e("/* cryptolib SM4 T-table x64 (self-authored) */")
     e("#if defined(__x86_64__) || defined(_M_X64)")
@@ -158,54 +205,11 @@ def main() -> None:
     e(".p2align 5")
 
     e("#if defined(_WIN64) || defined(__CYGWIN__)")
-    for n, name in [(4, "cl_sm4_crypt4_asm"), (8, "cl_sm4_crypt8_asm")]:
-        e(f".globl {name}")
-        e(f".def {name}; .scl 2; .type 32; .endef")
-        e(f"{name}:")
-        e("    /* rcx=rk rdx=in r8=out */")
-        e("    pushq %rbx")
-        e("    pushq %rsi")
-        e("    pushq %rdi")
-        e("    pushq %r12")
-        e("    pushq %r13")
-        e("    pushq %r14")
-        e("    pushq %r15")
-        e("    movq %rcx, %rsi")
-        e("    movq %rdx, %r11")
-        e("    movq %r8, %rdi")
-        emit_load_t_bases(e)
-        emit_crypt_n(e, n)
-        e("    popq %r15")
-        e("    popq %r14")
-        e("    popq %r13")
-        e("    popq %r12")
-        e("    popq %rdi")
-        e("    popq %rsi")
-        e("    popq %rbx")
-        e("    ret")
+    for name, n in fns:
+        emit_fn(e, name, n, True)
     e("#else")
-    for n, name in [(4, "cl_sm4_crypt4_asm"), (8, "cl_sm4_crypt8_asm")]:
-        e(f".globl {name}")
-        e(f".type {name}, @function")
-        e(f"{name}:")
-        e("    /* rdi=rk rsi=in rdx=out */")
-        e("    pushq %rbx")
-        e("    pushq %r12")
-        e("    pushq %r13")
-        e("    pushq %r14")
-        e("    pushq %r15")
-        e("    movq %rdi, %rax")
-        e("    movq %rsi, %r11")
-        e("    movq %rdx, %rdi")
-        e("    movq %rax, %rsi")
-        emit_load_t_bases(e)
-        emit_crypt_n(e, n)
-        e("    popq %r15")
-        e("    popq %r14")
-        e("    popq %r13")
-        e("    popq %r12")
-        e("    popq %rbx")
-        e("    ret")
+    for name, n in fns:
+        emit_fn(e, name, n, False)
     e("#endif")
     e("#endif")
     e("#endif")

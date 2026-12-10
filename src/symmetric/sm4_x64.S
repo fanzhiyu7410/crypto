@@ -273,13 +273,603 @@ SM4_T3:
 .text
 .p2align 5
 #if defined(_WIN64) || defined(__CYGWIN__)
-.globl cl_sm4_crypt4_asm
-.def cl_sm4_crypt4_asm; .scl 2; .type 32; .endef
-cl_sm4_crypt4_asm:
-    /* rcx=rk rdx=in r8=out */
+.globl cl_sm4_crypt1_asm
+.def cl_sm4_crypt1_asm; .scl 2; .type 32; .endef
+cl_sm4_crypt1_asm:
     pushq %rbx
     pushq %rsi
     pushq %rdi
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rcx, %rsi
+    movq %r8, %rdi
+    leaq SM4_T0(%rip), %r12
+    leaq SM4_T1(%rip), %r13
+    leaq SM4_T2(%rip), %r14
+    leaq SM4_T3(%rip), %r15
+    movl 0(%rdx), %ebx
+    bswapl %ebx
+    movl 4(%rdx), %ecx
+    bswapl %ecx
+    movl 8(%rdx), %ebp
+    bswapl %ebp
+    movl 12(%rdx), %r8d
+    bswapl %r8d
+    movl 0(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 4(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 8(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 12(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 16(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 20(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 24(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 28(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 32(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 36(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 40(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 44(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 48(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 52(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 56(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 60(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 64(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 68(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 72(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 76(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 80(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 84(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 88(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 92(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 96(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 100(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 104(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 108(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 112(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 116(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 120(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 124(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl %r8d, %eax
+    bswapl %eax
+    movl %eax, 0(%rdi)
+    movl %ebp, %eax
+    bswapl %eax
+    movl %eax, 4(%rdi)
+    movl %ecx, %eax
+    bswapl %eax
+    movl %eax, 8(%rdi)
+    movl %ebx, %eax
+    bswapl %eax
+    movl %eax, 12(%rdi)
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rdi
+    popq %rsi
+    popq %rbx
+    ret
+.globl cl_sm4_crypt4_asm
+.def cl_sm4_crypt4_asm; .scl 2; .type 32; .endef
+cl_sm4_crypt4_asm:
+    pushq %rbx
+    pushq %rsi
+    pushq %rdi
+    pushq %rbp
     pushq %r12
     pushq %r13
     pushq %r14
@@ -357,13 +947,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -380,13 +964,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -403,13 +981,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -426,17 +998,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 4(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -449,17 +1015,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -472,17 +1032,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -495,17 +1049,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -518,18 +1066,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 8(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -542,17 +1084,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -565,17 +1101,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -588,17 +1118,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -611,18 +1135,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 12(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -635,17 +1153,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -658,17 +1170,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -681,17 +1187,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -704,13 +1204,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 16(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -729,13 +1223,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -752,13 +1240,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -775,13 +1257,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -798,17 +1274,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 20(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -821,17 +1291,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -844,17 +1308,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -867,17 +1325,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -890,18 +1342,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 24(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -914,17 +1360,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -937,17 +1377,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -960,17 +1394,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -983,18 +1411,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 28(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1007,17 +1429,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1030,17 +1446,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1053,17 +1463,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1076,13 +1480,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 32(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -1101,13 +1499,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -1124,13 +1516,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -1147,13 +1533,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -1170,17 +1550,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 36(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1193,17 +1567,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1216,17 +1584,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1239,17 +1601,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1262,18 +1618,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 40(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1286,17 +1636,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1309,17 +1653,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1332,17 +1670,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1355,18 +1687,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 44(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1379,17 +1705,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1402,17 +1722,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1425,17 +1739,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1448,13 +1756,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 48(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -1473,13 +1775,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -1496,13 +1792,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -1519,13 +1809,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -1542,17 +1826,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 52(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1565,17 +1843,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1588,17 +1860,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1611,17 +1877,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1634,18 +1894,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 56(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1658,17 +1912,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1681,17 +1929,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1704,17 +1946,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1727,18 +1963,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 60(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1751,17 +1981,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1774,17 +1998,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1797,17 +2015,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1820,13 +2032,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 64(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -1845,13 +2051,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -1868,13 +2068,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -1891,13 +2085,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -1914,17 +2102,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 68(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1937,17 +2119,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1960,17 +2136,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -1983,17 +2153,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2006,18 +2170,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 72(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2030,17 +2188,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2053,17 +2205,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2076,17 +2222,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2099,18 +2239,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 76(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2123,17 +2257,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2146,17 +2274,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2169,17 +2291,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2192,13 +2308,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 80(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -2217,13 +2327,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -2240,13 +2344,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -2263,13 +2361,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -2286,17 +2378,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 84(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2309,17 +2395,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2332,17 +2412,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2355,17 +2429,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2378,18 +2446,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 88(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2402,17 +2464,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2425,17 +2481,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2448,17 +2498,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2471,18 +2515,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 92(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2495,17 +2533,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2518,17 +2550,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2541,17 +2567,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2564,13 +2584,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 96(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -2589,13 +2603,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -2612,13 +2620,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -2635,13 +2637,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -2658,17 +2654,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 100(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2681,17 +2671,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2704,17 +2688,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2727,17 +2705,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2750,18 +2722,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 104(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2774,17 +2740,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2797,17 +2757,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2820,17 +2774,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2843,18 +2791,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 108(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2867,17 +2809,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2890,17 +2826,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2913,17 +2843,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -2936,13 +2860,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 112(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -2961,13 +2879,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -2984,13 +2896,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -3007,13 +2913,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -3030,17 +2930,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 116(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3053,17 +2947,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3076,17 +2964,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3099,17 +2981,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3122,18 +2998,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 120(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3146,17 +3016,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3169,17 +3033,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3192,17 +3050,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3215,18 +3067,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 124(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3239,17 +3085,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3262,17 +3102,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3285,17 +3119,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3308,13 +3136,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 48(%rsp), %eax
     bswapl %eax
@@ -3369,6 +3191,7 @@ cl_sm4_crypt4_asm:
     popq %r14
     popq %r13
     popq %r12
+    popq %rbp
     popq %rdi
     popq %rsi
     popq %rbx
@@ -3376,10 +3199,10 @@ cl_sm4_crypt4_asm:
 .globl cl_sm4_crypt8_asm
 .def cl_sm4_crypt8_asm; .scl 2; .type 32; .endef
 cl_sm4_crypt8_asm:
-    /* rcx=rk rdx=in r8=out */
     pushq %rbx
     pushq %rsi
     pushq %rdi
+    pushq %rbp
     pushq %r12
     pushq %r13
     pushq %r14
@@ -3505,13 +3328,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -3528,13 +3345,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -3551,13 +3362,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -3574,13 +3379,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -3597,13 +3396,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -3620,13 +3413,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -3643,13 +3430,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -3666,17 +3447,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 4(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3689,17 +3464,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3712,17 +3481,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3735,17 +3498,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3758,17 +3515,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3781,17 +3532,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3804,17 +3549,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3827,17 +3566,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3850,18 +3583,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 8(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3874,17 +3601,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3897,17 +3618,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3920,17 +3635,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3943,17 +3652,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3966,17 +3669,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -3989,17 +3686,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4012,17 +3703,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4035,18 +3720,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 12(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4059,17 +3738,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4082,17 +3755,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4105,17 +3772,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4128,17 +3789,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4151,17 +3806,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4174,17 +3823,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4197,17 +3840,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4220,13 +3857,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 16(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -4245,13 +3876,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -4268,13 +3893,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -4291,13 +3910,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -4314,13 +3927,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -4337,13 +3944,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -4360,13 +3961,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -4383,13 +3978,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -4406,17 +3995,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 20(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4429,17 +4012,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4452,17 +4029,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4475,17 +4046,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4498,17 +4063,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4521,17 +4080,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4544,17 +4097,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4567,17 +4114,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4590,18 +4131,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 24(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4614,17 +4149,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4637,17 +4166,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4660,17 +4183,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4683,17 +4200,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4706,17 +4217,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4729,17 +4234,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4752,17 +4251,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4775,18 +4268,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 28(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4799,17 +4286,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4822,17 +4303,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4845,17 +4320,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4868,17 +4337,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4891,17 +4354,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4914,17 +4371,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4937,17 +4388,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -4960,13 +4405,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 32(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -4985,13 +4424,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -5008,13 +4441,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -5031,13 +4458,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -5054,13 +4475,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -5077,13 +4492,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -5100,13 +4509,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -5123,13 +4526,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -5146,17 +4543,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 36(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5169,17 +4560,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5192,17 +4577,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5215,17 +4594,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5238,17 +4611,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5261,17 +4628,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5284,17 +4645,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5307,17 +4662,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5330,18 +4679,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 40(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5354,17 +4697,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5377,17 +4714,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5400,17 +4731,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5423,17 +4748,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5446,17 +4765,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5469,17 +4782,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5492,17 +4799,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5515,18 +4816,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 44(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5539,17 +4834,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5562,17 +4851,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5585,17 +4868,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5608,17 +4885,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5631,17 +4902,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5654,17 +4919,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5677,17 +4936,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5700,13 +4953,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 48(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -5725,13 +4972,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -5748,13 +4989,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -5771,13 +5006,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -5794,13 +5023,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -5817,13 +5040,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -5840,13 +5057,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -5863,13 +5074,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -5886,17 +5091,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 52(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5909,17 +5108,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5932,17 +5125,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5955,17 +5142,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -5978,17 +5159,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6001,17 +5176,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6024,17 +5193,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6047,17 +5210,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6070,18 +5227,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 56(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6094,17 +5245,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6117,17 +5262,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6140,17 +5279,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6163,17 +5296,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6186,17 +5313,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6209,17 +5330,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6232,17 +5347,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6255,18 +5364,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 60(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6279,17 +5382,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6302,17 +5399,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6325,17 +5416,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6348,17 +5433,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6371,17 +5450,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6394,17 +5467,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6417,17 +5484,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6440,13 +5501,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 64(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -6465,13 +5520,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -6488,13 +5537,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -6511,13 +5554,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -6534,13 +5571,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -6557,13 +5588,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -6580,13 +5605,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -6603,13 +5622,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -6626,17 +5639,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 68(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6649,17 +5656,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6672,17 +5673,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6695,17 +5690,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6718,17 +5707,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6741,17 +5724,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6764,17 +5741,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6787,17 +5758,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6810,18 +5775,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 72(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6834,17 +5793,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6857,17 +5810,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6880,17 +5827,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6903,17 +5844,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6926,17 +5861,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6949,17 +5878,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6972,17 +5895,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -6995,18 +5912,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 76(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7019,17 +5930,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7042,17 +5947,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7065,17 +5964,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7088,17 +5981,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7111,17 +5998,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7134,17 +6015,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7157,17 +6032,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7180,13 +6049,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 80(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -7205,13 +6068,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -7228,13 +6085,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -7251,13 +6102,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -7274,13 +6119,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -7297,13 +6136,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -7320,13 +6153,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -7343,13 +6170,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -7366,17 +6187,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 84(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7389,17 +6204,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7412,17 +6221,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7435,17 +6238,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7458,17 +6255,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7481,17 +6272,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7504,17 +6289,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7527,17 +6306,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7550,18 +6323,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 88(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7574,17 +6341,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7597,17 +6358,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7620,17 +6375,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7643,17 +6392,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7666,17 +6409,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7689,17 +6426,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7712,17 +6443,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7735,18 +6460,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 92(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7759,17 +6478,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7782,17 +6495,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7805,17 +6512,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7828,17 +6529,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7851,17 +6546,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7874,17 +6563,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7897,17 +6580,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -7920,13 +6597,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 96(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -7945,13 +6616,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -7968,13 +6633,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -7991,13 +6650,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -8014,13 +6667,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -8037,13 +6684,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -8060,13 +6701,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -8083,13 +6718,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -8106,17 +6735,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 100(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8129,17 +6752,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8152,17 +6769,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8175,17 +6786,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8198,17 +6803,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8221,17 +6820,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8244,17 +6837,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8267,17 +6854,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8290,18 +6871,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 104(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8314,17 +6889,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8337,17 +6906,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8360,17 +6923,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8383,17 +6940,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8406,17 +6957,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8429,17 +6974,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8452,17 +6991,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8475,18 +7008,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 108(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8499,17 +7026,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8522,17 +7043,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8545,17 +7060,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8568,17 +7077,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8591,17 +7094,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8614,17 +7111,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8637,17 +7128,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8660,13 +7145,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 112(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -8685,13 +7164,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -8708,13 +7181,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -8731,13 +7198,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -8754,13 +7215,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -8777,13 +7232,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -8800,13 +7249,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -8823,13 +7266,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -8846,17 +7283,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 116(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8869,17 +7300,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8892,17 +7317,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8915,17 +7334,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8938,17 +7351,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8961,17 +7368,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -8984,17 +7385,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9007,17 +7402,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9030,18 +7419,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 120(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9054,17 +7437,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9077,17 +7454,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9100,17 +7471,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9123,17 +7488,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9146,17 +7505,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9169,17 +7522,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9192,17 +7539,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9215,18 +7556,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 124(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9239,17 +7574,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9262,17 +7591,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9285,17 +7608,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9308,17 +7625,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9331,17 +7642,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9354,17 +7659,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9377,17 +7676,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9400,13 +7693,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 96(%rsp), %eax
     bswapl %eax
@@ -9509,16 +7796,605 @@ cl_sm4_crypt8_asm:
     popq %r14
     popq %r13
     popq %r12
+    popq %rbp
     popq %rdi
     popq %rsi
     popq %rbx
     ret
 #else
+.globl cl_sm4_crypt1_asm
+.type cl_sm4_crypt1_asm, @function
+cl_sm4_crypt1_asm:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rdi, %rax
+    movq %rsi, %r11
+    movq %rdx, %rdi
+    movq %rax, %rsi
+    leaq SM4_T0(%rip), %r12
+    leaq SM4_T1(%rip), %r13
+    leaq SM4_T2(%rip), %r14
+    leaq SM4_T3(%rip), %r15
+    movl 0(%r11), %ebx
+    bswapl %ebx
+    movl 4(%r11), %ecx
+    bswapl %ecx
+    movl 8(%r11), %ebp
+    bswapl %ebp
+    movl 12(%r11), %r8d
+    bswapl %r8d
+    movl 0(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 4(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 8(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 12(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 16(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 20(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 24(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 28(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 32(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 36(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 40(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 44(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 48(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 52(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 56(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 60(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 64(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 68(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 72(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 76(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 80(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 84(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 88(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 92(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 96(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 100(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 104(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 108(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl 112(%rsi), %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebx, %r9d
+    movl %r9d, %ebx
+    movl 116(%rsi), %edx
+    xorl %ebp, %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ecx, %r9d
+    movl %r9d, %ecx
+    movl 120(%rsi), %edx
+    xorl %r8d, %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %ebp, %r9d
+    movl %r9d, %ebp
+    movl 124(%rsi), %edx
+    xorl %ebx, %edx
+    xorl %ecx, %edx
+    xorl %ebp, %edx
+    movzbl %dl, %eax
+    movl (%r15,%rax,4), %r9d
+    movzbl %dh, %eax
+    xorl (%r14,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $16, %eax
+    movzbl %al, %eax
+    xorl (%r13,%rax,4), %r9d
+    movl %edx, %eax
+    shrl $24, %eax
+    xorl (%r12,%rax,4), %r9d
+    xorl %r8d, %r9d
+    movl %r9d, %r8d
+    movl %r8d, %eax
+    bswapl %eax
+    movl %eax, 0(%rdi)
+    movl %ebp, %eax
+    bswapl %eax
+    movl %eax, 4(%rdi)
+    movl %ecx, %eax
+    bswapl %eax
+    movl %eax, 8(%rdi)
+    movl %ebx, %eax
+    bswapl %eax
+    movl %eax, 12(%rdi)
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    ret
 .globl cl_sm4_crypt4_asm
 .type cl_sm4_crypt4_asm, @function
 cl_sm4_crypt4_asm:
-    /* rdi=rk rsi=in rdx=out */
     pushq %rbx
+    pushq %rbp
     pushq %r12
     pushq %r13
     pushq %r14
@@ -9597,13 +8473,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -9620,13 +8490,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -9643,13 +8507,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -9666,17 +8524,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 4(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9689,17 +8541,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9712,17 +8558,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9735,17 +8575,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9758,18 +8592,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 8(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9782,17 +8610,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9805,17 +8627,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9828,17 +8644,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9851,18 +8661,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 12(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9875,17 +8679,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9898,17 +8696,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9921,17 +8713,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -9944,13 +8730,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 16(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -9969,13 +8749,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -9992,13 +8766,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -10015,13 +8783,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -10038,17 +8800,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 20(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10061,17 +8817,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10084,17 +8834,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10107,17 +8851,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10130,18 +8868,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 24(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10154,17 +8886,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10177,17 +8903,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10200,17 +8920,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10223,18 +8937,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 28(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10247,17 +8955,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10270,17 +8972,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10293,17 +8989,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10316,13 +9006,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 32(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -10341,13 +9025,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -10364,13 +9042,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -10387,13 +9059,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -10410,17 +9076,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 36(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10433,17 +9093,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10456,17 +9110,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10479,17 +9127,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10502,18 +9144,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 40(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10526,17 +9162,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10549,17 +9179,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10572,17 +9196,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10595,18 +9213,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 44(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10619,17 +9231,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10642,17 +9248,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10665,17 +9265,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10688,13 +9282,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 48(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -10713,13 +9301,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -10736,13 +9318,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -10759,13 +9335,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -10782,17 +9352,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 52(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10805,17 +9369,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10828,17 +9386,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10851,17 +9403,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10874,18 +9420,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 56(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10898,17 +9438,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10921,17 +9455,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10944,17 +9472,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10967,18 +9489,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 60(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -10991,17 +9507,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11014,17 +9524,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11037,17 +9541,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11060,13 +9558,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 64(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -11085,13 +9577,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -11108,13 +9594,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -11131,13 +9611,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -11154,17 +9628,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 68(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11177,17 +9645,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11200,17 +9662,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11223,17 +9679,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11246,18 +9696,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 72(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11270,17 +9714,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11293,17 +9731,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11316,17 +9748,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11339,18 +9765,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 76(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11363,17 +9783,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11386,17 +9800,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11409,17 +9817,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11432,13 +9834,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 80(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -11457,13 +9853,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -11480,13 +9870,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -11503,13 +9887,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -11526,17 +9904,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 84(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11549,17 +9921,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11572,17 +9938,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11595,17 +9955,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11618,18 +9972,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 88(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11642,17 +9990,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11665,17 +10007,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11688,17 +10024,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11711,18 +10041,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 92(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11735,17 +10059,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11758,17 +10076,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11781,17 +10093,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11804,13 +10110,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 96(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -11829,13 +10129,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -11852,13 +10146,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -11875,13 +10163,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -11898,17 +10180,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 100(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11921,17 +10197,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11944,17 +10214,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11967,17 +10231,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -11990,18 +10248,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 104(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12014,17 +10266,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12037,17 +10283,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12060,17 +10300,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12083,18 +10317,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 108(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12107,17 +10335,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12130,17 +10352,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12153,17 +10369,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12176,13 +10386,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 112(%rsi), %r8d
     movl 16(%rsp), %edx
@@ -12201,13 +10405,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
+    movl %ecx, 0(%rsp)
     movl 20(%rsp), %edx
     xorl 36(%rsp), %edx
     xorl 52(%rsp), %edx
@@ -12224,13 +10422,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
+    movl %ecx, 4(%rsp)
     movl 24(%rsp), %edx
     xorl 40(%rsp), %edx
     xorl 56(%rsp), %edx
@@ -12247,13 +10439,7 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
+    movl %ecx, 8(%rsp)
     movl 28(%rsp), %edx
     xorl 44(%rsp), %edx
     xorl 60(%rsp), %edx
@@ -12270,17 +10456,11 @@ cl_sm4_crypt4_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    movl %ecx, 12(%rsp)
     movl 116(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
+    movl 32(%rsp), %edx
     xorl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12293,17 +10473,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
+    xorl 16(%rsp), %ecx
+    movl %ecx, 16(%rsp)
+    movl 36(%rsp), %edx
     xorl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12316,17 +10490,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
+    xorl 20(%rsp), %ecx
+    movl %ecx, 20(%rsp)
+    movl 40(%rsp), %edx
     xorl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12339,17 +10507,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
+    xorl 24(%rsp), %ecx
+    movl %ecx, 24(%rsp)
+    movl 44(%rsp), %edx
     xorl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12362,18 +10524,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 28(%rsp), %ecx
+    movl %ecx, 28(%rsp)
     movl 120(%rsi), %r8d
-    movl 16(%rsp), %edx
-    xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
+    movl 48(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12386,17 +10542,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
-    xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 52(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12409,17 +10559,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
-    xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 56(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12432,17 +10576,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
-    xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 60(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12455,18 +10593,12 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl %ecx, 60(%rsp)
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
     movl 124(%rsi), %r8d
-    movl 16(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl 32(%rsp), %edx
-    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12479,17 +10611,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 16(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 32(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 48(%rsp), %eax
-    movl %eax, 32(%rsp)
+    xorl 48(%rsp), %ecx
     movl %ecx, 48(%rsp)
-    movl 20(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl 36(%rsp), %edx
-    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12502,17 +10628,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 20(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 36(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 52(%rsp), %eax
-    movl %eax, 36(%rsp)
+    xorl 52(%rsp), %ecx
     movl %ecx, 52(%rsp)
-    movl 24(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl 40(%rsp), %edx
-    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12525,17 +10645,11 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 24(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 40(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 56(%rsp), %eax
-    movl %eax, 40(%rsp)
+    xorl 56(%rsp), %ecx
     movl %ecx, 56(%rsp)
-    movl 28(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl 44(%rsp), %edx
-    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12548,13 +10662,7 @@ cl_sm4_crypt4_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 28(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 44(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 60(%rsp), %eax
-    movl %eax, 44(%rsp)
+    xorl 60(%rsp), %ecx
     movl %ecx, 60(%rsp)
     movl 48(%rsp), %eax
     bswapl %eax
@@ -12609,13 +10717,14 @@ cl_sm4_crypt4_asm:
     popq %r14
     popq %r13
     popq %r12
+    popq %rbp
     popq %rbx
     ret
 .globl cl_sm4_crypt8_asm
 .type cl_sm4_crypt8_asm, @function
 cl_sm4_crypt8_asm:
-    /* rdi=rk rsi=in rdx=out */
     pushq %rbx
+    pushq %rbp
     pushq %r12
     pushq %r13
     pushq %r14
@@ -12742,13 +10851,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -12765,13 +10868,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -12788,13 +10885,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -12811,13 +10902,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -12834,13 +10919,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -12857,13 +10936,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -12880,13 +10953,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -12903,17 +10970,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 4(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12926,17 +10987,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12949,17 +11004,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12972,17 +11021,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -12995,17 +11038,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13018,17 +11055,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13041,17 +11072,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13064,17 +11089,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13087,18 +11106,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 8(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13111,17 +11124,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13134,17 +11141,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13157,17 +11158,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13180,17 +11175,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13203,17 +11192,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13226,17 +11209,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13249,17 +11226,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13272,18 +11243,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 12(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13296,17 +11261,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13319,17 +11278,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13342,17 +11295,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13365,17 +11312,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13388,17 +11329,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13411,17 +11346,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13434,17 +11363,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13457,13 +11380,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 16(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -13482,13 +11399,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -13505,13 +11416,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -13528,13 +11433,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -13551,13 +11450,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -13574,13 +11467,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -13597,13 +11484,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -13620,13 +11501,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -13643,17 +11518,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 20(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13666,17 +11535,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13689,17 +11552,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13712,17 +11569,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13735,17 +11586,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13758,17 +11603,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13781,17 +11620,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13804,17 +11637,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13827,18 +11654,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 24(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13851,17 +11672,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13874,17 +11689,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13897,17 +11706,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13920,17 +11723,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13943,17 +11740,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13966,17 +11757,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -13989,17 +11774,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14012,18 +11791,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 28(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14036,17 +11809,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14059,17 +11826,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14082,17 +11843,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14105,17 +11860,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14128,17 +11877,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14151,17 +11894,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14174,17 +11911,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14197,13 +11928,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 32(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -14222,13 +11947,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -14245,13 +11964,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -14268,13 +11981,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -14291,13 +11998,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -14314,13 +12015,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -14337,13 +12032,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -14360,13 +12049,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -14383,17 +12066,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 36(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14406,17 +12083,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14429,17 +12100,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14452,17 +12117,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14475,17 +12134,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14498,17 +12151,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14521,17 +12168,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14544,17 +12185,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14567,18 +12202,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 40(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14591,17 +12220,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14614,17 +12237,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14637,17 +12254,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14660,17 +12271,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14683,17 +12288,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14706,17 +12305,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14729,17 +12322,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14752,18 +12339,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 44(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14776,17 +12357,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14799,17 +12374,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14822,17 +12391,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14845,17 +12408,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14868,17 +12425,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14891,17 +12442,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14914,17 +12459,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -14937,13 +12476,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 48(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -14962,13 +12495,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -14985,13 +12512,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -15008,13 +12529,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -15031,13 +12546,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -15054,13 +12563,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -15077,13 +12580,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -15100,13 +12597,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -15123,17 +12614,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 52(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15146,17 +12631,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15169,17 +12648,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15192,17 +12665,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15215,17 +12682,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15238,17 +12699,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15261,17 +12716,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15284,17 +12733,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15307,18 +12750,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 56(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15331,17 +12768,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15354,17 +12785,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15377,17 +12802,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15400,17 +12819,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15423,17 +12836,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15446,17 +12853,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15469,17 +12870,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15492,18 +12887,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 60(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15516,17 +12905,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15539,17 +12922,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15562,17 +12939,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15585,17 +12956,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15608,17 +12973,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15631,17 +12990,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15654,17 +13007,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15677,13 +13024,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 64(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -15702,13 +13043,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -15725,13 +13060,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -15748,13 +13077,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -15771,13 +13094,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -15794,13 +13111,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -15817,13 +13128,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -15840,13 +13145,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -15863,17 +13162,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 68(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15886,17 +13179,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15909,17 +13196,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15932,17 +13213,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15955,17 +13230,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -15978,17 +13247,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16001,17 +13264,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16024,17 +13281,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16047,18 +13298,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 72(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16071,17 +13316,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16094,17 +13333,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16117,17 +13350,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16140,17 +13367,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16163,17 +13384,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16186,17 +13401,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16209,17 +13418,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16232,18 +13435,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 76(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16256,17 +13453,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16279,17 +13470,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16302,17 +13487,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16325,17 +13504,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16348,17 +13521,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16371,17 +13538,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16394,17 +13555,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16417,13 +13572,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 80(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -16442,13 +13591,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -16465,13 +13608,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -16488,13 +13625,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -16511,13 +13642,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -16534,13 +13659,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -16557,13 +13676,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -16580,13 +13693,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -16603,17 +13710,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 84(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16626,17 +13727,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16649,17 +13744,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16672,17 +13761,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16695,17 +13778,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16718,17 +13795,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16741,17 +13812,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16764,17 +13829,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16787,18 +13846,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 88(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16811,17 +13864,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16834,17 +13881,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16857,17 +13898,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16880,17 +13915,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16903,17 +13932,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16926,17 +13949,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16949,17 +13966,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16972,18 +13983,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 92(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -16996,17 +14001,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17019,17 +14018,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17042,17 +14035,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17065,17 +14052,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17088,17 +14069,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17111,17 +14086,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17134,17 +14103,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17157,13 +14120,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 96(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -17182,13 +14139,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -17205,13 +14156,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -17228,13 +14173,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -17251,13 +14190,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -17274,13 +14207,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -17297,13 +14224,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -17320,13 +14241,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -17343,17 +14258,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 100(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17366,17 +14275,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17389,17 +14292,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17412,17 +14309,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17435,17 +14326,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17458,17 +14343,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17481,17 +14360,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17504,17 +14377,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17527,18 +14394,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 104(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17551,17 +14412,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17574,17 +14429,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17597,17 +14446,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17620,17 +14463,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17643,17 +14480,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17666,17 +14497,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17689,17 +14514,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17712,18 +14531,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 108(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17736,17 +14549,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17759,17 +14566,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17782,17 +14583,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17805,17 +14600,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17828,17 +14617,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17851,17 +14634,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17874,17 +14651,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -17897,13 +14668,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 112(%rsi), %r8d
     movl 32(%rsp), %edx
@@ -17922,13 +14687,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
+    movl %ecx, 0(%rsp)
     movl 36(%rsp), %edx
     xorl 68(%rsp), %edx
     xorl 100(%rsp), %edx
@@ -17945,13 +14704,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
+    movl %ecx, 4(%rsp)
     movl 40(%rsp), %edx
     xorl 72(%rsp), %edx
     xorl 104(%rsp), %edx
@@ -17968,13 +14721,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
+    movl %ecx, 8(%rsp)
     movl 44(%rsp), %edx
     xorl 76(%rsp), %edx
     xorl 108(%rsp), %edx
@@ -17991,13 +14738,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
+    movl %ecx, 12(%rsp)
     movl 48(%rsp), %edx
     xorl 80(%rsp), %edx
     xorl 112(%rsp), %edx
@@ -18014,13 +14755,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
+    movl %ecx, 16(%rsp)
     movl 52(%rsp), %edx
     xorl 84(%rsp), %edx
     xorl 116(%rsp), %edx
@@ -18037,13 +14772,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
+    movl %ecx, 20(%rsp)
     movl 56(%rsp), %edx
     xorl 88(%rsp), %edx
     xorl 120(%rsp), %edx
@@ -18060,13 +14789,7 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
+    movl %ecx, 24(%rsp)
     movl 60(%rsp), %edx
     xorl 92(%rsp), %edx
     xorl 124(%rsp), %edx
@@ -18083,17 +14806,11 @@ cl_sm4_crypt8_asm:
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
     xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    movl %ecx, 28(%rsp)
     movl 116(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
+    movl 64(%rsp), %edx
     xorl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18106,17 +14823,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
+    xorl 32(%rsp), %ecx
+    movl %ecx, 32(%rsp)
+    movl 68(%rsp), %edx
     xorl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18129,17 +14840,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
+    xorl 36(%rsp), %ecx
+    movl %ecx, 36(%rsp)
+    movl 72(%rsp), %edx
     xorl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18152,17 +14857,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
+    xorl 40(%rsp), %ecx
+    movl %ecx, 40(%rsp)
+    movl 76(%rsp), %edx
     xorl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18175,17 +14874,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
+    xorl 44(%rsp), %ecx
+    movl %ecx, 44(%rsp)
+    movl 80(%rsp), %edx
     xorl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18198,17 +14891,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
+    xorl 48(%rsp), %ecx
+    movl %ecx, 48(%rsp)
+    movl 84(%rsp), %edx
     xorl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18221,17 +14908,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
+    xorl 52(%rsp), %ecx
+    movl %ecx, 52(%rsp)
+    movl 88(%rsp), %edx
     xorl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18244,17 +14925,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
+    xorl 56(%rsp), %ecx
+    movl %ecx, 56(%rsp)
+    movl 92(%rsp), %edx
     xorl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18267,18 +14942,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 60(%rsp), %ecx
+    movl %ecx, 60(%rsp)
     movl 120(%rsi), %r8d
-    movl 32(%rsp), %edx
-    xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
+    movl 96(%rsp), %edx
+    xorl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18291,17 +14960,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
-    xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
+    xorl 64(%rsp), %ecx
+    movl %ecx, 64(%rsp)
+    movl 100(%rsp), %edx
+    xorl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18314,17 +14977,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
-    xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
+    xorl 68(%rsp), %ecx
+    movl %ecx, 68(%rsp)
+    movl 104(%rsp), %edx
+    xorl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18337,17 +14994,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
-    xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
+    xorl 72(%rsp), %ecx
+    movl %ecx, 72(%rsp)
+    movl 108(%rsp), %edx
+    xorl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18360,17 +15011,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
-    xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
+    xorl 76(%rsp), %ecx
+    movl %ecx, 76(%rsp)
+    movl 112(%rsp), %edx
+    xorl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18383,17 +15028,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
-    xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
+    xorl 80(%rsp), %ecx
+    movl %ecx, 80(%rsp)
+    movl 116(%rsp), %edx
+    xorl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18406,17 +15045,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
-    xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
+    xorl 84(%rsp), %ecx
+    movl %ecx, 84(%rsp)
+    movl 120(%rsp), %edx
+    xorl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18429,17 +15062,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
-    xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
+    xorl 88(%rsp), %ecx
+    movl %ecx, 88(%rsp)
+    movl 124(%rsp), %edx
+    xorl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18452,18 +15079,12 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl %ecx, 124(%rsp)
+    xorl 92(%rsp), %ecx
+    movl %ecx, 92(%rsp)
     movl 124(%rsi), %r8d
-    movl 32(%rsp), %edx
+    movl 0(%rsp), %edx
+    xorl 32(%rsp), %edx
     xorl 64(%rsp), %edx
-    xorl 96(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18476,17 +15097,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 0(%rsp), %ecx
-    movl 32(%rsp), %eax
-    movl %eax, 0(%rsp)
-    movl 64(%rsp), %eax
-    movl %eax, 32(%rsp)
-    movl 96(%rsp), %eax
-    movl %eax, 64(%rsp)
+    xorl 96(%rsp), %ecx
     movl %ecx, 96(%rsp)
-    movl 36(%rsp), %edx
+    movl 4(%rsp), %edx
+    xorl 36(%rsp), %edx
     xorl 68(%rsp), %edx
-    xorl 100(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18499,17 +15114,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 4(%rsp), %ecx
-    movl 36(%rsp), %eax
-    movl %eax, 4(%rsp)
-    movl 68(%rsp), %eax
-    movl %eax, 36(%rsp)
-    movl 100(%rsp), %eax
-    movl %eax, 68(%rsp)
+    xorl 100(%rsp), %ecx
     movl %ecx, 100(%rsp)
-    movl 40(%rsp), %edx
+    movl 8(%rsp), %edx
+    xorl 40(%rsp), %edx
     xorl 72(%rsp), %edx
-    xorl 104(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18522,17 +15131,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 8(%rsp), %ecx
-    movl 40(%rsp), %eax
-    movl %eax, 8(%rsp)
-    movl 72(%rsp), %eax
-    movl %eax, 40(%rsp)
-    movl 104(%rsp), %eax
-    movl %eax, 72(%rsp)
+    xorl 104(%rsp), %ecx
     movl %ecx, 104(%rsp)
-    movl 44(%rsp), %edx
+    movl 12(%rsp), %edx
+    xorl 44(%rsp), %edx
     xorl 76(%rsp), %edx
-    xorl 108(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18545,17 +15148,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 12(%rsp), %ecx
-    movl 44(%rsp), %eax
-    movl %eax, 12(%rsp)
-    movl 76(%rsp), %eax
-    movl %eax, 44(%rsp)
-    movl 108(%rsp), %eax
-    movl %eax, 76(%rsp)
+    xorl 108(%rsp), %ecx
     movl %ecx, 108(%rsp)
-    movl 48(%rsp), %edx
+    movl 16(%rsp), %edx
+    xorl 48(%rsp), %edx
     xorl 80(%rsp), %edx
-    xorl 112(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18568,17 +15165,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 16(%rsp), %ecx
-    movl 48(%rsp), %eax
-    movl %eax, 16(%rsp)
-    movl 80(%rsp), %eax
-    movl %eax, 48(%rsp)
-    movl 112(%rsp), %eax
-    movl %eax, 80(%rsp)
+    xorl 112(%rsp), %ecx
     movl %ecx, 112(%rsp)
-    movl 52(%rsp), %edx
+    movl 20(%rsp), %edx
+    xorl 52(%rsp), %edx
     xorl 84(%rsp), %edx
-    xorl 116(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18591,17 +15182,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 20(%rsp), %ecx
-    movl 52(%rsp), %eax
-    movl %eax, 20(%rsp)
-    movl 84(%rsp), %eax
-    movl %eax, 52(%rsp)
-    movl 116(%rsp), %eax
-    movl %eax, 84(%rsp)
+    xorl 116(%rsp), %ecx
     movl %ecx, 116(%rsp)
-    movl 56(%rsp), %edx
+    movl 24(%rsp), %edx
+    xorl 56(%rsp), %edx
     xorl 88(%rsp), %edx
-    xorl 120(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18614,17 +15199,11 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 24(%rsp), %ecx
-    movl 56(%rsp), %eax
-    movl %eax, 24(%rsp)
-    movl 88(%rsp), %eax
-    movl %eax, 56(%rsp)
-    movl 120(%rsp), %eax
-    movl %eax, 88(%rsp)
+    xorl 120(%rsp), %ecx
     movl %ecx, 120(%rsp)
-    movl 60(%rsp), %edx
+    movl 28(%rsp), %edx
+    xorl 60(%rsp), %edx
     xorl 92(%rsp), %edx
-    xorl 124(%rsp), %edx
     xorl %r8d, %edx
     movzbl %dl, %eax
     movl (%r15,%rax,4), %ecx
@@ -18637,13 +15216,7 @@ cl_sm4_crypt8_asm:
     movl %edx, %eax
     shrl $24, %eax
     xorl (%r12,%rax,4), %ecx
-    xorl 28(%rsp), %ecx
-    movl 60(%rsp), %eax
-    movl %eax, 28(%rsp)
-    movl 92(%rsp), %eax
-    movl %eax, 60(%rsp)
-    movl 124(%rsp), %eax
-    movl %eax, 92(%rsp)
+    xorl 124(%rsp), %ecx
     movl %ecx, 124(%rsp)
     movl 96(%rsp), %eax
     bswapl %eax
@@ -18746,6 +15319,7 @@ cl_sm4_crypt8_asm:
     popq %r14
     popq %r13
     popq %r12
+    popq %rbp
     popq %rbx
     ret
 #endif

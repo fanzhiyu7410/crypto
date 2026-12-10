@@ -39,12 +39,14 @@ static const uint32_t SM3_TJ[64] = {
 #define SM3_GG0(x, y, z) ((x) ^ (y) ^ (z))
 #define SM3_GG1(x, y, z) (((x) & (y)) | (~(x) & (z)))
 
+/* w1 现算：w[j]^w[j+4]，去掉第二遍扫描 */
 #define SM3_RND0(a, b, c, d, e, f, g, h, j)                                    \
     do {                                                                       \
         uint32_t a12_ = cl_rotl32((a), 12);                                    \
         uint32_t ss1_ = cl_rotl32(a12_ + (e) + SM3_TJ[(j)], 7);                \
         uint32_t ss2_ = ss1_ ^ a12_;                                           \
-        uint32_t tt1_ = SM3_FF0((a), (b), (c)) + (d) + ss2_ + w1[(j)];         \
+        uint32_t tt1_ =                                                        \
+            SM3_FF0((a), (b), (c)) + (d) + ss2_ + (w[(j)] ^ w[(j) + 4]);      \
         uint32_t tt2_ = SM3_GG0((e), (f), (g)) + (h) + ss1_ + w[(j)];          \
         (d) = (c);                                                             \
         (c) = cl_rotl32((b), 9);                                               \
@@ -61,7 +63,8 @@ static const uint32_t SM3_TJ[64] = {
         uint32_t a12_ = cl_rotl32((a), 12);                                    \
         uint32_t ss1_ = cl_rotl32(a12_ + (e) + SM3_TJ[(j)], 7);                \
         uint32_t ss2_ = ss1_ ^ a12_;                                           \
-        uint32_t tt1_ = SM3_FF1((a), (b), (c)) + (d) + ss2_ + w1[(j)];         \
+        uint32_t tt1_ =                                                        \
+            SM3_FF1((a), (b), (c)) + (d) + ss2_ + (w[(j)] ^ w[(j) + 4]);      \
         uint32_t tt2_ = SM3_GG1((e), (f), (g)) + (h) + ss1_ + w[(j)];          \
         (d) = (c);                                                             \
         (c) = cl_rotl32((b), 9);                                               \
@@ -76,7 +79,6 @@ static const uint32_t SM3_TJ[64] = {
 static void sm3_compress_soft(uint32_t v[8], const uint8_t block[64])
 {
     uint32_t w[68];
-    uint32_t w1[64];
     uint32_t a, b, c, d, e, f, g, h;
     int j;
 
@@ -86,8 +88,6 @@ static void sm3_compress_soft(uint32_t v[8], const uint8_t block[64])
         uint32_t x = w[j - 16] ^ w[j - 9] ^ cl_rotl32(w[j - 3], 15);
         w[j] = sm3_p1(x) ^ cl_rotl32(w[j - 13], 7) ^ w[j - 6];
     }
-    for (j = 0; j < 64; j++)
-        w1[j] = w[j] ^ w[j + 4];
 
     a = v[0];
     b = v[1];

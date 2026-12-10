@@ -12,6 +12,7 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
                          size_t nblocks);
 
 #if defined(__x86_64__) || defined(_M_X64)
+void cl_sm4_crypt1_asm(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 void cl_sm4_crypt4_asm(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 void cl_sm4_crypt8_asm(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 #endif

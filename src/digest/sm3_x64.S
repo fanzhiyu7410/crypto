@@ -75,6 +75,7 @@ cl_sm3_blocks_asm:
     cmpq $1, 320(%rsp)
     jbe 1f
     prefetcht0 64(%r8)
+    prefetcht0 128(%r8)
 1:
     movl %r12d, 272(%rsp)
     movl %r13d, 276(%rsp)
@@ -132,845 +133,12 @@ cl_sm3_blocks_asm:
     movl 60(%r8), %eax
     bswapl %eax
     movl %eax, 60(%rsp)
-    movl 0(%rsp), %eax
-    xorl 28(%rsp), %eax
-    movl 52(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 12(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 40(%rsp), %eax
-    movl %eax, 64(%rsp)
-    movl 4(%rsp), %eax
-    xorl 32(%rsp), %eax
-    movl 56(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 16(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 44(%rsp), %eax
-    movl %eax, 68(%rsp)
-    movl 8(%rsp), %eax
-    xorl 36(%rsp), %eax
-    movl 60(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 20(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 48(%rsp), %eax
-    movl %eax, 72(%rsp)
-    movl 12(%rsp), %eax
-    xorl 40(%rsp), %eax
-    movl 64(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 24(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 52(%rsp), %eax
-    movl %eax, 76(%rsp)
-    movl 16(%rsp), %eax
-    xorl 44(%rsp), %eax
-    movl 68(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 28(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 56(%rsp), %eax
-    movl %eax, 80(%rsp)
-    movl 20(%rsp), %eax
-    xorl 48(%rsp), %eax
-    movl 72(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 32(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 60(%rsp), %eax
-    movl %eax, 84(%rsp)
-    movl 24(%rsp), %eax
-    xorl 52(%rsp), %eax
-    movl 76(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 36(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 64(%rsp), %eax
-    movl %eax, 88(%rsp)
-    movl 28(%rsp), %eax
-    xorl 56(%rsp), %eax
-    movl 80(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 40(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 68(%rsp), %eax
-    movl %eax, 92(%rsp)
-    movl 32(%rsp), %eax
-    xorl 60(%rsp), %eax
-    movl 84(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 44(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 72(%rsp), %eax
-    movl %eax, 96(%rsp)
-    movl 36(%rsp), %eax
-    xorl 64(%rsp), %eax
-    movl 88(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 48(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 76(%rsp), %eax
-    movl %eax, 100(%rsp)
-    movl 40(%rsp), %eax
-    xorl 68(%rsp), %eax
-    movl 92(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 52(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 80(%rsp), %eax
-    movl %eax, 104(%rsp)
-    movl 44(%rsp), %eax
-    xorl 72(%rsp), %eax
-    movl 96(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 56(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 84(%rsp), %eax
-    movl %eax, 108(%rsp)
-    movl 48(%rsp), %eax
-    xorl 76(%rsp), %eax
-    movl 100(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 60(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 88(%rsp), %eax
-    movl %eax, 112(%rsp)
-    movl 52(%rsp), %eax
-    xorl 80(%rsp), %eax
-    movl 104(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 64(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 92(%rsp), %eax
-    movl %eax, 116(%rsp)
-    movl 56(%rsp), %eax
-    xorl 84(%rsp), %eax
-    movl 108(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 68(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 96(%rsp), %eax
-    movl %eax, 120(%rsp)
-    movl 60(%rsp), %eax
-    xorl 88(%rsp), %eax
-    movl 112(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 72(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 100(%rsp), %eax
-    movl %eax, 124(%rsp)
-    movl 64(%rsp), %eax
-    xorl 92(%rsp), %eax
-    movl 116(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 76(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 104(%rsp), %eax
-    movl %eax, 128(%rsp)
-    movl 68(%rsp), %eax
-    xorl 96(%rsp), %eax
-    movl 120(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 80(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 108(%rsp), %eax
-    movl %eax, 132(%rsp)
-    movl 72(%rsp), %eax
-    xorl 100(%rsp), %eax
-    movl 124(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 84(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 112(%rsp), %eax
-    movl %eax, 136(%rsp)
-    movl 76(%rsp), %eax
-    xorl 104(%rsp), %eax
-    movl 128(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 88(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 116(%rsp), %eax
-    movl %eax, 140(%rsp)
-    movl 80(%rsp), %eax
-    xorl 108(%rsp), %eax
-    movl 132(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 92(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 120(%rsp), %eax
-    movl %eax, 144(%rsp)
-    movl 84(%rsp), %eax
-    xorl 112(%rsp), %eax
-    movl 136(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 96(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 124(%rsp), %eax
-    movl %eax, 148(%rsp)
-    movl 88(%rsp), %eax
-    xorl 116(%rsp), %eax
-    movl 140(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 100(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 128(%rsp), %eax
-    movl %eax, 152(%rsp)
-    movl 92(%rsp), %eax
-    xorl 120(%rsp), %eax
-    movl 144(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 104(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 132(%rsp), %eax
-    movl %eax, 156(%rsp)
-    movl 96(%rsp), %eax
-    xorl 124(%rsp), %eax
-    movl 148(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 108(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 136(%rsp), %eax
-    movl %eax, 160(%rsp)
-    movl 100(%rsp), %eax
-    xorl 128(%rsp), %eax
-    movl 152(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 112(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 140(%rsp), %eax
-    movl %eax, 164(%rsp)
-    movl 104(%rsp), %eax
-    xorl 132(%rsp), %eax
-    movl 156(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 116(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 144(%rsp), %eax
-    movl %eax, 168(%rsp)
-    movl 108(%rsp), %eax
-    xorl 136(%rsp), %eax
-    movl 160(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 120(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 148(%rsp), %eax
-    movl %eax, 172(%rsp)
-    movl 112(%rsp), %eax
-    xorl 140(%rsp), %eax
-    movl 164(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 124(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 152(%rsp), %eax
-    movl %eax, 176(%rsp)
-    movl 116(%rsp), %eax
-    xorl 144(%rsp), %eax
-    movl 168(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 128(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 156(%rsp), %eax
-    movl %eax, 180(%rsp)
-    movl 120(%rsp), %eax
-    xorl 148(%rsp), %eax
-    movl 172(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 132(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 160(%rsp), %eax
-    movl %eax, 184(%rsp)
-    movl 124(%rsp), %eax
-    xorl 152(%rsp), %eax
-    movl 176(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 136(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 164(%rsp), %eax
-    movl %eax, 188(%rsp)
-    movl 128(%rsp), %eax
-    xorl 156(%rsp), %eax
-    movl 180(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 140(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 168(%rsp), %eax
-    movl %eax, 192(%rsp)
-    movl 132(%rsp), %eax
-    xorl 160(%rsp), %eax
-    movl 184(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 144(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 172(%rsp), %eax
-    movl %eax, 196(%rsp)
-    movl 136(%rsp), %eax
-    xorl 164(%rsp), %eax
-    movl 188(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 148(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 176(%rsp), %eax
-    movl %eax, 200(%rsp)
-    movl 140(%rsp), %eax
-    xorl 168(%rsp), %eax
-    movl 192(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 152(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 180(%rsp), %eax
-    movl %eax, 204(%rsp)
-    movl 144(%rsp), %eax
-    xorl 172(%rsp), %eax
-    movl 196(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 156(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 184(%rsp), %eax
-    movl %eax, 208(%rsp)
-    movl 148(%rsp), %eax
-    xorl 176(%rsp), %eax
-    movl 200(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 160(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 188(%rsp), %eax
-    movl %eax, 212(%rsp)
-    movl 152(%rsp), %eax
-    xorl 180(%rsp), %eax
-    movl 204(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 164(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 192(%rsp), %eax
-    movl %eax, 216(%rsp)
-    movl 156(%rsp), %eax
-    xorl 184(%rsp), %eax
-    movl 208(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 168(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 196(%rsp), %eax
-    movl %eax, 220(%rsp)
-    movl 160(%rsp), %eax
-    xorl 188(%rsp), %eax
-    movl 212(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 172(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 200(%rsp), %eax
-    movl %eax, 224(%rsp)
-    movl 164(%rsp), %eax
-    xorl 192(%rsp), %eax
-    movl 216(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 176(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 204(%rsp), %eax
-    movl %eax, 228(%rsp)
-    movl 168(%rsp), %eax
-    xorl 196(%rsp), %eax
-    movl 220(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 180(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 208(%rsp), %eax
-    movl %eax, 232(%rsp)
-    movl 172(%rsp), %eax
-    xorl 200(%rsp), %eax
-    movl 224(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 184(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 212(%rsp), %eax
-    movl %eax, 236(%rsp)
-    movl 176(%rsp), %eax
-    xorl 204(%rsp), %eax
-    movl 228(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 188(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 216(%rsp), %eax
-    movl %eax, 240(%rsp)
-    movl 180(%rsp), %eax
-    xorl 208(%rsp), %eax
-    movl 232(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 192(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 220(%rsp), %eax
-    movl %eax, 244(%rsp)
-    movl 184(%rsp), %eax
-    xorl 212(%rsp), %eax
-    movl 236(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 196(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 224(%rsp), %eax
-    movl %eax, 248(%rsp)
-    movl 188(%rsp), %eax
-    xorl 216(%rsp), %eax
-    movl 240(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 200(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 228(%rsp), %eax
-    movl %eax, 252(%rsp)
-    movl 192(%rsp), %eax
-    xorl 220(%rsp), %eax
-    movl 244(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 204(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 232(%rsp), %eax
-    movl %eax, 256(%rsp)
-    movl 196(%rsp), %eax
-    xorl 224(%rsp), %eax
-    movl 248(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 208(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 236(%rsp), %eax
-    movl %eax, 260(%rsp)
-    movl 200(%rsp), %eax
-    xorl 228(%rsp), %eax
-    movl 252(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 212(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 240(%rsp), %eax
-    movl %eax, 264(%rsp)
-    movl 204(%rsp), %eax
-    xorl 232(%rsp), %eax
-    movl 256(%rsp), %ecx
-    roll $15, %ecx
-    xorl %ecx, %eax
-    movl %eax, %edx
-    roll $15, %edx
-    movl %eax, %ecx
-    roll $23, %ecx
-    xorl %edx, %eax
-    xorl %ecx, %eax
-    movl 216(%rsp), %ecx
-    roll $7, %ecx
-    xorl %ecx, %eax
-    xorl 244(%rsp), %eax
-    movl %eax, 268(%rsp)
     /* sm3 round 0 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+0(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 0(%rsp), %r9d
@@ -988,30 +156,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 0(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[16] */
+    movl 0(%rsp), %eax
+    xorl 28(%rsp), %eax
+    rorxl $17, 52(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 12(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 40(%rsp), %eax
+    movl %eax, 64(%rsp)
     /* sm3 round 1 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+4(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 4(%rsp), %r9d
@@ -1029,30 +205,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 4(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[17] */
+    movl 4(%rsp), %eax
+    xorl 32(%rsp), %eax
+    rorxl $17, 56(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 16(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 44(%rsp), %eax
+    movl %eax, 68(%rsp)
     /* sm3 round 2 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+8(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 8(%rsp), %r9d
@@ -1070,30 +254,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 8(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[18] */
+    movl 8(%rsp), %eax
+    xorl 36(%rsp), %eax
+    rorxl $17, 60(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 20(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 48(%rsp), %eax
+    movl %eax, 72(%rsp)
     /* sm3 round 3 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+12(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 12(%rsp), %r9d
@@ -1111,30 +303,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 12(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[19] */
+    movl 12(%rsp), %eax
+    xorl 40(%rsp), %eax
+    rorxl $17, 64(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 24(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 52(%rsp), %eax
+    movl %eax, 76(%rsp)
     /* sm3 round 4 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+16(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 16(%rsp), %r9d
@@ -1152,30 +352,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 16(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[20] */
+    movl 16(%rsp), %eax
+    xorl 44(%rsp), %eax
+    rorxl $17, 68(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 28(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 56(%rsp), %eax
+    movl %eax, 80(%rsp)
     /* sm3 round 5 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+20(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 20(%rsp), %r9d
@@ -1193,30 +401,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 20(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[21] */
+    movl 20(%rsp), %eax
+    xorl 48(%rsp), %eax
+    rorxl $17, 72(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 32(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 60(%rsp), %eax
+    movl %eax, 84(%rsp)
     /* sm3 round 6 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+24(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 24(%rsp), %r9d
@@ -1234,30 +450,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 24(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[22] */
+    movl 24(%rsp), %eax
+    xorl 52(%rsp), %eax
+    rorxl $17, 76(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 36(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 64(%rsp), %eax
+    movl %eax, 88(%rsp)
     /* sm3 round 7 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+28(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 28(%rsp), %r9d
@@ -1275,30 +499,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 28(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[23] */
+    movl 28(%rsp), %eax
+    xorl 56(%rsp), %eax
+    rorxl $17, 80(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 40(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 68(%rsp), %eax
+    movl %eax, 92(%rsp)
     /* sm3 round 8 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+32(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 32(%rsp), %r9d
@@ -1316,30 +548,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 32(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[24] */
+    movl 32(%rsp), %eax
+    xorl 60(%rsp), %eax
+    rorxl $17, 84(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 44(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 72(%rsp), %eax
+    movl %eax, 96(%rsp)
     /* sm3 round 9 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+36(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 36(%rsp), %r9d
@@ -1357,30 +597,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 36(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[25] */
+    movl 36(%rsp), %eax
+    xorl 64(%rsp), %eax
+    rorxl $17, 88(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 48(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 76(%rsp), %eax
+    movl %eax, 100(%rsp)
     /* sm3 round 10 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+40(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 40(%rsp), %r9d
@@ -1398,30 +646,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 40(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[26] */
+    movl 40(%rsp), %eax
+    xorl 68(%rsp), %eax
+    rorxl $17, 92(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 52(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 80(%rsp), %eax
+    movl %eax, 104(%rsp)
     /* sm3 round 11 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+44(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 44(%rsp), %r9d
@@ -1439,30 +695,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 44(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[27] */
+    movl 44(%rsp), %eax
+    xorl 72(%rsp), %eax
+    rorxl $17, 96(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 56(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 84(%rsp), %eax
+    movl %eax, 108(%rsp)
     /* sm3 round 12 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+48(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 48(%rsp), %r9d
@@ -1480,30 +744,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 48(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[28] */
+    movl 48(%rsp), %eax
+    xorl 76(%rsp), %eax
+    rorxl $17, 100(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 60(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 88(%rsp), %eax
+    movl %eax, 112(%rsp)
     /* sm3 round 13 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+52(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 52(%rsp), %r9d
@@ -1521,30 +793,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 52(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[29] */
+    movl 52(%rsp), %eax
+    xorl 80(%rsp), %eax
+    rorxl $17, 104(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 64(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 92(%rsp), %eax
+    movl %eax, 116(%rsp)
     /* sm3 round 14 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+56(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 56(%rsp), %r9d
@@ -1562,30 +842,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 56(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[30] */
+    movl 56(%rsp), %eax
+    xorl 84(%rsp), %eax
+    rorxl $17, 108(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 68(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 96(%rsp), %eax
+    movl %eax, 120(%rsp)
     /* sm3 round 15 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+60(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 60(%rsp), %r9d
@@ -1603,30 +891,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 60(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[31] */
+    movl 60(%rsp), %eax
+    xorl 88(%rsp), %eax
+    rorxl $17, 112(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 72(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 100(%rsp), %eax
+    movl %eax, 124(%rsp)
     /* sm3 round 16 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+64(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 64(%rsp), %r9d
@@ -1652,30 +948,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 64(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[32] */
+    movl 64(%rsp), %eax
+    xorl 92(%rsp), %eax
+    rorxl $17, 116(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 76(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 104(%rsp), %eax
+    movl %eax, 128(%rsp)
     /* sm3 round 17 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+68(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 68(%rsp), %r9d
@@ -1701,30 +1005,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 68(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[33] */
+    movl 68(%rsp), %eax
+    xorl 96(%rsp), %eax
+    rorxl $17, 120(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 80(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 108(%rsp), %eax
+    movl %eax, 132(%rsp)
     /* sm3 round 18 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+72(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 72(%rsp), %r9d
@@ -1750,30 +1062,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 72(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[34] */
+    movl 72(%rsp), %eax
+    xorl 100(%rsp), %eax
+    rorxl $17, 124(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 84(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 112(%rsp), %eax
+    movl %eax, 136(%rsp)
     /* sm3 round 19 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+76(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 76(%rsp), %r9d
@@ -1799,30 +1119,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 76(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[35] */
+    movl 76(%rsp), %eax
+    xorl 104(%rsp), %eax
+    rorxl $17, 128(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 88(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 116(%rsp), %eax
+    movl %eax, 140(%rsp)
     /* sm3 round 20 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+80(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 80(%rsp), %r9d
@@ -1848,30 +1176,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 80(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[36] */
+    movl 80(%rsp), %eax
+    xorl 108(%rsp), %eax
+    rorxl $17, 132(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 92(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 120(%rsp), %eax
+    movl %eax, 144(%rsp)
     /* sm3 round 21 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+84(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 84(%rsp), %r9d
@@ -1897,30 +1233,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 84(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[37] */
+    movl 84(%rsp), %eax
+    xorl 112(%rsp), %eax
+    rorxl $17, 136(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 96(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 124(%rsp), %eax
+    movl %eax, 148(%rsp)
     /* sm3 round 22 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+88(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 88(%rsp), %r9d
@@ -1946,30 +1290,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 88(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[38] */
+    movl 88(%rsp), %eax
+    xorl 116(%rsp), %eax
+    rorxl $17, 140(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 100(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 128(%rsp), %eax
+    movl %eax, 152(%rsp)
     /* sm3 round 23 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+92(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 92(%rsp), %r9d
@@ -1995,30 +1347,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 92(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[39] */
+    movl 92(%rsp), %eax
+    xorl 120(%rsp), %eax
+    rorxl $17, 144(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 104(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 132(%rsp), %eax
+    movl %eax, 156(%rsp)
     /* sm3 round 24 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+96(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 96(%rsp), %r9d
@@ -2044,30 +1404,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 96(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[40] */
+    movl 96(%rsp), %eax
+    xorl 124(%rsp), %eax
+    rorxl $17, 148(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 108(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 136(%rsp), %eax
+    movl %eax, 160(%rsp)
     /* sm3 round 25 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+100(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 100(%rsp), %r9d
@@ -2093,30 +1461,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 100(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[41] */
+    movl 100(%rsp), %eax
+    xorl 128(%rsp), %eax
+    rorxl $17, 152(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 112(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 140(%rsp), %eax
+    movl %eax, 164(%rsp)
     /* sm3 round 26 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+104(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 104(%rsp), %r9d
@@ -2142,30 +1518,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 104(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[42] */
+    movl 104(%rsp), %eax
+    xorl 132(%rsp), %eax
+    rorxl $17, 156(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 116(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 144(%rsp), %eax
+    movl %eax, 168(%rsp)
     /* sm3 round 27 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+108(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 108(%rsp), %r9d
@@ -2191,30 +1575,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 108(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[43] */
+    movl 108(%rsp), %eax
+    xorl 136(%rsp), %eax
+    rorxl $17, 160(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 120(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 148(%rsp), %eax
+    movl %eax, 172(%rsp)
     /* sm3 round 28 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+112(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 112(%rsp), %r9d
@@ -2240,30 +1632,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 112(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[44] */
+    movl 112(%rsp), %eax
+    xorl 140(%rsp), %eax
+    rorxl $17, 164(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 124(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 152(%rsp), %eax
+    movl %eax, 176(%rsp)
     /* sm3 round 29 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+116(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 116(%rsp), %r9d
@@ -2289,30 +1689,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 116(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[45] */
+    movl 116(%rsp), %eax
+    xorl 144(%rsp), %eax
+    rorxl $17, 168(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 128(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 156(%rsp), %eax
+    movl %eax, 180(%rsp)
     /* sm3 round 30 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+120(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 120(%rsp), %r9d
@@ -2338,30 +1746,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 120(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[46] */
+    movl 120(%rsp), %eax
+    xorl 148(%rsp), %eax
+    rorxl $17, 172(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 132(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 160(%rsp), %eax
+    movl %eax, 184(%rsp)
     /* sm3 round 31 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+124(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 124(%rsp), %r9d
@@ -2387,30 +1803,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 124(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[47] */
+    movl 124(%rsp), %eax
+    xorl 152(%rsp), %eax
+    rorxl $17, 176(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 136(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 164(%rsp), %eax
+    movl %eax, 188(%rsp)
     /* sm3 round 32 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+128(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 128(%rsp), %r9d
@@ -2436,30 +1860,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 128(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[48] */
+    movl 128(%rsp), %eax
+    xorl 156(%rsp), %eax
+    rorxl $17, 180(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 140(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 168(%rsp), %eax
+    movl %eax, 192(%rsp)
     /* sm3 round 33 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+132(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 132(%rsp), %r9d
@@ -2485,30 +1917,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 132(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[49] */
+    movl 132(%rsp), %eax
+    xorl 160(%rsp), %eax
+    rorxl $17, 184(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 144(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 172(%rsp), %eax
+    movl %eax, 196(%rsp)
     /* sm3 round 34 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+136(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 136(%rsp), %r9d
@@ -2534,30 +1974,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 136(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[50] */
+    movl 136(%rsp), %eax
+    xorl 164(%rsp), %eax
+    rorxl $17, 188(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 148(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 176(%rsp), %eax
+    movl %eax, 200(%rsp)
     /* sm3 round 35 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+140(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 140(%rsp), %r9d
@@ -2583,30 +2031,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 140(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[51] */
+    movl 140(%rsp), %eax
+    xorl 168(%rsp), %eax
+    rorxl $17, 192(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 152(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 180(%rsp), %eax
+    movl %eax, 204(%rsp)
     /* sm3 round 36 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+144(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 144(%rsp), %r9d
@@ -2632,30 +2088,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 144(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[52] */
+    movl 144(%rsp), %eax
+    xorl 172(%rsp), %eax
+    rorxl $17, 196(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 156(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 184(%rsp), %eax
+    movl %eax, 208(%rsp)
     /* sm3 round 37 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+148(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 148(%rsp), %r9d
@@ -2681,30 +2145,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 148(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[53] */
+    movl 148(%rsp), %eax
+    xorl 176(%rsp), %eax
+    rorxl $17, 200(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 160(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 188(%rsp), %eax
+    movl %eax, 212(%rsp)
     /* sm3 round 38 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+152(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 152(%rsp), %r9d
@@ -2730,30 +2202,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 152(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[54] */
+    movl 152(%rsp), %eax
+    xorl 180(%rsp), %eax
+    rorxl $17, 204(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 164(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 192(%rsp), %eax
+    movl %eax, 216(%rsp)
     /* sm3 round 39 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+156(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 156(%rsp), %r9d
@@ -2779,30 +2259,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 156(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[55] */
+    movl 156(%rsp), %eax
+    xorl 184(%rsp), %eax
+    rorxl $17, 208(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 168(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 196(%rsp), %eax
+    movl %eax, 220(%rsp)
     /* sm3 round 40 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+160(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 160(%rsp), %r9d
@@ -2828,30 +2316,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 160(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[56] */
+    movl 160(%rsp), %eax
+    xorl 188(%rsp), %eax
+    rorxl $17, 212(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 172(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 200(%rsp), %eax
+    movl %eax, 224(%rsp)
     /* sm3 round 41 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+164(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 164(%rsp), %r9d
@@ -2877,30 +2373,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 164(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[57] */
+    movl 164(%rsp), %eax
+    xorl 192(%rsp), %eax
+    rorxl $17, 216(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 176(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 204(%rsp), %eax
+    movl %eax, 228(%rsp)
     /* sm3 round 42 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+168(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 168(%rsp), %r9d
@@ -2926,30 +2430,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 168(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[58] */
+    movl 168(%rsp), %eax
+    xorl 196(%rsp), %eax
+    rorxl $17, 220(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 180(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 208(%rsp), %eax
+    movl %eax, 232(%rsp)
     /* sm3 round 43 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+172(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 172(%rsp), %r9d
@@ -2975,30 +2487,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 172(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[59] */
+    movl 172(%rsp), %eax
+    xorl 200(%rsp), %eax
+    rorxl $17, 224(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 184(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 212(%rsp), %eax
+    movl %eax, 236(%rsp)
     /* sm3 round 44 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+176(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 176(%rsp), %r9d
@@ -3024,30 +2544,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 176(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[60] */
+    movl 176(%rsp), %eax
+    xorl 204(%rsp), %eax
+    rorxl $17, 228(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 188(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 216(%rsp), %eax
+    movl %eax, 240(%rsp)
     /* sm3 round 45 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+180(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 180(%rsp), %r9d
@@ -3073,30 +2601,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 180(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[61] */
+    movl 180(%rsp), %eax
+    xorl 208(%rsp), %eax
+    rorxl $17, 232(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 192(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 220(%rsp), %eax
+    movl %eax, 244(%rsp)
     /* sm3 round 46 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+184(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 184(%rsp), %r9d
@@ -3122,30 +2658,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 184(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[62] */
+    movl 184(%rsp), %eax
+    xorl 212(%rsp), %eax
+    rorxl $17, 236(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 196(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 224(%rsp), %eax
+    movl %eax, 248(%rsp)
     /* sm3 round 47 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+188(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 188(%rsp), %r9d
@@ -3171,30 +2715,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 188(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[63] */
+    movl 188(%rsp), %eax
+    xorl 216(%rsp), %eax
+    rorxl $17, 240(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 200(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 228(%rsp), %eax
+    movl %eax, 252(%rsp)
     /* sm3 round 48 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+192(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 192(%rsp), %r9d
@@ -3220,30 +2772,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 192(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[64] */
+    movl 192(%rsp), %eax
+    xorl 220(%rsp), %eax
+    rorxl $17, 244(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 204(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 232(%rsp), %eax
+    movl %eax, 256(%rsp)
     /* sm3 round 49 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+196(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 196(%rsp), %r9d
@@ -3269,30 +2829,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 196(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[65] */
+    movl 196(%rsp), %eax
+    xorl 224(%rsp), %eax
+    rorxl $17, 248(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 208(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 236(%rsp), %eax
+    movl %eax, 260(%rsp)
     /* sm3 round 50 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+200(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 200(%rsp), %r9d
@@ -3318,30 +2886,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 200(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[66] */
+    movl 200(%rsp), %eax
+    xorl 228(%rsp), %eax
+    rorxl $17, 252(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 212(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 240(%rsp), %eax
+    movl %eax, 264(%rsp)
     /* sm3 round 51 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+204(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 204(%rsp), %r9d
@@ -3367,30 +2943,38 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 204(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
+    /* expand W[67] */
+    movl 204(%rsp), %eax
+    xorl 232(%rsp), %eax
+    rorxl $17, 256(%rsp), %ecx
+    xorl %ecx, %eax
+    rorxl $17, %eax, %edx
+    rorxl $9, %eax, %ecx
+    xorl %edx, %eax
+    xorl %ecx, %eax
+    rorxl $25, 216(%rsp), %ecx
+    xorl %ecx, %eax
+    xorl 244(%rsp), %eax
+    movl %eax, 268(%rsp)
     /* sm3 round 52 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+208(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 208(%rsp), %r9d
@@ -3416,30 +3000,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 208(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 53 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+212(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 212(%rsp), %r9d
@@ -3465,30 +3044,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 212(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 54 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+216(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 216(%rsp), %r9d
@@ -3514,30 +3088,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 216(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 55 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+220(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 220(%rsp), %r9d
@@ -3563,30 +3132,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 220(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 56 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+224(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 224(%rsp), %r9d
@@ -3612,30 +3176,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 224(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 57 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+228(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 228(%rsp), %r9d
@@ -3661,30 +3220,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 228(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 58 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+232(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 232(%rsp), %r9d
@@ -3710,30 +3264,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 232(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 59 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+236(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 236(%rsp), %r9d
@@ -3759,30 +3308,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 236(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 60 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+240(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 240(%rsp), %r9d
@@ -3808,30 +3352,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 240(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 61 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+244(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 244(%rsp), %r9d
@@ -3857,30 +3396,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 244(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 62 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+248(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 248(%rsp), %r9d
@@ -3906,30 +3440,25 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 248(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx
     /* sm3 round 63 */
-    movl %r12d, %eax
-    roll $12, %eax
+    rorxl $20, %r12d, %eax
     movl %ebx, %ecx
     addl %eax, %ecx
     addl SM3_TJ+252(%rip), %ecx
-    roll $7, %ecx
+    rorxl $25, %ecx, %ecx
     movl %ecx, %edx
     xorl %eax, %edx
     movl 252(%rsp), %r9d
@@ -3955,20 +3484,16 @@ cl_sm3_blocks_asm:
     addl %ecx, %r9d
     addl 252(%rsp), %r9d
     movl %r14d, %r15d
-    movl %r13d, %eax
-    roll $9, %eax
+    rorxl $23, %r13d, %eax
     movl %eax, %r14d
     movl %r12d, %r13d
     movl %r10d, %r12d
     movl %esi, %edi
-    movl %ebp, %eax
-    roll $19, %eax
+    rorxl $13, %ebp, %eax
     movl %eax, %esi
     movl %ebx, %ebp
-    movl %r9d, %eax
-    roll $9, %eax
-    movl %r9d, %ecx
-    roll $17, %ecx
+    rorxl $23, %r9d, %eax
+    rorxl $15, %r9d, %ecx
     xorl %eax, %r9d
     xorl %ecx, %r9d
     movl %r9d, %ebx

@@ -49,7 +49,7 @@ cmake --build build --config Release --target bench_hw bench_openssl
 | --- | ---: | ---: | ---: |
 | SHA-256 | 782.7 | 127.1 | SHA-NI **808.6** |
 | SHA-512 | 333.8 | 205.7 | BMI2 204.7 |
-| SM3 | 78.5 | **95.1** | BMI2 96.1 |
+| SM3 | 79.0 | 97.7 | BMI2 **157.5** |
 | HMAC-SHA256 | 810.5 | 117.9 | SHA-NI **789.3** |
 
 ---
@@ -63,9 +63,9 @@ cmake --build build --config Release --target bench_hw bench_openssl
 | AES-128-CTR | **2300.9** | 142.7 | VAES **2170.5** | ≈持平 |
 | AES-128-GCM | **2508.7** | 86.0 | VAES+PCLMUL **1677.5** | ~1.50× |
 | AES-256-GCM | **2686.4** | 91.9 | VAES+PCLMUL **1796.2** | ~1.50× |
-| SM4-CBC | 71.3 | 52.6 | x64 T 汇编 **77.1** | 超 OpenSSL |
-| SM4-CTR | 69.8 | 58.0 | x64 T 汇编 **100.1** | 超 OpenSSL |
-| SM4-GCM | — | 51.0 | x64 T 汇编 **95.6** | — |
+| SM4-CBC | 62.2 | 56.1 | x64 T 汇编 **103.0** | 超 OpenSSL |
+| SM4-CTR | 75.5 | 65.3 | x64 T 汇编 **172.2** | 超 OpenSSL |
+| SM4-GCM | — | 45.7 | x64 T 汇编 **178.1** | — |
 
 ---
 
@@ -74,4 +74,5 @@ cmake --build build --config Release --target bench_hw bench_openssl
 1. **短采样不可信**：AES-HW 若总时间 <1s，数字可以「合法地」差数倍；看输出里的 `(iters=N)` 与秒数是否 ≥ min_sec。
 2. **CTR / GCM** 优先 VAES-16；GCM = VAES CTR + VEX-PCLMUL GHASH（lag-1）。相对 OpenSSL 约 **1.5×**（同次成对）。
 3. 温度仍会影响绝对值；比倍数必须同口径、同次成对，机器空闲时测更稳。
-4. SM4 x64 T 汇编在 CTR/GCM 上优于本机 OpenSSL（OpenSSL 无 SM4-GCM 对照）。
+4. SM3 BMI2 汇编（rorx + 扩展/压缩交错）约 **2×** OpenSSL；软路径去掉 w1 预表。
+5. SM4 T 表汇编：逻辑旋转减栈写 + 1 路寄存器展开；CTR/GCM 约 **170+** MiB/s，明显超过本机 OpenSSL（无 SM4-GCM 对照）。
