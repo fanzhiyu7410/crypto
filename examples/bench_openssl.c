@@ -85,9 +85,14 @@ static double bench_hmac_sha256(const uint8_t *data, size_t len, int rounds)
     return t1 - t0;
 }
 
+/*
+ * 与 openssl speed / bench_hw 流式口径一致：
+ * 密钥只设一次；计时圈内只做 EncryptUpdate（连续加密 rounds 次 bulk）。
+ * ECB/CTR 关 PKCS 填充；CBC 保持默认 PKCS7（与 cryptolib CBC 一致）。
+ */
 static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
-                           int is_aead, const uint8_t *data, size_t len,
-                           uint8_t *out, int rounds)
+                           int is_aead, int no_pad, const uint8_t *data,
+                           size_t len, uint8_t *out, int rounds)
 {
     uint8_t key[32];
     uint8_t iv[16];
@@ -97,7 +102,6 @@ static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
     int i, outl = 0, tmplen = 0;
     double t0, t1;
     EVP_CIPHER_CTX *ctx;
-    size_t key_len = (size_t)EVP_CIPHER_key_length(cipher);
     const uint8_t *ivp = is_aead ? nonce : iv;
     int iv_len = is_aead ? 12 : 16;
 
@@ -110,7 +114,6 @@ static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
     if (ctx == NULL)
         return -1.0;
 
-    /* warmup */
     if (EVP_EncryptInit_ex(ctx, cipher, NULL, NULL, NULL) != 1)
         goto fail;
     if (is_aead &&
@@ -118,43 +121,32 @@ static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
         goto fail;
     if (EVP_EncryptInit_ex(ctx, NULL, NULL, key, ivp) != 1)
         goto fail;
+    if (no_pad && EVP_CIPHER_CTX_set_padding(ctx, 0) != 1)
+        goto fail;
     if (is_aead) {
         if (EVP_EncryptUpdate(ctx, NULL, &outl, aad, (int)sizeof(aad)) != 1)
             goto fail;
     }
+
+    /* warmup one chunk */
     if (EVP_EncryptUpdate(ctx, out, &outl, data, (int)len) != 1)
         goto fail;
+
+    t0 = now_sec();
+    for (i = 0; i < rounds; i++) {
+        if (EVP_EncryptUpdate(ctx, out, &outl, data, (int)len) != 1)
+            goto fail;
+    }
+    t1 = now_sec();
+
     if (EVP_EncryptFinal_ex(ctx, out + outl, &tmplen) != 1)
         goto fail;
     if (is_aead &&
         EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, tag) != 1)
         goto fail;
 
-    t0 = now_sec();
-    for (i = 0; i < rounds; i++) {
-        if (EVP_EncryptInit_ex(ctx, cipher, NULL, NULL, NULL) != 1)
-            goto fail;
-        if (is_aead &&
-            EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, iv_len, NULL) != 1)
-            goto fail;
-        if (EVP_EncryptInit_ex(ctx, NULL, NULL, key, ivp) != 1)
-            goto fail;
-        if (is_aead) {
-            if (EVP_EncryptUpdate(ctx, NULL, &outl, aad, (int)sizeof(aad)) != 1)
-                goto fail;
-        }
-        if (EVP_EncryptUpdate(ctx, out, &outl, data, (int)len) != 1)
-            goto fail;
-        if (EVP_EncryptFinal_ex(ctx, out + outl, &tmplen) != 1)
-            goto fail;
-        if (is_aead &&
-            EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, tag) != 1)
-            goto fail;
-    }
-    t1 = now_sec();
     EVP_CIPHER_CTX_free(ctx);
     (void)name;
-    (void)key_len;
     return t1 - t0;
 
 fail:
@@ -231,31 +223,31 @@ int main(int argc, char **argv)
 
     printf("\n== Symmetric ==\n");
     printf("\n[AES-128-ECB]\n");
-    sec = bench_cipher("aes-128-ecb", EVP_aes_128_ecb(), 0, data, bytes, out,
+    sec = bench_cipher("aes-128-ecb", EVP_aes_128_ecb(), 0, 1, data, bytes, out,
                        rounds);
     if (sec > 0)
         print_mibs("OpenSSL", bytes, rounds, sec);
 
     printf("\n[AES-128-CBC]\n");
-    sec = bench_cipher("aes-128-cbc", EVP_aes_128_cbc(), 0, data, bytes, out,
+    sec = bench_cipher("aes-128-cbc", EVP_aes_128_cbc(), 0, 0, data, bytes, out,
                        rounds);
     if (sec > 0)
         print_mibs("OpenSSL", bytes, rounds, sec);
 
     printf("\n[AES-128-CTR]\n");
-    sec = bench_cipher("aes-128-ctr", EVP_aes_128_ctr(), 0, data, bytes, out,
+    sec = bench_cipher("aes-128-ctr", EVP_aes_128_ctr(), 0, 1, data, bytes, out,
                        rounds);
     if (sec > 0)
         print_mibs("OpenSSL", bytes, rounds, sec);
 
     printf("\n[AES-128-GCM]\n");
-    sec = bench_cipher("aes-128-gcm", EVP_aes_128_gcm(), 1, data, bytes, out,
+    sec = bench_cipher("aes-128-gcm", EVP_aes_128_gcm(), 1, 1, data, bytes, out,
                        rounds);
     if (sec > 0)
         print_mibs("OpenSSL", bytes, rounds, sec);
 
     printf("\n[AES-256-GCM]\n");
-    sec = bench_cipher("aes-256-gcm", EVP_aes_256_gcm(), 1, data, bytes, out,
+    sec = bench_cipher("aes-256-gcm", EVP_aes_256_gcm(), 1, 1, data, bytes, out,
                        rounds);
     if (sec > 0)
         print_mibs("OpenSSL", bytes, rounds, sec);
@@ -265,7 +257,8 @@ int main(int argc, char **argv)
         const EVP_CIPHER *sm4_ctr = EVP_CIPHER_fetch(NULL, "SM4-CTR", NULL);
         printf("\n[SM4-CBC]\n");
         if (sm4_cbc) {
-            sec = bench_cipher("sm4-cbc", sm4_cbc, 0, data, bytes, out, rounds);
+            sec = bench_cipher("sm4-cbc", sm4_cbc, 0, 0, data, bytes, out,
+                               rounds);
             if (sec > 0)
                 print_mibs("OpenSSL", bytes, rounds, sec);
             EVP_CIPHER_free((EVP_CIPHER *)sm4_cbc);
@@ -274,7 +267,8 @@ int main(int argc, char **argv)
         }
         printf("\n[SM4-CTR]\n");
         if (sm4_ctr) {
-            sec = bench_cipher("sm4-ctr", sm4_ctr, 0, data, bytes, out, rounds);
+            sec = bench_cipher("sm4-ctr", sm4_ctr, 0, 1, data, bytes, out,
+                               rounds);
             if (sec > 0)
                 print_mibs("OpenSSL", bytes, rounds, sec);
             EVP_CIPHER_free((EVP_CIPHER *)sm4_ctr);

@@ -107,16 +107,21 @@ typedef struct {
     const char *title;
 } CipherCase;
 
+/*
+ * 流式口径（对齐 openssl speed / bench_openssl）：
+ * init/密钥一次；计时圈内只 update 同一流上的 rounds 次 bulk。
+ */
 static double bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len,
                            uint8_t *out, size_t out_cap, int rounds)
 {
     CipherParams params;
+    CryptoCipher *ctx = NULL;
     uint8_t key[32];
     uint8_t iv[16];
     uint8_t nonce[12];
     uint8_t aad[16];
     uint8_t tag[16];
-    size_t out_len = 0, tag_len = 0;
+    size_t out_len = 0, tag_len = 0, written = 0;
     int i;
     double t0, t1;
     int rc;
@@ -132,37 +137,57 @@ static double bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len
     if (cc->gcm) {
         params.iv = nonce;
         params.iv_len = sizeof(nonce);
-        params.aad = aad;
-        params.aad_len = sizeof(aad);
     } else if (cc->iv_len > 0) {
         params.iv = iv;
         params.iv_len = cc->iv_len;
     }
 
-    rc = crypto_cipher_encrypt(cc->algo, &params, key, cc->key_len, data, len,
-                               out, out_cap, &out_len, cc->gcm ? tag : NULL,
-                               cc->gcm ? sizeof(tag) : 0,
-                               cc->gcm ? &tag_len : NULL);
+    rc = crypto_cipher_init(&ctx, cc->algo, &params, key, cc->key_len, 1);
+    if (rc != CryptoOK || ctx == NULL) {
+        fprintf(stderr, "init %s failed: %s\n", cc->title,
+                crypto_status_string(rc));
+        return -1.0;
+    }
+    if (cc->gcm) {
+        rc = crypto_cipher_update_aad(ctx, aad, sizeof(aad));
+        if (rc != CryptoOK) {
+            fprintf(stderr, "aad %s failed: %s\n", cc->title,
+                    crypto_status_string(rc));
+            crypto_cipher_free(ctx);
+            return -1.0;
+        }
+    }
+
+    /* warmup */
+    rc = crypto_cipher_update(ctx, data, len, out, out_cap, &written);
     if (rc != CryptoOK) {
         fprintf(stderr, "warmup %s failed: %s\n", cc->title,
                 crypto_status_string(rc));
+        crypto_cipher_free(ctx);
         return -1.0;
     }
 
     t0 = now_sec();
     for (i = 0; i < rounds; i++) {
-        rc = crypto_cipher_encrypt(cc->algo, &params, key, cc->key_len, data,
-                                   len, out, out_cap, &out_len,
-                                   cc->gcm ? tag : NULL,
-                                   cc->gcm ? sizeof(tag) : 0,
-                                   cc->gcm ? &tag_len : NULL);
+        rc = crypto_cipher_update(ctx, data, len, out, out_cap, &written);
         if (rc != CryptoOK) {
             fprintf(stderr, "bench %s failed: %s\n", cc->title,
                     crypto_status_string(rc));
+            crypto_cipher_free(ctx);
             return -1.0;
         }
     }
     t1 = now_sec();
+
+    rc = crypto_cipher_final(ctx, out, out_cap, &out_len, cc->gcm ? tag : NULL,
+                             cc->gcm ? sizeof(tag) : 0,
+                             cc->gcm ? &tag_len : NULL);
+    crypto_cipher_free(ctx);
+    if (rc != CryptoOK) {
+        fprintf(stderr, "final %s failed: %s\n", cc->title,
+                crypto_status_string(rc));
+        return -1.0;
+    }
     return t1 - t0;
 }
 
