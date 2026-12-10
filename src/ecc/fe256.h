@@ -9,6 +9,9 @@ int fe256_curve_ok(const EccCurve *curve);
 
 int fe256_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
                     const EccCurve *curve);
+/* ECDH：只输出仿射 x（跳过 y） */
+int fe256_point_mul_x(Bn *x_out, const Bn *k, const EccPoint *p,
+                      const EccCurve *curve);
 int fe256_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve);
 int fe256_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
                      const Bn *k2, const EccPoint *p2, const EccCurve *curve);

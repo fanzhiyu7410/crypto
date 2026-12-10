@@ -203,5 +203,6 @@ cl_mont_mul256_adx:
     ret
 #endif
 
+
 #endif /* GNU|Clang */
 #endif /* x86_64 */

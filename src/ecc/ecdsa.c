@@ -242,14 +242,21 @@ int ecc_agree(const EccKey *my_private, const EccKey *peer_public,
     if (secret_cap < flen)
         return CryptoErrSize;
 
-    rc = ecc_point_mul(&shared, &my_private->d, &peer_public->pub,
-                       my_private->curve);
-    if (rc != CryptoOK)
-        return rc;
-    if (ecc_point_is_infinity(&shared))
-        return CryptoErrKey;
-    if (ecc_point_to_affine(&x, &y, &shared, my_private->curve) != CryptoOK)
-        return CryptoErrInternal;
+    if (fe256_curve_ok(my_private->curve)) {
+        rc = fe256_point_mul_x(&x, &my_private->d, &peer_public->pub,
+                               my_private->curve);
+        if (rc != CryptoOK)
+            return rc;
+    } else {
+        rc = ecc_point_mul(&shared, &my_private->d, &peer_public->pub,
+                           my_private->curve);
+        if (rc != CryptoOK)
+            return rc;
+        if (ecc_point_is_infinity(&shared))
+            return CryptoErrKey;
+        if (ecc_point_to_affine(&x, &y, &shared, my_private->curve) != CryptoOK)
+            return CryptoErrInternal;
+    }
     if (bn_to_bytes(&x, secret, flen) != 0)
         return CryptoErrInternal;
     return CryptoOK;

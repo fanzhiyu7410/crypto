@@ -13,7 +13,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aesni_ctr_gcm_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aesni_ecb_cbc_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_x64.S"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_x64.S")
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_x64.S"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_1024_x64.S")
     endif()
 endif()
 
@@ -43,6 +44,10 @@ if(CRYPTOLIB_ASM_SOURCES)
     set_source_files_properties(${CRYPTOLIB_ASM_SOURCES} PROPERTIES LANGUAGE ASM)
     target_compile_options(cryptolib PRIVATE
         $<$<COMPILE_LANGUAGE:ASM>:-xassembler-with-cpp>)
+    # RSA CIOS（mont_adx.c）在 BMI2 下可吐 MULX；运行时仍按 CPU 特征走 256 ASM
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_adx.c"
+        PROPERTIES COMPILE_OPTIONS "-mbmi2;-madx")
 endif()
 
 add_library(cryptolib::cryptolib ALIAS cryptolib)

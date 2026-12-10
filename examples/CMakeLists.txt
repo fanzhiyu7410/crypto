@@ -14,6 +14,10 @@ add_executable(bench_hw bench_hw.c)
 target_link_libraries(bench_hw PRIVATE cryptolib)
 target_include_directories(bench_hw PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
+add_executable(mont1024_diff mont1024_diff.c)
+target_link_libraries(mont1024_diff PRIVATE cryptolib)
+target_include_directories(mont1024_diff PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
 # 与 bench_hw 同口径：bulk×min_sec + 非对称 ops（可选，需系统 OpenSSL）
 find_package(OpenSSL)
 if(OpenSSL_FOUND)

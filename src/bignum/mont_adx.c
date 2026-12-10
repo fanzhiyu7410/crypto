@@ -1,5 +1,6 @@
 /*
  * 256-bit Montgomery 乘法：优先 MULX+ADX 汇编，否则 4×64 CIOS（__int128）。
+ * RSA 半模/全模：__int128 CIOS（-mbmi2 编译，编译器可吐 MULX）。
  */
 #include "bignum/mont_adx.h"
 #include "common/cpu.h"
@@ -8,10 +9,21 @@
 
 #if (defined(__x86_64__) || defined(_M_X64)) && \
     (defined(__GNUC__) || defined(__clang__))
-/* 符号在 mont_x64.S */
+/* cl_mont_mul256_adx / cl_mont_mul1024_adx 在 mont_*.S */
 #else
 void cl_mont_mul256_adx(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
                         const uint64_t m[4], uint64_t n0)
+{
+    (void)r;
+    (void)a;
+    (void)b;
+    (void)m;
+    (void)n0;
+}
+
+void cl_mont_mul1024_adx(uint64_t r[16], const uint64_t a[16],
+                         const uint64_t b[16], const uint64_t m[16],
+                         uint64_t n0)
 {
     (void)r;
     (void)a;
@@ -30,6 +42,11 @@ int cl_mont_mul256_adx_available(void)
 #else
     return 0;
 #endif
+}
+
+int cl_mont_mul1024_adx_available(void)
+{
+    return cl_mont_mul256_adx_available();
 }
 
 static uint64_t load_u64_le32(const uint32_t *p)
@@ -204,8 +221,8 @@ static void cond_sub_u64_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
         r[i] = diff[i];
 }
 
-static void mont_mul_u64_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
-                           const uint64_t *m, int n, uint64_t n0)
+static void mont_mul_u64_n_ex(uint64_t *r, const uint64_t *a, const uint64_t *b,
+                              const uint64_t *m, int n, uint64_t n0, int almost)
 {
     uint64_t t[CL_MONT_U64_MAX + 2];
     int i, j;
@@ -240,26 +257,85 @@ static void mont_mul_u64_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
         t[n] = (uint64_t)((unsigned __int128)t[n + 1] + (s >> 64));
         t[n + 1] = 0;
     }
+    if (almost && t[n] == 0) {
+        for (i = 0; i < n; i++)
+            r[i] = t[i];
+        return;
+    }
     cond_sub_u64_n(r, t, m, n);
 }
 
-void cl_mont_mul_u32_via64(uint32_t *r, const uint32_t *a, const uint32_t *b,
-                           const uint32_t *m, int n32, uint64_t n0)
+static void mont_mul_u64_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
+                           const uint64_t *m, int n, uint64_t n0)
 {
-    uint64_t A[CL_MONT_U64_MAX], B[CL_MONT_U64_MAX], M[CL_MONT_U64_MAX],
-        R[CL_MONT_U64_MAX];
+    mont_mul_u64_n_ex(r, a, b, m, n, n0, 0);
+}
+
+void cl_mont_mul_u64(uint64_t *r, const uint64_t *a, const uint64_t *b,
+                     const uint64_t *m, int nw, uint64_t n0, int almost)
+{
+    if (r == NULL || a == NULL || b == NULL || m == NULL || nw <= 0 ||
+        nw > CL_MONT_U64_MAX)
+        return;
+    if (nw == 16 && !almost && cl_mont_mul1024_adx_available()) {
+        cl_mont_mul1024_adx(r, a, b, m, n0);
+        return;
+    }
+    mont_mul_u64_n_ex(r, a, b, m, nw, n0, almost);
+}
+
+void cl_mont_sqr_u64(uint64_t *r, const uint64_t *a, const uint64_t *m, int nw,
+                     uint64_t n0, int almost)
+{
+    cl_mont_mul_u64(r, a, a, m, nw, n0, almost);
+}
+
+void cl_mont_red1_u64(uint64_t *r, const uint64_t *m, int nw)
+{
+    uint64_t t[CL_MONT_U64_MAX + 1];
+    int i;
+
+    if (r == NULL || m == NULL || nw <= 0 || nw > CL_MONT_U64_MAX)
+        return;
+    for (i = 0; i < nw; i++)
+        t[i] = r[i];
+    t[nw] = 0;
+    cond_sub_u64_n(r, t, m, nw);
+}
+
+void cl_mont_mul_u32_via64_m64(uint32_t *r, const uint32_t *a,
+                               const uint32_t *b, const uint64_t *m64, int n32,
+                               uint64_t n0)
+{
+    uint64_t A[CL_MONT_U64_MAX], B[CL_MONT_U64_MAX], R[CL_MONT_U64_MAX];
     int nw = n32 / 2;
     int i;
 
-    if (nw <= 0 || nw > CL_MONT_U64_MAX || (n32 & 1) != 0)
+    if (nw <= 0 || nw > CL_MONT_U64_MAX || (n32 & 1) != 0 || m64 == NULL)
         return;
 
     for (i = 0; i < nw; i++) {
         A[i] = load_u64_le32(a + 2 * i);
         B[i] = load_u64_le32(b + 2 * i);
-        M[i] = load_u64_le32(m + 2 * i);
     }
-    mont_mul_u64_n(R, A, B, M, nw, n0);
+    if (nw == 16 && cl_mont_mul1024_adx_available())
+        cl_mont_mul1024_adx(R, A, B, m64, n0);
+    else
+        mont_mul_u64_n(R, A, B, m64, nw, n0);
     for (i = 0; i < nw; i++)
         store_u64_le32(r + 2 * i, R[i]);
+}
+
+void cl_mont_mul_u32_via64(uint32_t *r, const uint32_t *a, const uint32_t *b,
+                           const uint32_t *m, int n32, uint64_t n0)
+{
+    uint64_t M[CL_MONT_U64_MAX];
+    int nw = n32 / 2;
+    int i;
+
+    if (nw <= 0 || nw > CL_MONT_U64_MAX || (n32 & 1) != 0)
+        return;
+    for (i = 0; i < nw; i++)
+        M[i] = load_u64_le32(m + 2 * i);
+    cl_mont_mul_u32_via64_m64(r, a, b, M, n32, n0);
 }
