@@ -300,10 +300,18 @@ void sha256_update(DigestCtx *ctx, const uint8_t *data, size_t len)
         len -= need;
     }
 
-    while (len >= 64) {
-        sha256_compress(ctx->u.h32.h, data);
-        data += 64;
-        len -= 64;
+    if (len >= 64) {
+        size_t done = cl_sha256_update_hw(ctx->u.h32.h, data, len);
+        if (done > 0) {
+            data += done;
+            len -= done;
+        } else {
+            while (len >= 64) {
+                sha256_compress(ctx->u.h32.h, data);
+                data += 64;
+                len -= 64;
+            }
+        }
     }
 
     if (len > 0)

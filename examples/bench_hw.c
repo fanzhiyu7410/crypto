@@ -2,7 +2,9 @@
  * cryptolib full benchmark (ASCII output for Windows consoles).
  *
  * Covers digests / MAC / AES(+HW) / SM4(+SIMD) / RSA / ECC / SM2 / Ed25519 / X25519.
- * Usage: bench_hw [bulk_bytes]   default 8 MiB
+ * Usage: bench_hw [bulk_bytes [rounds]]
+ *   bulk_bytes default 8 MiB; rounds overrides both cipher (default 3) and
+ *   digest/HMAC (default 24) round counts.
  *
  * Accel: AES-NI, SHA-NI, PCLMUL; AVX2 (SHA-512); SM4 = T-table software.
  * Asymmetric: software with mont/window optimizations (no dedicated ISA).
@@ -324,7 +326,8 @@ done:
 int main(int argc, char **argv)
 {
     size_t bytes = 8u * 1024u * 1024u;
-    int rounds = 3;
+    int rounds = 3;          /* 对称默认 */
+    int digest_rounds = 24;  /* 摘要/HMAC 加长，降低 SHA-NI 短时噪声 */
     uint32_t native;
     uint8_t *data = NULL;
     uint8_t *out = NULL;
@@ -350,11 +353,24 @@ int main(int argc, char **argv)
         if (v >= 1024ul * 1024ul)
             bytes = (size_t)v;
     }
+    if (argc >= 3) {
+        unsigned long v = strtoul(argv[2], NULL, 10);
+        if (v >= 1ul && v <= 10000ul) {
+            rounds = (int)v;
+            digest_rounds = (int)v;
+        }
+    }
     bytes &= ~(size_t)15u;
 
     native = cl_cpu_features_native();
     printf("cryptolib %s benchmark\n", crypto_version());
-    printf("bulk=%zu MiB  rounds=%d\n", bytes / (1024u * 1024u), rounds);
+#if defined(NDEBUG)
+    printf("build=Release\n");
+#else
+    printf("build=Debug (reconfigure -DCMAKE_BUILD_TYPE=Release for fair numbers)\n");
+#endif
+    printf("bulk=%zu MiB  cipher_rounds=%d  digest_rounds=%d\n",
+           bytes / (1024u * 1024u), rounds, digest_rounds);
     printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s SSSE3=%s AVX2=%s\n",
            (native & CL_CPU_AESNI) ? "yes" : "no",
            (native & CL_CPU_SHANI) ? "yes" : "no",
@@ -379,32 +395,39 @@ int main(int argc, char **argv)
 
     printf("\n[SHA-256]\n");
     cl_cpu_features_override(1, 0);
-    sec = bench_digest(DigestSHA256, data, bytes, rounds);
-    print_mibs("software", bytes, rounds, sec);
+    sec = bench_digest(DigestSHA256, data, bytes, digest_rounds);
+    print_mibs("software", bytes, digest_rounds, sec);
     if (native & CL_CPU_SHANI) {
         cl_cpu_features_override(1, CL_CPU_SHANI);
-        sec = bench_digest(DigestSHA256, data, bytes, rounds);
-        print_mibs("SHA-NI", bytes, rounds, sec);
+        sec = bench_digest(DigestSHA256, data, bytes, digest_rounds);
+        print_mibs("SHA-NI", bytes, digest_rounds, sec);
     } else {
         printf("  %-28s %s\n", "SHA-NI", "unavailable");
     }
 
     printf("\n[SHA-512]\n");
     cl_cpu_features_override(1, 0);
-    sec = bench_digest(DigestSHA512, data, bytes, rounds);
-    print_mibs("software", bytes, rounds, sec);
+    sec = bench_digest(DigestSHA512, data, bytes, digest_rounds);
+    print_mibs("software", bytes, digest_rounds, sec);
     printf("  %-28s %s\n", "simd", "n/a (AVX2 path disabled)");
 
     printf("\n[SM3]\n");
     cl_cpu_features_override(1, 0);
-    sec = bench_digest(DigestSM3, data, bytes, rounds);
-    print_mibs("software", bytes, rounds, sec);
+    sec = bench_digest(DigestSM3, data, bytes, digest_rounds);
+    print_mibs("software", bytes, digest_rounds, sec);
     printf("  %-28s %s\n", "simd", "n/a (SSSE3 path disabled)");
 
-    cl_cpu_features_override(1, 0);
     printf("\n[HMAC-SHA256]\n");
-    sec = bench_hmac(data, bytes, rounds);
-    print_mibs("software", bytes, rounds, sec);
+    cl_cpu_features_override(1, 0);
+    sec = bench_hmac(data, bytes, digest_rounds);
+    print_mibs("software", bytes, digest_rounds, sec);
+    if (native & CL_CPU_SHANI) {
+        cl_cpu_features_override(1, CL_CPU_SHANI);
+        sec = bench_hmac(data, bytes, digest_rounds);
+        print_mibs("SHA-NI", bytes, digest_rounds, sec);
+    } else {
+        printf("  %-28s %s\n", "SHA-NI", "unavailable");
+    }
 
     printf("\n== Symmetric ==\n");
     for (i = 0; i < sizeof(ciphers) / sizeof(ciphers[0]); i++)

@@ -48,7 +48,14 @@ crypto_sign(key, &sign_params, msg, msg_len, sig, sizeof(sig), &sig_len);
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
+
+# 性能对照请用 Release；Debug 吞吐会差数倍以上
+# bench_hw [bulk_bytes [rounds]]；摘要/HMAC 默认 24 轮（降低 SHA-NI 短时噪声）
+cmake --build build --target bench_hw
+./build/examples/bench_hw
 ```
+
+同机 OpenSSL 对照见 [`docs/openssl本机基准.md`](docs/openssl本机基准.md)。
 
 Windows + MinGW / Linux + GCC 均已验证。需要 OpenSSL 命令行工具用于交叉验证测试
 （测试会自动跳过不可用的互通用例）。

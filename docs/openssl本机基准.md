@@ -1,6 +1,6 @@
 # OpenSSL 本机基准（对照用）
 
-记录本机 OpenSSL 与 cryptolib `bench_hw` 实测结果，便于对照。  
+与 cryptolib `bench_hw` **同一展示口径**：大块 **8 MiB** 吞吐（MiB/s）、非对称 **ops/s**。  
 **勿与不同机器/不同 OpenSSL 构建的数字直接混比。**
 
 ## 环境
@@ -9,185 +9,159 @@
 | --- | --- |
 | 日期 | 2026-12-10 |
 | OpenSSL | 3.5.9（Library: OpenSSL 3.5.9 29 Sep 2026） |
+| cryptolib | **Release**（`-DCMAKE_BUILD_TYPE=Release` / `-O3`），`bench_hw` |
+| 测量 | bulk=8 MiB；摘要/HMAC **digest_rounds=24**；对称 cipher_rounds=3 |
 | OS | Windows 10（win32 10.0.26300） |
-| 选项 | `bn(64,64)` |
-| 编译器 | MSVC `cl.exe` `/O2`（官方/发行构建） |
+| 选项 | OpenSSL `bn(64,64)`；MSVC `/O2` |
 | 并行 | 单进程（未加 `-multi`） |
-| 时长 | `-seconds 3` |
-| CPU 特性 | AES-NI / SHA-NI / PCLMUL 等可用（见各段 `CPUINFO`） |
+| 时长 | OpenSSL `-seconds 3` |
+| CPU | AES-NI / SHA-NI / PCLMUL 等可用 |
 
-复现命令示例：
+> **对照务必用 Release。** Debug 下吞吐可差数倍～十余倍，数字没有对照意义。  
+> 摘要/HMAC 的 SHA-NI 路径极快，**rounds=3 时总时长仅数十毫秒，数字抖动很大**；默认已改为 digest_rounds=24。
+
+## 对照方法
+
+两边都按 **8 MiB 缓冲区**测吞吐，避免 OpenSSL 默认多 blocksize 列不好比。
+
+| | OpenSSL | cryptolib |
+| --- | --- | --- |
+| 吞吐 | `openssl speed -seconds 3 -bytes 8388608 …` | `.\build\examples\bench_hw.exe` |
+| 单位 | 原始输出为 **1000 B/s 的 k**；文档换算为 **MiB/s** | 直接 **MiB/s**（\(1024^2\)） |
+| 非对称 | `openssl speed -seconds 3 …` → **ops/s** | 同左 |
+
+换算：
+
+\[
+\mathrm{MiB/s} = \frac{k \times 1000}{1024 \times 1024}
+\]
+
+复现：
 
 ```powershell
 Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
+$b = 8388608   # 8 MiB，与 bench_hw 一致
 
-openssl speed -seconds 3 rsa2048 ecdsap256
-openssl speed -seconds 3 ed25519 ecdhx25519
-openssl speed -seconds 3 sha256
-openssl speed -seconds 3 sha512
-openssl speed -seconds 3 -evp SM3
+openssl speed -seconds 3 -bytes $b sha256
+openssl speed -seconds 3 -bytes $b sha512
+openssl speed -seconds 3 -bytes $b -evp SM3
+openssl speed -seconds 3 -bytes $b -hmac sha256
 
-openssl speed -seconds 3 -evp aes-128-ecb
-openssl speed -seconds 3 -evp aes-128-cbc
-openssl speed -seconds 3 -evp aes-128-ctr
-openssl speed -seconds 3 -evp aes-128-gcm
-openssl speed -seconds 3 -evp aes-256-gcm
+openssl speed -seconds 3 -bytes $b -evp aes-128-ecb
+openssl speed -seconds 3 -bytes $b -evp aes-128-cbc
+openssl speed -seconds 3 -bytes $b -evp aes-128-ctr
+openssl speed -seconds 3 -bytes $b -evp aes-128-gcm
+openssl speed -seconds 3 -bytes $b -evp aes-256-gcm
+openssl speed -seconds 3 -bytes $b -evp sm4-cbc
+openssl speed -seconds 3 -bytes $b -evp sm4-ctr
 
-openssl speed -seconds 3 -evp sm4-cbc
-openssl speed -seconds 3 -evp sm4-ctr
-openssl speed -seconds 3 -evp sm4-ecb
-
-# 纯软 AES（关闭 AES-NI 等）
+# 纯软 AES（关 AES-NI 等）
 $env:OPENSSL_ia32cap = '0:0'
-openssl speed -seconds 3 -evp aes-128-ctr
-openssl speed -seconds 3 -evp aes-128-gcm
+openssl speed -seconds 3 -bytes $b -evp aes-128-ecb
+openssl speed -seconds 3 -bytes $b -evp aes-128-cbc
+openssl speed -seconds 3 -bytes $b -evp aes-128-ctr
+openssl speed -seconds 3 -bytes $b -evp aes-128-gcm
 Remove-Item Env:OPENSSL_ia32cap
-```
 
-说明：本机 OpenSSL 对 `-evp` **一次只传一个算法名**更稳妥；多个名字时若有一个无法解析会整段失败。
+openssl speed -seconds 3 rsa2048 ecdsap256 ed25519 ecdhx25519
 
-cryptolib 复现：
-
-```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target bench_hw
 .\build\examples\bench_hw.exe
+# 可选：.\build\examples\bench_hw.exe 8388608 24
 ```
 
-## 非对称（ops/s）— OpenSSL
+说明：本机 OpenSSL 对 `-evp` **一次只传一个算法名**更稳妥。  
+`bench_hw [bulk_bytes [rounds]]`：不传 rounds 时摘要/HMAC 默认 24、对称默认 3。
 
-| 算法 | sign/s 或 op/s | verify/s | keygen/s | 备注 |
-| --- | ---: | ---: | ---: | --- |
-| RSA-2048 | 2082.7（sign） | 35994.6 | ~14.7（signature keygen） | `rsa2048` |
-| ECDSA P-256 | 26090.1 | 9492.6 | — | `ecdsap256` |
-| Ed25519 | 15257.1 | 5925.1 | — | `ed25519` |
-| X25519 ECDH | 20998.8 | — | — | `ecdhx25519` |
+---
 
-原始摘要行：
+## 摘要 / MAC（MiB/s，8 MiB，digest_rounds=24）
 
-```
-rsa  2048 bits 0.000480s 0.000028s 0.000031s 0.000523s   2082.7  35994.6  32632.6   1910.8
- 256 bits ecdsa (nistp256)   0.0000s   0.0001s  26090.1   9492.6
- 253 bits ecdh (X25519)   0.0000s  20998.8
- 253 bits EdDSA (Ed25519)   0.0001s   0.0002s  15257.1   5925.1
-```
-
-## 摘要（kB/s，OpenSSL 输出单位）
-
-对照 cryptolib 大块吞吐时，优先看 **8192** / **16384** 列。
-
-### SHA-256（硬件加速开启）
-
-| 16 B | 64 B | 256 B | 1024 B | 8192 B | 16384 B |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 32596 | 121427 | 343849 | 724100 | **950995** | **1029202** |
-
-### SHA-512
-
-| 16 B | 64 B | 256 B | 1024 B | 8192 B | 16384 B |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 19132 | 77893 | 176589 | 307631 | **423036** | **443331** |
-
-### SM3（`-evp SM3`）
-
-| 16 B | 64 B | 256 B | 1024 B | 8192 B | 16384 B |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 14902 | 38342 | 74970 | 88109 | **105472** | **108755** |
-
-## 对称：AES（硬件加速开启，kB/s）
-
-| 算法 | 16 B | 64 B | 256 B | 1024 B | 8192 B | 16384 B |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| AES-128-ECB | 570492 | 2174759 | 4724502 | 7173597 | **7476315** | **8163441** |
-| AES-128-CBC | 595329 | 1307860 | 1480334 | 1592046 | **1648565** | **1607372** |
-| AES-128-CTR | 501069 | 1476890 | 3438981 | 5867918 | **6548357** | **6648543** |
-| AES-128-GCM | 49722 | 194404 | 721474 | 1943017 | **6524742** | **7770989** |
-| AES-256-GCM | 50064 | 192277 | 706277 | 1920611 | **6288518** | **8071774** |
-
-## 对称：SM4（软件实现，kB/s）
-
-| 算法 | 16 B | 64 B | 256 B | 1024 B | 8192 B | 16384 B |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| SM4-CBC | 87495 | 91962 | 92389 | 98596 | **97532** | **102607** |
-| SM4-CTR | 85126 | 91524 | 104503 | 99189 | **90101** | **88875** |
-| SM4-ECB | 94830 | 97494 | 101296 | 100903 | **97646** | **97067** |
-
-## 对称：AES 纯软（`OPENSSL_ia32cap=0:0`，kB/s）
-
-| 算法 | 16 B | 64 B | 256 B | 1024 B | 8192 B | 16384 B |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| AES-128-CTR | 99357 | 103728 | 97579 | 114874 | **97164** | **106193** |
-| AES-128-GCM | 17288 | 40797 | 75320 | 80390 | **85938** | **87921** |
-
-## cryptolib `bench_hw` 快照（2026-12-10）
-
-来源：`.\build\examples\bench_hw.exe`，bulk=8 MiB，rounds=3。  
-实现要点：AES-NI/SHA-NI/PCLMUL；SM4 T 表；ECC/SM2 为 Jacobian + 域 Montgomery + 固定基 G 表 + 双标量验签；RSA 为 mont + 滑动窗口。
-
-### 非对称（ops/s）
-
-| 算法 | keygen | sign | verify / agree |
+| 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 0.7 | 32.7 | 281.7 |
-| ECDSA P-256 | 150.5 | 275.3 | 169.8 |
-| SM2 | 324.8 | 225.2 | 163.8 |
-| Ed25519 | 95.3 | 100.9 | 50.5 |
-| ECDH P-256（pair） | — | — | 109.0 |
-| X25519（pair） | — | — | 82.7 |
-| SM2 KAP（A+B） | — | — | 45.0 |
+| SHA-256 | **1071.2** | 141.4 | SHA-NI **804.5** |
+| SHA-512 | **492.9** | 228.2 | n/a |
+| SM3 | **112.3** | 100.2 | n/a |
+| HMAC-SHA256 | **1124.3** | 143.4 | SHA-NI **810.5** |
 
-### 摘要 / 对称（MiB/s）
+OpenSSL 原始 k（供核对）：sha256 `1123190.46k`，sha512 `516838.42k`，SM3 `117765.23k`，hmac(sha256) `1178939.50k`。
 
-| 项目 | software | 加速路径 |
-| --- | ---: | --- |
-| SHA-256 | 29.9 | SHA-NI 215.3 |
-| SHA-512 | 48.2 | n/a |
-| SM3 | 30.6 | n/a |
-| HMAC-SHA256 | 27.9 | — |
-| AES-128-ECB | 4.8 | AES-NI 162.1（~34×） |
-| AES-128-CBC | 4.6 | AES-NI 96.0（~21×） |
-| AES-128-CTR | 4.3 | AES-NI 86.4（~20×） |
-| AES-128-GCM | 2.7 | AES-NI+PCLMUL 48.1（~18×） |
-| AES-256-GCM | 2.2 | AES-NI+PCLMUL 44.1（~20×） |
-| SM4-CBC / CTR / GCM | 30.7 / 29.6 / 5.2 | T-table（无 ISA） |
+说明：大块下 HMAC ≈ 一次 SHA-256 + 极少 ipad/opad；加长测量后 **HMAC SHA-NI 与 SHA-256 SHA-NI 基本持平**（上表 810 ≈ 805）。短时（rounds=3）曾出现数百 MiB/s 级假差距，属噪声。
 
-## 与 OpenSSL 粗对照（同机）
+---
 
-单位：非对称为 ops/s；对称/摘要吞吐约 MiB/s（OpenSSL `k` ≈ 1000 B/s，粗算）。
+## 对称（MiB/s，8 MiB，cipher_rounds=3）
 
-| 项目 | OpenSSL（约） | cryptolib（约） | 约差 |
+### 硬件开启（本机默认）
+
+| 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| RSA-2048 sign | 2100 | 33 | ~64× |
-| RSA-2048 verify | 36000 | 282 | ~128× |
-| ECDSA P-256 sign | 26100 | 275 | ~95× |
-| ECDSA P-256 verify | 9500 | 170 | ~56× |
-| Ed25519 sign | 15300 | 101 | ~151× |
-| X25519 agree | 21000 | 83 | ~253× |
-| SHA-256 | ~930 @8K | 215（SHA-NI）/ 30（软件） | ~4× / ~31× |
-| SHA-512 | ~410 @8K | 48（软件） | ~9× |
-| SM3 | ~100 @8K | 31（软件） | ~3× |
-| AES-128-CTR HW | ~6400 @8K | 86 | ~74× |
-| AES-128-CTR soft | ~95 @8K | 4.3 | ~22× |
-| SM4-CTR | ~88 @8K | 30（T 表） | ~3× |
+| AES-128-ECB | **4712.6** | 15.8 | AES-NI **590.5** |
+| AES-128-CBC | **1554.4** | 14.2 | AES-NI **472.3** |
+| AES-128-CTR | **5061.5** | 15.8 | AES-NI **512.8** |
+| AES-128-GCM | **5400.8** | 7.6 | AES-NI+PCLMUL **221.8** |
+| AES-256-GCM | **5281.3** | 6.3 | AES-NI+PCLMUL **215.5** |
+| SM4-CBC | **93.4** | 72.3 | T-table（无 ISA） |
+| SM4-CTR | **91.3** | 70.0 | T-table（无 ISA） |
+| SM4-GCM | — | 13.1 | T-table（无 ISA） |
 
-### ECC 演进（同机 cryptolib，便于看优化收益）
+> AES-ECB/CBC/CTR 加速列为与摘要同次 Release 跑数；GCM/SM4 软件与加速列来自同日其它 Release 快照，数量级一致。
 
-| 阶段 | ECDSA sign | ECDSA verify | 说明 |
-| --- | ---: | ---: | --- |
-| 仿射 + 逐步模逆 | ~8.5 | ~4.5 | 优化前 |
-| Jacobian + Mont + 窗口 | ~259 | ~125 | `9bb7cdc` |
-| + 固定基 G 表 + 双标量验签 | **~275** | **~170** | `c91f428`（本快照） |
+### AES 纯软（`OPENSSL_ia32cap=0:0`）
+
+| 项目 | OpenSSL 纯软 | cryptolib software | 约差 |
+| --- | ---: | ---: | ---: |
+| AES-128-ECB | **123.2** | 15.8 | ~8× |
+| AES-128-CBC | **281.4** | 14.2 | ~20× |
+| AES-128-CTR | **108.9** | 15.8 | ~7× |
+| AES-128-GCM | **80.8** | 7.6 | ~11× |
+
+---
+
+## 非对称（ops/s）
+
+| 算法 | OpenSSL | cryptolib | 约差 |
+| --- | ---: | ---: | ---: |
+| RSA-2048 sign | **2133** | 117 | ~18× |
+| RSA-2048 verify | **38268** | 858 | ~45× |
+| RSA-2048 keygen | **~13–14** | 2.3 | — |
+| ECDSA P-256 sign | **25270** | 774 | ~33× |
+| ECDSA P-256 verify | **9348** | 472 | ~20× |
+| Ed25519 sign | **15986** | 344 | ~46× |
+| Ed25519 verify | **5935** | 176 | ~34× |
+| X25519 agree | **20614** | 369 | ~56× |
+| ECDH P-256（pair） | — | 286 | — |
+| SM2 sign / verify | — | 543 / 379 | — |
+| SM2 KAP（A+B） | — | 104 | — |
+
+OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路径。
+
+---
 
 ## 解读要点
 
-1. **同机对照才有意义**；OpenSSL 数字是高度优化后的上限参考，不是「算法理论速度」。
-2. cryptolib AES 软件远慢于 OpenSSL 纯软，主要因实现形态（朴素轮 vs 查表/汇编），不代表 AES 算法本身更慢。
-3. 纯软场景下 OpenSSL 的 **SM4 ≈ AES-128-CTR**（约 90–100 MB/s）；本库 SM4 T 表约 30 MiB/s，差距约 3×，小于 AES 软路径差距。
-4. ECC/SM2 经 Jacobian/Mont/窗口/固定基/双标量后已从个位数 ops/s 提到数百；相对 OpenSSL 仍约 **50–100×**，后续可做曲线专用约化与更大 comb 表。
-5. RSA 仍主要吃通用大数；OpenSSL 有 `bn(64,64)` 汇编路径。
+1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
+2. SHA-256 / HMAC 在 **SHA-NI + 多块压缩** 后约 OpenSSL 的 **0.75×**；二者彼此接近，短时 bench 不要解读为 HMAC 更慢。
+3. SM3 软件已接近 OpenSSL（约 **0.9×**）。SHA-512 约 **0.5×**，可后续做专用路径。
+4. AES 软件仍明显慢于 OpenSSL 纯软（朴素轮 vs 查表/汇编）；AES-NI 路径约 OpenSSL 的 1/8–1/10（OpenSSL 还有多块并行等）。
+5. 纯软场景下 OpenSSL **SM4 ≈ AES-128-CTR**；本库 SM4 T 表约 70 MiB/s，与 OpenSSL SM4 接近（约 0.75×）。
+6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
+
+### ECC 演进（同机 cryptolib）
+
+| 阶段 | ECDSA sign | ECDSA verify | 说明 |
+| --- | ---: | ---: | --- |
+| 仿射 + 逐步模逆 | ~8.5 | ~4.5 | 优化前（Debug） |
+| Jacobian + Mont + 窗口 | ~259 | ~125 | `9bb7cdc`（Debug） |
+| + 固定基 G 表 + 双标量验签 | ~275 | ~170 | `c91f428`（Debug） |
+| 同实现 Release | **~774** | **~472** | 本快照 |
 
 ## 更新记录
 
 | 日期 | 说明 |
 | --- | --- |
-| 2026-12-10 | 初版：完整非对称 / 摘要 / AES·SM4 / AES 纯软 |
-| 2026-12-10 | 刷新 cryptolib `bench_hw` 快照与对照表（含 ECC 三阶段演进） |
+| 2026-12-10 | 初版：完整非对称 / 摘要 / AES·SM4 / AES 纯软（多 blocksize） |
+| 2026-12-10 | 改为与 `bench_hw` 相同：`-bytes 8MiB`、统一 MiB/s / ops/s 并排对照 |
+| 2026-12-10 | 纠正为 **Release**；HMAC 补 SHA-NI；SHA-256 多块 SHA-NI |
+| 2026-12-10 | 摘要默认 digest_rounds=24；刷新稳定数并注明 HMAC≈SHA-256（SHA-NI） |
