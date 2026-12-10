@@ -188,6 +188,9 @@ static void sha512_compress(uint64_t h[8], const uint8_t block[128])
     uint64_t a, b, c, d, e, f, g, hh;
     int i;
 
+    if (cl_sha512_compress_hw(h, block))
+        return;
+
     for (i = 0; i < 16; i++)
         w[i] = cl_load_be64(block + i * 8);
     for (i = 16; i < 80; i++)
@@ -384,10 +387,18 @@ void sha512_update(DigestCtx *ctx, const uint8_t *data, size_t len)
         len -= need;
     }
 
-    while (len >= 128) {
-        sha512_compress(ctx->u.h64.h, data);
-        data += 128;
-        len -= 128;
+    if (len >= 128) {
+        size_t done = cl_sha512_update_hw(ctx->u.h64.h, data, len);
+        if (done > 0) {
+            data += done;
+            len -= done;
+        } else {
+            while (len >= 128) {
+                sha512_compress(ctx->u.h64.h, data);
+                data += 128;
+                len -= 128;
+            }
+        }
     }
 
     if (len > 0)

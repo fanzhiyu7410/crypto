@@ -1,16 +1,33 @@
 /*
- * SHA-512 compress: AVX2 byte-swap load + unrolled rounds.
+ * SHA-512：BMI2 RORX 压缩（打破旋转假依赖）。
+ * 无 SHA-NI 类专用指令时，这是 x86-64 上相对标量较稳妥的加速手段。
  */
 #include "digest/digest_internal.h"
-#include "common/common.h"
 #include "common/cpu.h"
 
 #include <stdint.h>
 #include <string.h>
 
-#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
-#define CL_SHA512_HW 1
-#include <immintrin.h>
+#if defined(__x86_64__) || defined(_M_X64)
+#define CL_SHA512_BMI2 1
+#endif
+
+#if defined(CL_SHA512_BMI2)
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("bmi2")))
+static uint64_t sha512_rorx(uint64_t x, unsigned n)
+{
+    uint64_t r;
+    /* n 为编译期常量时由约束保证编码为立即数 */
+    __asm__("rorx %2, %1, %0" : "=r"(r) : "r"(x), "J"(n));
+    return r;
+}
+#else
+static uint64_t sha512_rorx(uint64_t x, unsigned n)
+{
+    return (x >> n) | (x << (64u - n));
+}
 #endif
 
 static const uint64_t K512_HW[80] = {
@@ -43,95 +60,135 @@ static const uint64_t K512_HW[80] = {
     0x5fcb6fab3ad6faecULL, 0x6c44198c4a475817ULL
 };
 
-#if defined(CL_SHA512_HW)
-CL_INLINE uint64_t sha512_rotr(uint64_t x, unsigned n)
-{
-    return (x >> n) | (x << (64u - n));
-}
+#define SHA512_CH(x, y, z) (((x) & (y)) ^ (~(x) & (z)))
+#define SHA512_MAJ(x, y, z) (((x) & (y)) ^ ((x) & (z)) ^ ((y) & (z)))
+#define SHA512_S0(x) \
+    (sha512_rorx((x), 28) ^ sha512_rorx((x), 34) ^ sha512_rorx((x), 39))
+#define SHA512_S1(x) \
+    (sha512_rorx((x), 14) ^ sha512_rorx((x), 18) ^ sha512_rorx((x), 41))
+#define SHA512_G0(x) \
+    (sha512_rorx((x), 1) ^ sha512_rorx((x), 8) ^ ((x) >> 7))
+#define SHA512_G1(x) \
+    (sha512_rorx((x), 19) ^ sha512_rorx((x), 61) ^ ((x) >> 6))
 
-#define SHA512_ROUND(a, b, c, d, e, f, g, h, i)                                \
+#define SHA512_RND(i, a, b, c, d, e, f, g, h)                                  \
     do {                                                                       \
-        uint64_t t1_ = (h) + (sha512_rotr((e), 14) ^ sha512_rotr((e), 18) ^    \
-                              sha512_rotr((e), 41)) +                          \
-                       (((e) & (f)) ^ (~(e) & (g))) + K512_HW[(i)] + w[(i)];   \
-        uint64_t t2_ = (sha512_rotr((a), 28) ^ sha512_rotr((a), 34) ^          \
-                        sha512_rotr((a), 39)) +                                \
-                       (((a) & (b)) ^ ((a) & (c)) ^ ((b) & (c)));              \
-        (h) = (g);                                                             \
-        (g) = (f);                                                             \
-        (f) = (e);                                                             \
-        (e) = (d) + t1_;                                                       \
-        (d) = (c);                                                             \
-        (c) = (b);                                                             \
-        (b) = (a);                                                             \
-        (a) = t1_ + t2_;                                                       \
+        uint64_t t1_ = (h) + SHA512_S1(e) + SHA512_CH(e, f, g) + K512_HW[(i)] + \
+                       w[(i)];                                                 \
+        uint64_t t2_ = SHA512_S0(a) + SHA512_MAJ(a, b, c);                     \
+        (d) += t1_;                                                            \
+        (h) = t1_ + t2_;                                                       \
+    } while (0)
+
+#define SHA512_BLK(i0, a, b, c, d, e, f, g, h)                                 \
+    do {                                                                       \
+        SHA512_RND((i0) + 0, a, b, c, d, e, f, g, h);                          \
+        SHA512_RND((i0) + 1, h, a, b, c, d, e, f, g);                          \
+        SHA512_RND((i0) + 2, g, h, a, b, c, d, e, f);                          \
+        SHA512_RND((i0) + 3, f, g, h, a, b, c, d, e);                          \
+        SHA512_RND((i0) + 4, e, f, g, h, a, b, c, d);                          \
+        SHA512_RND((i0) + 5, d, e, f, g, h, a, b, c);                          \
+        SHA512_RND((i0) + 6, c, d, e, f, g, h, a, b);                          \
+        SHA512_RND((i0) + 7, b, c, d, e, f, g, h, a);                          \
+        SHA512_RND((i0) + 8, a, b, c, d, e, f, g, h);                          \
+        SHA512_RND((i0) + 9, h, a, b, c, d, e, f, g);                          \
+        SHA512_RND((i0) + 10, g, h, a, b, c, d, e, f);                         \
+        SHA512_RND((i0) + 11, f, g, h, a, b, c, d, e);                         \
+        SHA512_RND((i0) + 12, e, f, g, h, a, b, c, d);                         \
+        SHA512_RND((i0) + 13, d, e, f, g, h, a, b, c);                         \
+        SHA512_RND((i0) + 14, c, d, e, f, g, h, a, b);                         \
+        SHA512_RND((i0) + 15, b, c, d, e, f, g, h, a);                         \
     } while (0)
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("avx2")))
+__attribute__((target("bmi2")))
 #endif
-static void sha512_compress_avx2(uint64_t h[8], const uint8_t block[128])
+static void sha512_transform_bmi2(uint64_t state[8], const uint8_t *data,
+                                  size_t blocks)
 {
-    uint64_t w[80];
-    uint64_t a, b, c, d, e, f, g, hh;
-    int i;
-    const __m256i bswap = _mm256_set_epi8(
-        8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-        13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7);
+    size_t b;
 
-    for (i = 0; i < 16; i += 4) {
-        __m256i v = _mm256_loadu_si256((const __m256i *)(block + i * 8));
-        v = _mm256_shuffle_epi8(v, bswap);
-        _mm256_storeu_si256((__m256i *)(w + i), v);
+    for (b = 0; b < blocks; b++, data += 128) {
+        uint64_t w[80];
+        uint64_t a, b0, c, d, e, f, g, h;
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            const uint8_t *p = data + i * 8;
+            w[i] = ((uint64_t)p[0] << 56) | ((uint64_t)p[1] << 48) |
+                   ((uint64_t)p[2] << 40) | ((uint64_t)p[3] << 32) |
+                   ((uint64_t)p[4] << 24) | ((uint64_t)p[5] << 16) |
+                   ((uint64_t)p[6] << 8) | (uint64_t)p[7];
+        }
+        for (i = 16; i < 80; i++)
+            w[i] = SHA512_G1(w[i - 2]) + w[i - 7] + SHA512_G0(w[i - 15]) +
+                   w[i - 16];
+
+        a = state[0];
+        b0 = state[1];
+        c = state[2];
+        d = state[3];
+        e = state[4];
+        f = state[5];
+        g = state[6];
+        h = state[7];
+
+        SHA512_BLK(0, a, b0, c, d, e, f, g, h);
+        SHA512_BLK(16, a, b0, c, d, e, f, g, h);
+        SHA512_BLK(32, a, b0, c, d, e, f, g, h);
+        SHA512_BLK(48, a, b0, c, d, e, f, g, h);
+        SHA512_BLK(64, a, b0, c, d, e, f, g, h);
+
+        state[0] += a;
+        state[1] += b0;
+        state[2] += c;
+        state[3] += d;
+        state[4] += e;
+        state[5] += f;
+        state[6] += g;
+        state[7] += h;
     }
-
-    for (i = 16; i < 80; i++) {
-        uint64_t s0 = sha512_rotr(w[i - 15], 1) ^ sha512_rotr(w[i - 15], 8) ^
-                      (w[i - 15] >> 7);
-        uint64_t s1 = sha512_rotr(w[i - 2], 19) ^ sha512_rotr(w[i - 2], 61) ^
-                      (w[i - 2] >> 6);
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-    }
-
-    a = h[0];
-    b = h[1];
-    c = h[2];
-    d = h[3];
-    e = h[4];
-    f = h[5];
-    g = h[6];
-    hh = h[7];
-
-    for (i = 0; i < 80; i += 8) {
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 0);
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 1);
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 2);
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 3);
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 4);
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 5);
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 6);
-        SHA512_ROUND(a, b, c, d, e, f, g, hh, i + 7);
-    }
-
-    h[0] += a;
-    h[1] += b;
-    h[2] += c;
-    h[3] += d;
-    h[4] += e;
-    h[5] += f;
-    h[6] += g;
-    h[7] += hh;
 }
-#undef SHA512_ROUND
-#endif
+
+#undef SHA512_BLK
+#undef SHA512_RND
+#undef SHA512_CH
+#undef SHA512_MAJ
+#undef SHA512_S0
+#undef SHA512_S1
+#undef SHA512_G0
+#undef SHA512_G1
+
+#endif /* CL_SHA512_BMI2 */
 
 int cl_sha512_compress_hw(uint64_t h[8], const uint8_t block[128])
 {
-    /* 保留实现供后续改进；默认不启用（相对标量无稳定收益） */
+#if defined(CL_SHA512_BMI2)
+    if (cl_cpu_features() & CL_CPU_BMI2) {
+        sha512_transform_bmi2(h, block, 1);
+        return 1;
+    }
+#else
     (void)h;
     (void)block;
-#if defined(CL_SHA512_HW)
-    (void)sha512_compress_avx2;
 #endif
     return 0;
+}
+
+size_t cl_sha512_update_hw(uint64_t h[8], const uint8_t *data, size_t len)
+{
+#if defined(CL_SHA512_BMI2)
+    size_t blocks;
+
+    if (!(cl_cpu_features() & CL_CPU_BMI2) || data == NULL || len < 128)
+        return 0;
+    blocks = len / 128u;
+    sha512_transform_bmi2(h, data, blocks);
+    return blocks * 128u;
+#else
+    (void)h;
+    (void)data;
+    (void)len;
+    return 0;
+#endif
 }
