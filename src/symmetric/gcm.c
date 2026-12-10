@@ -298,3 +298,175 @@ int cl_gcm_decrypt(const BlockCipherVTable *vt, const void *ctx,
     }
     return CryptoOK;
 }
+
+static void gcm_stream_ghash_block(GcmStream *gs, const uint8_t block[16])
+{
+    uint64_t x_hi = cl_load_be64(block);
+    uint64_t x_lo = cl_load_be64(block + 8);
+
+    gs->y_hi ^= x_hi;
+    gs->y_lo ^= x_lo;
+    gf128_mul(&gs->y_hi, &gs->y_lo, gs->y_hi, gs->y_lo, gs->h_hi, gs->h_lo);
+}
+
+static void gcm_stream_ghash_update(GcmStream *gs, const uint8_t *data,
+                                    size_t len)
+{
+    while (len > 0) {
+        size_t take = CL_MIN(16 - gs->gbuf_len, len);
+
+        memcpy(gs->gbuf + gs->gbuf_len, data, take);
+        gs->gbuf_len += take;
+        data += take;
+        len -= take;
+        if (gs->gbuf_len == 16) {
+            gcm_stream_ghash_block(gs, gs->gbuf);
+            gs->gbuf_len = 0;
+        }
+    }
+}
+
+static void gcm_stream_ghash_pad(GcmStream *gs)
+{
+    if (gs->gbuf_len > 0) {
+        memset(gs->gbuf + gs->gbuf_len, 0, 16 - gs->gbuf_len);
+        gcm_stream_ghash_block(gs, gs->gbuf);
+        gs->gbuf_len = 0;
+    }
+}
+
+static void gcm_stream_finish_aad(GcmStream *gs)
+{
+    if (!gs->aad_done) {
+        gcm_stream_ghash_pad(gs);
+        gs->aad_done = 1;
+    }
+}
+
+int cl_gcm_stream_init(GcmStream *gs, const BlockCipherVTable *vt,
+                       const void *cipher_ctx,
+                       const uint8_t *nonce, size_t nonce_len, int encrypt)
+{
+    int rc;
+
+    if (gs == NULL || vt == NULL || cipher_ctx == NULL)
+        return CryptoErrParam;
+    memset(gs, 0, sizeof(*gs));
+    gs->vt = vt;
+    gs->cipher_ctx = cipher_ctx;
+    gs->encrypt = encrypt ? 1 : 0;
+
+    rc = gcm_setup(vt, cipher_ctx, nonce, nonce_len, gs->h, gs->j0, gs->ek_j0);
+    if (rc != CryptoOK)
+        return rc;
+
+    gs->h_hi = cl_load_be64(gs->h);
+    gs->h_lo = cl_load_be64(gs->h + 8);
+    memcpy(gs->counter, gs->j0, 16);
+    return CryptoOK;
+}
+
+int cl_gcm_stream_aad(GcmStream *gs, const uint8_t *aad, size_t aad_len)
+{
+    if (gs == NULL)
+        return CryptoErrParam;
+    if (gs->started || gs->aad_done)
+        return CryptoErrParam;
+    if (aad == NULL && aad_len != 0)
+        return CryptoErrParam;
+    if (aad_len == 0)
+        return CryptoOK;
+    gcm_stream_ghash_update(gs, aad, aad_len);
+    gs->aad_len += aad_len;
+    return CryptoOK;
+}
+
+int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
+                         uint8_t *out)
+{
+    size_t off = 0;
+
+    if (gs == NULL)
+        return CryptoErrParam;
+    if (in == NULL && in_len != 0)
+        return CryptoErrParam;
+    if (in_len > 0 && out == NULL)
+        return CryptoErrParam;
+
+    gcm_stream_finish_aad(gs);
+    gs->started = 1;
+
+    while (off < in_len) {
+        size_t i;
+
+        if (gs->stream_off == 0) {
+            inc32(gs->counter);
+            gs->vt->encrypt_block(gs->cipher_ctx, gs->counter, gs->stream);
+        }
+        {
+            size_t take = CL_MIN(16 - gs->stream_off, in_len - off);
+
+            for (i = 0; i < take; i++)
+                out[off + i] = (uint8_t)(in[off + i] ^ gs->stream[gs->stream_off + i]);
+            if (gs->encrypt)
+                gcm_stream_ghash_update(gs, out + off, take);
+            else
+                gcm_stream_ghash_update(gs, in + off, take);
+            gs->ct_len += take;
+            gs->stream_off += take;
+            if (gs->stream_off == 16)
+                gs->stream_off = 0;
+            off += take;
+        }
+    }
+    return CryptoOK;
+}
+
+static int gcm_stream_finish_tag(GcmStream *gs, uint8_t *tag_out,
+                                 size_t tag_len)
+{
+    uint8_t s[16];
+    uint8_t len_block[16];
+    size_t i;
+
+    if (!tag_len_valid(tag_len))
+        return CryptoErrParam;
+
+    gcm_stream_finish_aad(gs);
+    gcm_stream_ghash_pad(gs);
+    cl_store_be64(len_block, gs->aad_len * 8u);
+    cl_store_be64(len_block + 8, gs->ct_len * 8u);
+    gcm_stream_ghash_block(gs, len_block);
+    cl_store_be64(s, gs->y_hi);
+    cl_store_be64(s + 8, gs->y_lo);
+    for (i = 0; i < tag_len; i++)
+        tag_out[i] = (uint8_t)(s[i] ^ gs->ek_j0[i]);
+    cl_secure_zero(s, sizeof(s));
+    return CryptoOK;
+}
+
+int cl_gcm_stream_final_encrypt(GcmStream *gs, uint8_t *tag, size_t tag_len)
+{
+    if (gs == NULL || tag == NULL)
+        return CryptoErrParam;
+    return gcm_stream_finish_tag(gs, tag, tag_len);
+}
+
+int cl_gcm_stream_final_decrypt(GcmStream *gs, const uint8_t *tag,
+                                size_t tag_len)
+{
+    uint8_t expected[16];
+    int rc;
+
+    if (gs == NULL || tag == NULL)
+        return CryptoErrParam;
+    rc = gcm_stream_finish_tag(gs, expected, tag_len);
+    if (rc != CryptoOK)
+        return rc;
+    if (cl_ct_memcmp(expected, tag, tag_len) != 0) {
+        cl_secure_zero(expected, sizeof(expected));
+        return CryptoErrAuth;
+    }
+    cl_secure_zero(expected, sizeof(expected));
+    return CryptoOK;
+}

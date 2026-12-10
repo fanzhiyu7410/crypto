@@ -24,9 +24,9 @@ extern "C" {
 #endif
 
 #define CRYPTOLIB_VERSION_MAJOR 0
-#define CRYPTOLIB_VERSION_MINOR 1
+#define CRYPTOLIB_VERSION_MINOR 2
 #define CRYPTOLIB_VERSION_PATCH 0
-#define CRYPTOLIB_VERSION_STRING "0.1.0"
+#define CRYPTOLIB_VERSION_STRING "0.2.0"
 
 /* ------------------------------------------------------------------------- */
 /* 状态码                                                                     */
@@ -93,6 +93,14 @@ int crypto_digest(DigestAlgorithm algorithm,
                   const void *data, size_t data_len,
                   void *out, size_t out_cap, size_t *out_len);
 
+/* 流式摘要：init → update* → final；final 后须 free；未 final 也可 free */
+typedef struct CryptoDigest CryptoDigest;
+int  crypto_digest_init(CryptoDigest **ctx, DigestAlgorithm algorithm);
+int  crypto_digest_update(CryptoDigest *ctx, const void *data, size_t len);
+int  crypto_digest_final(CryptoDigest *ctx, void *out, size_t out_cap,
+                         size_t *out_len);
+void crypto_digest_free(CryptoDigest *ctx);
+
 /*
  * HMAC (RFC 2104)。
  * key 长度不受摘要块大小限制, 内部按规范处理。
@@ -101,6 +109,14 @@ int crypto_hmac(DigestAlgorithm algorithm,
                 const void *key, size_t key_len,
                 const void *data, size_t data_len,
                 void *out, size_t out_cap, size_t *out_len);
+
+typedef struct CryptoHmac CryptoHmac;
+int  crypto_hmac_init(CryptoHmac **ctx, DigestAlgorithm algorithm,
+                      const void *key, size_t key_len);
+int  crypto_hmac_update(CryptoHmac *ctx, const void *data, size_t len);
+int  crypto_hmac_final(CryptoHmac *ctx, void *out, size_t out_cap,
+                       size_t *out_len);
+void crypto_hmac_free(CryptoHmac *ctx);
 
 /* PBKDF2-HMAC (RFC 8018), iterations 必须 >= 1 */
 int crypto_pbkdf2(DigestAlgorithm algorithm,
@@ -181,6 +197,30 @@ int crypto_cipher_decrypt(SymmetricAlgorithm algorithm,
                           const void *in, size_t in_len,
                           void *out, size_t out_cap, size_t *out_len,
                           const uint8_t *tag, size_t tag_len);
+
+/*
+ * 流式对称加解密。
+ *   encrypt : 非 0 加密, 0 解密
+ *   init 时复制 IV；GCM 可在 init 经 params 传入全部 AAD，或随后
+ *   crypto_cipher_update_aad（须在首次 update 数据之前）。
+ *   update 可多次；final 一次。PKCS7 仅在 final 处理。
+ *   GCM 加密：final 写出 tag；解密：final 校验 tag（tag/tag_len 为输入）。
+ */
+typedef struct CryptoCipher CryptoCipher;
+int  crypto_cipher_init(CryptoCipher **ctx,
+                        SymmetricAlgorithm algorithm,
+                        const CipherParams *params,
+                        const void *key, size_t key_len,
+                        int encrypt);
+int  crypto_cipher_update_aad(CryptoCipher *ctx,
+                              const void *aad, size_t aad_len);
+int  crypto_cipher_update(CryptoCipher *ctx,
+                          const void *in, size_t in_len,
+                          void *out, size_t out_cap, size_t *out_len);
+int  crypto_cipher_final(CryptoCipher *ctx,
+                         void *out, size_t out_cap, size_t *out_len,
+                         uint8_t *tag, size_t tag_cap_or_len, size_t *tag_len);
+void crypto_cipher_free(CryptoCipher *ctx);
 
 /* ------------------------------------------------------------------------- */
 /* 非对称加密 / 签名 / 密钥协商                                                */

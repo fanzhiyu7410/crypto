@@ -2,7 +2,14 @@
 #include "common/common.h"
 #include "common/mem.h"
 
+#include <stdlib.h>
 #include <string.h>
+
+struct CryptoDigest {
+    DigestCtx ctx;
+    const DigestSpec *spec;
+    int finalized;
+};
 
 static const DigestSpec SPEC_MD5 = {
     64, 16, md5_init, md5_update, md5_final
@@ -95,32 +102,84 @@ size_t crypto_digest_block_size(DigestAlgorithm algorithm)
     return spec ? spec->block_size : 0;
 }
 
-int crypto_digest(DigestAlgorithm algorithm,
-                  const void *data, size_t data_len,
-                  void *out, size_t out_cap, size_t *out_len)
+int crypto_digest_init(CryptoDigest **ctx_out, DigestAlgorithm algorithm)
 {
-    const DigestSpec *spec = digest_spec_for(algorithm);
-    DigestCtx ctx;
+    CryptoDigest *ctx;
+    const DigestSpec *spec;
+
+    if (ctx_out == NULL)
+        return CryptoErrParam;
+    *ctx_out = NULL;
+    spec = digest_spec_for(algorithm);
+    if (spec == NULL)
+        return CryptoErrParam;
+
+    ctx = (CryptoDigest *)calloc(1, sizeof(*ctx));
+    if (ctx == NULL)
+        return CryptoErrInternal;
+    ctx->spec = spec;
+    ctx->ctx.spec = spec;
+    spec->init(&ctx->ctx);
+    *ctx_out = ctx;
+    return CryptoOK;
+}
+
+int crypto_digest_update(CryptoDigest *ctx, const void *data, size_t len)
+{
+    if (ctx == NULL || ctx->finalized)
+        return CryptoErrParam;
+    if (data == NULL && len != 0)
+        return CryptoErrParam;
+    if (len > 0)
+        ctx->spec->update(&ctx->ctx, (const uint8_t *)data, len);
+    return CryptoOK;
+}
+
+int crypto_digest_final(CryptoDigest *ctx, void *out, size_t out_cap,
+                        size_t *out_len)
+{
     uint8_t tmp[64];
     size_t n;
 
-    if (spec == NULL)
-        return CryptoErrParam;
-    if (data == NULL && data_len != 0)
+    if (ctx == NULL || ctx->finalized)
         return CryptoErrParam;
     if (out == NULL || out_cap == 0)
         return CryptoErrParam;
 
-    ctx.spec = spec;
-    spec->init(&ctx);
-    spec->update(&ctx, (const uint8_t *)data, data_len);
-    spec->final(&ctx, tmp);
-
-    n = CL_MIN(out_cap, spec->digest_size);
+    ctx->spec->final(&ctx->ctx, tmp);
+    ctx->finalized = 1;
+    n = CL_MIN(out_cap, ctx->spec->digest_size);
     memcpy(out, tmp, n);
     if (out_len != NULL)
         *out_len = n;
-
     cl_secure_zero(tmp, sizeof(tmp));
     return CryptoOK;
+}
+
+void crypto_digest_free(CryptoDigest *ctx)
+{
+    if (ctx == NULL)
+        return;
+    cl_secure_zero(ctx, sizeof(*ctx));
+    free(ctx);
+}
+
+int crypto_digest(DigestAlgorithm algorithm,
+                  const void *data, size_t data_len,
+                  void *out, size_t out_cap, size_t *out_len)
+{
+    CryptoDigest *ctx = NULL;
+    int rc;
+
+    rc = crypto_digest_init(&ctx, algorithm);
+    if (rc != CryptoOK)
+        return rc;
+    rc = crypto_digest_update(ctx, data, data_len);
+    if (rc != CryptoOK) {
+        crypto_digest_free(ctx);
+        return rc;
+    }
+    rc = crypto_digest_final(ctx, out, out_cap, out_len);
+    crypto_digest_free(ctx);
+    return rc;
 }

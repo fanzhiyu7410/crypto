@@ -2,6 +2,7 @@
 #include "common/common.h"
 #include "common/mem.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 typedef union {
@@ -14,6 +15,28 @@ typedef struct {
     size_t default_key_size;
     int is_aes;
 } CipherAlgo;
+
+struct CryptoCipher {
+    CipherCtx cipher;
+    const void *ctx_ptr;
+    const BlockCipherVTable *vt;
+    CipherMode mode;
+    PaddingMode padding;
+    int encrypt;
+    int finalized;
+    int started;
+    size_t block_size;
+
+    uint8_t iv[16];
+    uint8_t buf[32]; /* 最多缓存 2 个块（CBC 解密保留末块） */
+    size_t buf_len;
+
+    uint8_t counter[16];
+    uint8_t stream[16];
+    size_t stream_off;
+
+    GcmStream gcm;
+};
 
 static int cipher_algo_for(SymmetricAlgorithm algorithm, CipherAlgo *algo)
 {
@@ -68,11 +91,9 @@ void crypto_cipher_params_init(CipherParams *params)
     params->padding = PaddingPKCS7;
 }
 
-static int setup_cipher(const CipherAlgo *algo, const CipherParams *params,
-                        const void *key, size_t key_len, CipherCtx *ctx,
-                        const void **ctx_ptr)
+static int setup_cipher(const CipherAlgo *algo, const void *key, size_t key_len,
+                        CipherCtx *ctx, const void **ctx_ptr)
 {
-    (void)params;
     if (key == NULL)
         return CryptoErrParam;
     if (key_len != algo->default_key_size)
@@ -113,33 +134,68 @@ static int check_iv(const CipherParams *params, size_t block_size,
     return CryptoOK;
 }
 
-int crypto_cipher_encrypt(SymmetricAlgorithm algorithm,
-                          const CipherParams *params,
-                          const void *key, size_t key_len,
-                          const void *in, size_t in_len,
-                          void *out, size_t out_cap, size_t *out_len,
-                          uint8_t *tag, size_t tag_cap, size_t *tag_len)
+static void ctr_inc(uint8_t *counter, size_t bs)
 {
+    size_t i;
+
+    for (i = bs; i > 0; i--) {
+        if (++counter[i - 1] != 0)
+            break;
+    }
+}
+
+static int block_process_one(CryptoCipher *ctx, const uint8_t *in, uint8_t *out)
+{
+    size_t i;
+    size_t bs = ctx->block_size;
+
+    if (ctx->mode == CipherModeECB) {
+        if (ctx->encrypt)
+            ctx->vt->encrypt_block(ctx->ctx_ptr, in, out);
+        else
+            ctx->vt->decrypt_block(ctx->ctx_ptr, in, out);
+        return CryptoOK;
+    }
+
+    if (ctx->mode == CipherModeCBC) {
+        if (ctx->encrypt) {
+            for (i = 0; i < bs; i++)
+                out[i] = (uint8_t)(in[i] ^ ctx->iv[i]);
+            ctx->vt->encrypt_block(ctx->ctx_ptr, out, out);
+            memcpy(ctx->iv, out, bs);
+        } else {
+            uint8_t next_iv[16];
+
+            memcpy(next_iv, in, bs);
+            ctx->vt->decrypt_block(ctx->ctx_ptr, in, out);
+            for (i = 0; i < bs; i++)
+                out[i] = (uint8_t)(out[i] ^ ctx->iv[i]);
+            memcpy(ctx->iv, next_iv, bs);
+            cl_secure_zero(next_iv, sizeof(next_iv));
+        }
+        return CryptoOK;
+    }
+    return CryptoErrParam;
+}
+
+int crypto_cipher_init(CryptoCipher **ctx_out,
+                       SymmetricAlgorithm algorithm,
+                       const CipherParams *params,
+                       const void *key, size_t key_len,
+                       int encrypt)
+{
+    CryptoCipher *ctx;
     CipherAlgo algo;
-    CipherCtx ctx;
-    const void *ctx_ptr = NULL;
     CipherMode mode;
     PaddingMode padding;
     size_t bs;
-    size_t required;
-    size_t written;
     int rc;
 
-    if (out_len != NULL)
-        *out_len = 0;
-    if (tag_len != NULL)
-        *tag_len = 0;
+    if (ctx_out == NULL)
+        return CryptoErrParam;
+    *ctx_out = NULL;
 
     if (cipher_algo_for(algorithm, &algo) != CryptoOK)
-        return CryptoErrParam;
-    if (out == NULL)
-        return CryptoErrParam;
-    if (in == NULL && in_len != 0)
         return CryptoErrParam;
 
     bs = algo.vt->block_size;
@@ -153,93 +209,421 @@ int crypto_cipher_encrypt(SymmetricAlgorithm algorithm,
         return CryptoErrParam;
     if (check_iv(params, bs, mode) != CryptoOK)
         return CryptoErrParam;
+    if (mode == CipherModeCTR || mode == CipherModeGCM) {
+        if (padding != PaddingNone && padding != PaddingPKCS7)
+            return CryptoErrParam;
+        /* CTR/GCM 忽略填充；允许默认 PKCS7 枚举值 */
+    }
 
-    rc = setup_cipher(&algo, params, key, key_len, &ctx, &ctx_ptr);
-    if (rc != CryptoOK)
+    ctx = (CryptoCipher *)calloc(1, sizeof(*ctx));
+    if (ctx == NULL)
+        return CryptoErrInternal;
+
+    rc = setup_cipher(&algo, key, key_len, &ctx->cipher, &ctx->ctx_ptr);
+    if (rc != CryptoOK) {
+        free(ctx);
         return rc;
+    }
 
-    switch (mode) {
+    ctx->vt = algo.vt;
+    ctx->mode = mode;
+    ctx->padding = padding;
+    ctx->encrypt = encrypt ? 1 : 0;
+    ctx->block_size = bs;
+
+    if (mode == CipherModeCBC || mode == CipherModeCTR) {
+        memcpy(ctx->iv, params->iv, bs);
+        if (mode == CipherModeCTR)
+            memcpy(ctx->counter, params->iv, bs);
+    }
+
+    if (mode == CipherModeGCM) {
+        rc = cl_gcm_stream_init(&ctx->gcm, ctx->vt, ctx->ctx_ptr,
+                                params->iv, params->iv_len, ctx->encrypt);
+        if (rc != CryptoOK) {
+            cl_secure_zero(ctx, sizeof(*ctx));
+            free(ctx);
+            return rc;
+        }
+        if (params->aad != NULL && params->aad_len > 0) {
+            rc = cl_gcm_stream_aad(&ctx->gcm, params->aad, params->aad_len);
+            if (rc != CryptoOK) {
+                cl_secure_zero(ctx, sizeof(*ctx));
+                free(ctx);
+                return rc;
+            }
+        }
+    }
+
+    *ctx_out = ctx;
+    return CryptoOK;
+}
+
+int crypto_cipher_update_aad(CryptoCipher *ctx, const void *aad, size_t aad_len)
+{
+    if (ctx == NULL || ctx->finalized)
+        return CryptoErrParam;
+    if (ctx->mode != CipherModeGCM)
+        return CryptoErrAlgo;
+    if (ctx->started)
+        return CryptoErrParam;
+    if (aad == NULL && aad_len != 0)
+        return CryptoErrParam;
+    return cl_gcm_stream_aad(&ctx->gcm, (const uint8_t *)aad, aad_len);
+}
+
+static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len,
+                             uint8_t *out)
+{
+    size_t off = 0;
+    size_t bs = ctx->block_size;
+    size_t i;
+
+    while (off < in_len) {
+        if (ctx->stream_off == 0) {
+            ctx->vt->encrypt_block(ctx->ctx_ptr, ctx->counter, ctx->stream);
+            ctr_inc(ctx->counter, bs);
+        }
+        {
+            size_t take = CL_MIN(bs - ctx->stream_off, in_len - off);
+
+            for (i = 0; i < take; i++)
+                out[off + i] =
+                    (uint8_t)(in[off + i] ^ ctx->stream[ctx->stream_off + i]);
+            ctx->stream_off += take;
+            if (ctx->stream_off == bs)
+                ctx->stream_off = 0;
+            off += take;
+        }
+    }
+    return CryptoOK;
+}
+
+static int stream_block_update(CryptoCipher *ctx, const uint8_t *in,
+                               size_t in_len, uint8_t *out, size_t out_cap,
+                               size_t *written)
+{
+    size_t bs = ctx->block_size;
+    size_t out_off = 0;
+    size_t keep;
+
+    *written = 0;
+
+    while (in_len > 0) {
+        size_t take = CL_MIN(sizeof(ctx->buf) - ctx->buf_len, in_len);
+
+        memcpy(ctx->buf + ctx->buf_len, in, take);
+        ctx->buf_len += take;
+        in += take;
+        in_len -= take;
+
+        if (ctx->encrypt || ctx->padding == PaddingNone)
+            keep = 0;
+        else
+            keep = bs; /* 解密 + PKCS7：至少保留一个完整块到 final */
+
+        while (ctx->buf_len >= bs + keep) {
+            if (out_off + bs > out_cap)
+                return CryptoErrSize;
+            {
+                int rc = block_process_one(ctx, ctx->buf, out + out_off);
+
+                if (rc != CryptoOK)
+                    return rc;
+            }
+            memmove(ctx->buf, ctx->buf + bs, ctx->buf_len - bs);
+            ctx->buf_len -= bs;
+            out_off += bs;
+        }
+    }
+
+    *written = out_off;
+    return CryptoOK;
+}
+
+int crypto_cipher_update(CryptoCipher *ctx, const void *in, size_t in_len,
+                         void *out, size_t out_cap, size_t *out_len)
+{
+    size_t written = 0;
+    int rc;
+
+    if (out_len != NULL)
+        *out_len = 0;
+    if (ctx == NULL || ctx->finalized)
+        return CryptoErrParam;
+    if (in == NULL && in_len != 0)
+        return CryptoErrParam;
+    if (in_len > 0 && out == NULL)
+        return CryptoErrParam;
+
+    if (in_len > 0)
+        ctx->started = 1;
+
+    switch (ctx->mode) {
     case CipherModeECB:
     case CipherModeCBC:
-        if (padding == PaddingPKCS7) {
-            required = in_len + (bs - in_len % bs);
-        } else {
-            if (in_len % bs != 0) {
-                rc = CryptoErrSize;
-                goto done;
-            }
-            required = in_len;
-        }
-        if (out_cap < required) {
-            rc = CryptoErrSize;
-            goto done;
-        }
-        if (in_len > 0)
-            memmove(out, in, in_len);
-        if (padding == PaddingPKCS7) {
-            rc = cl_pkcs7_pad((uint8_t *)out, in_len, bs, out_cap, &written);
-            if (rc != CryptoOK)
-                goto done;
-        } else {
-            written = in_len;
-        }
-        if (mode == CipherModeECB)
-            cipher_ecb_encrypt(algo.vt, ctx_ptr, (uint8_t *)out, written);
-        else
-            cipher_cbc_encrypt(algo.vt, ctx_ptr, params->iv,
-                               (uint8_t *)out, written);
+        rc = stream_block_update(ctx, (const uint8_t *)in, in_len,
+                                 (uint8_t *)out, out_cap, &written);
         break;
 
     case CipherModeCTR:
-        if (out_cap < in_len) {
-            rc = CryptoErrSize;
-            goto done;
-        }
-        if (in_len > 0)
-            memmove(out, in, in_len);
-        cipher_ctr_crypt(algo.vt, ctx_ptr, params->iv, (uint8_t *)out, in_len);
+        if (out_cap < in_len)
+            return CryptoErrSize;
+        rc = stream_ctr_update(ctx, (const uint8_t *)in, in_len,
+                               (uint8_t *)out);
         written = in_len;
         break;
 
     case CipherModeGCM:
-        if (out_cap < in_len) {
-            rc = CryptoErrSize;
-            goto done;
-        }
-        if (tag == NULL || tag_cap == 0) {
-            rc = CryptoErrParam;
-            goto done;
-        }
-        {
-            size_t tlen = CL_MIN(tag_cap, (size_t)16);
-            if (tlen < 4) {
-                rc = CryptoErrParam;
-                goto done;
-            }
-            rc = cl_gcm_encrypt(algo.vt, ctx_ptr,
-                                params->iv, params->iv_len,
-                                params->aad, params->aad_len,
-                                (const uint8_t *)in, in_len,
-                                (uint8_t *)out, tag, tlen);
-            if (rc != CryptoOK)
-                goto done;
-            if (tag_len != NULL)
-                *tag_len = tlen;
-        }
+        if (out_cap < in_len)
+            return CryptoErrSize;
+        rc = cl_gcm_stream_update(&ctx->gcm, (const uint8_t *)in, in_len,
+                                  (uint8_t *)out);
         written = in_len;
         break;
 
     default:
-        rc = CryptoErrParam;
+        return CryptoErrParam;
+    }
+
+    if (rc != CryptoOK)
+        return rc;
+    if (out_len != NULL)
+        *out_len = written;
+    return CryptoOK;
+}
+
+static int stream_block_final(CryptoCipher *ctx, uint8_t *out, size_t out_cap,
+                              size_t *written)
+{
+    size_t bs = ctx->block_size;
+    size_t out_off = 0;
+    int rc;
+
+    *written = 0;
+
+    if (ctx->encrypt) {
+        if (ctx->padding == PaddingPKCS7) {
+            uint8_t padded[32];
+            size_t plen;
+
+            if (ctx->buf_len > bs)
+                return CryptoErrInternal;
+            memcpy(padded, ctx->buf, ctx->buf_len);
+            rc = cl_pkcs7_pad(padded, ctx->buf_len, bs, sizeof(padded), &plen);
+            if (rc != CryptoOK)
+                return rc;
+            if (out_cap < plen)
+                return CryptoErrSize;
+            {
+                size_t off;
+
+                for (off = 0; off < plen; off += bs) {
+                    rc = block_process_one(ctx, padded + off, out + off);
+                    if (rc != CryptoOK) {
+                        cl_secure_zero(padded, sizeof(padded));
+                        return rc;
+                    }
+                }
+            }
+            cl_secure_zero(padded, sizeof(padded));
+            ctx->buf_len = 0;
+            *written = plen;
+            return CryptoOK;
+        }
+
+        /* PaddingNone：剩余必须是整块（允许空） */
+        if (ctx->buf_len == 0) {
+            *written = 0;
+            return CryptoOK;
+        }
+        if (ctx->buf_len % bs != 0)
+            return CryptoErrSize;
+        if (out_cap < ctx->buf_len)
+            return CryptoErrSize;
+        {
+            size_t off;
+
+            for (off = 0; off < ctx->buf_len; off += bs) {
+                rc = block_process_one(ctx, ctx->buf + off, out + off);
+                if (rc != CryptoOK)
+                    return rc;
+            }
+        }
+        *written = ctx->buf_len;
+        ctx->buf_len = 0;
+        return CryptoOK;
+    }
+
+    /* 解密 */
+    if (ctx->padding == PaddingPKCS7) {
+        uint8_t plain[32];
+        size_t plain_len;
+        size_t off;
+
+        if (ctx->buf_len == 0 || ctx->buf_len % bs != 0)
+            return CryptoErrSize;
+        if (ctx->buf_len > sizeof(plain))
+            return CryptoErrInternal;
+        for (off = 0; off < ctx->buf_len; off += bs) {
+            rc = block_process_one(ctx, ctx->buf + off, plain + off);
+            if (rc != CryptoOK)
+                return rc;
+        }
+        rc = cl_pkcs7_unpad(plain, ctx->buf_len, bs, &plain_len);
+        if (rc != CryptoOK) {
+            cl_secure_zero(plain, sizeof(plain));
+            return rc;
+        }
+        if (out_cap < plain_len) {
+            cl_secure_zero(plain, sizeof(plain));
+            return CryptoErrSize;
+        }
+        memcpy(out, plain, plain_len);
+        cl_secure_zero(plain, sizeof(plain));
+        ctx->buf_len = 0;
+        *written = plain_len;
+        return CryptoOK;
+    }
+
+    if (ctx->buf_len == 0) {
+        *written = 0;
+        return CryptoOK;
+    }
+    if (ctx->buf_len % bs != 0)
+        return CryptoErrSize;
+    if (out_cap < ctx->buf_len)
+        return CryptoErrSize;
+    {
+        size_t off;
+
+        for (off = 0; off < ctx->buf_len; off += bs) {
+            rc = block_process_one(ctx, ctx->buf + off, out + off);
+            if (rc != CryptoOK)
+                return rc;
+            out_off += bs;
+        }
+    }
+    ctx->buf_len = 0;
+    *written = out_off;
+    return CryptoOK;
+}
+
+int crypto_cipher_final(CryptoCipher *ctx, void *out, size_t out_cap,
+                        size_t *out_len, uint8_t *tag, size_t tag_cap_or_len,
+                        size_t *tag_len)
+{
+    size_t written = 0;
+    int rc;
+
+    if (out_len != NULL)
+        *out_len = 0;
+    if (tag_len != NULL)
+        *tag_len = 0;
+    if (ctx == NULL || ctx->finalized)
+        return CryptoErrParam;
+
+    switch (ctx->mode) {
+    case CipherModeECB:
+    case CipherModeCBC:
+        if (out == NULL &&
+            ((ctx->encrypt && ctx->padding == PaddingPKCS7) ||
+             ctx->buf_len > 0))
+            return CryptoErrParam;
+        rc = stream_block_final(ctx, (uint8_t *)out, out_cap, &written);
+        break;
+
+    case CipherModeCTR:
+        written = 0;
+        rc = CryptoOK;
+        break;
+
+    case CipherModeGCM:
+        written = 0;
+        if (ctx->encrypt) {
+            size_t tlen;
+
+            if (tag == NULL || tag_cap_or_len == 0)
+                return CryptoErrParam;
+            tlen = CL_MIN(tag_cap_or_len, (size_t)16);
+            if (tlen < 4)
+                return CryptoErrParam;
+            rc = cl_gcm_stream_final_encrypt(&ctx->gcm, tag, tlen);
+            if (rc == CryptoOK && tag_len != NULL)
+                *tag_len = tlen;
+        } else {
+            if (tag == NULL || tag_cap_or_len == 0)
+                return CryptoErrParam;
+            rc = cl_gcm_stream_final_decrypt(&ctx->gcm, tag, tag_cap_or_len);
+        }
+        break;
+
+    default:
+        return CryptoErrParam;
+    }
+
+    if (rc != CryptoOK)
+        return rc;
+    ctx->finalized = 1;
+    if (out_len != NULL)
+        *out_len = written;
+    return CryptoOK;
+}
+
+void crypto_cipher_free(CryptoCipher *ctx)
+{
+    if (ctx == NULL)
+        return;
+    cl_secure_zero(ctx, sizeof(*ctx));
+    free(ctx);
+}
+
+int crypto_cipher_encrypt(SymmetricAlgorithm algorithm,
+                          const CipherParams *params,
+                          const void *key, size_t key_len,
+                          const void *in, size_t in_len,
+                          void *out, size_t out_cap, size_t *out_len,
+                          uint8_t *tag, size_t tag_cap, size_t *tag_len)
+{
+    CryptoCipher *ctx = NULL;
+    size_t written = 0;
+    size_t total = 0;
+    size_t flen = 0;
+    int rc;
+
+    if (out_len != NULL)
+        *out_len = 0;
+    if (tag_len != NULL)
+        *tag_len = 0;
+    if (out == NULL)
+        return CryptoErrParam;
+    if (in == NULL && in_len != 0)
+        return CryptoErrParam;
+
+    rc = crypto_cipher_init(&ctx, algorithm, params, key, key_len, 1);
+    if (rc != CryptoOK)
+        return rc;
+
+    rc = crypto_cipher_update(ctx, in, in_len, out, out_cap, &written);
+    if (rc != CryptoOK)
         goto done;
+    total = written;
+
+    {
+        uint8_t *fout = (out != NULL) ? (uint8_t *)out + total : NULL;
+        size_t fcap = (out_cap > total) ? out_cap - total : 0;
+
+        rc = crypto_cipher_final(ctx, fout, fcap, &flen, tag, tag_cap, tag_len);
+        if (rc != CryptoOK)
+            goto done;
+        total += flen;
     }
 
     if (out_len != NULL)
-        *out_len = written;
-    rc = CryptoOK;
+        *out_len = total;
 
 done:
-    cl_secure_zero(&ctx, sizeof(ctx));
+    crypto_cipher_free(ctx);
     return rc;
 }
 
@@ -250,107 +634,43 @@ int crypto_cipher_decrypt(SymmetricAlgorithm algorithm,
                           void *out, size_t out_cap, size_t *out_len,
                           const uint8_t *tag, size_t tag_len)
 {
-    CipherAlgo algo;
-    CipherCtx ctx;
-    const void *ctx_ptr = NULL;
-    CipherMode mode;
-    PaddingMode padding;
-    size_t bs;
-    size_t written;
+    CryptoCipher *ctx = NULL;
+    size_t written = 0;
+    size_t total = 0;
+    size_t flen = 0;
     int rc;
 
     if (out_len != NULL)
         *out_len = 0;
-
-    if (cipher_algo_for(algorithm, &algo) != CryptoOK)
-        return CryptoErrParam;
     if (out == NULL)
         return CryptoErrParam;
     if (in == NULL && in_len != 0)
         return CryptoErrParam;
 
-    bs = algo.vt->block_size;
-    mode = effective_mode(params);
-    padding = (params != NULL) ? params->padding : PaddingPKCS7;
-
-    if (padding != PaddingNone && padding != PaddingPKCS7)
-        return CryptoErrParam;
-    if (mode != CipherModeECB && mode != CipherModeCBC &&
-        mode != CipherModeCTR && mode != CipherModeGCM)
-        return CryptoErrParam;
-    if (check_iv(params, bs, mode) != CryptoOK)
-        return CryptoErrParam;
-
-    rc = setup_cipher(&algo, params, key, key_len, &ctx, &ctx_ptr);
+    rc = crypto_cipher_init(&ctx, algorithm, params, key, key_len, 0);
     if (rc != CryptoOK)
         return rc;
 
-    switch (mode) {
-    case CipherModeECB:
-    case CipherModeCBC:
-        if (in_len == 0 || in_len % bs != 0) {
-            rc = CryptoErrSize;
-            goto done;
-        }
-        if (out_cap < in_len) {
-            rc = CryptoErrSize;
-            goto done;
-        }
-        if (out != in)
-            memcpy(out, in, in_len);
-        if (mode == CipherModeECB)
-            cipher_ecb_decrypt(algo.vt, ctx_ptr, (uint8_t *)out, in_len);
-        else
-            cipher_cbc_decrypt(algo.vt, ctx_ptr, params->iv,
-                               (uint8_t *)out, in_len);
-        if (padding == PaddingPKCS7) {
-            rc = cl_pkcs7_unpad((uint8_t *)out, in_len, bs, &written);
-            if (rc != CryptoOK) {
-                if (in_len > 0)
-                    cl_secure_zero(out, in_len);
-                goto done;
-            }
-        } else {
-            written = in_len;
-        }
-        break;
+    rc = crypto_cipher_update(ctx, in, in_len, out, out_cap, &written);
+    if (rc != CryptoOK)
+        goto done;
+    total = written;
 
-    case CipherModeCTR:
-        if (out_cap < in_len) {
-            rc = CryptoErrSize;
-            goto done;
-        }
-        if (in_len > 0)
-            memmove(out, in, in_len);
-        cipher_ctr_crypt(algo.vt, ctx_ptr, params->iv, (uint8_t *)out, in_len);
-        written = in_len;
-        break;
+    {
+        uint8_t *fout = (out != NULL) ? (uint8_t *)out + total : NULL;
+        size_t fcap = (out_cap > total) ? out_cap - total : 0;
 
-    case CipherModeGCM:
-        if (out_cap < in_len) {
-            rc = CryptoErrSize;
-            goto done;
-        }
-        rc = cl_gcm_decrypt(algo.vt, ctx_ptr,
-                            params->iv, params->iv_len,
-                            params->aad, params->aad_len,
-                            (const uint8_t *)in, in_len,
-                            (uint8_t *)out, tag, tag_len);
+        rc = crypto_cipher_final(ctx, fout, fcap, &flen,
+                                 (uint8_t *)tag, tag_len, NULL);
         if (rc != CryptoOK)
             goto done;
-        written = in_len;
-        break;
-
-    default:
-        rc = CryptoErrParam;
-        goto done;
+        total += flen;
     }
 
     if (out_len != NULL)
-        *out_len = written;
-    rc = CryptoOK;
+        *out_len = total;
 
 done:
-    cl_secure_zero(&ctx, sizeof(ctx));
+    crypto_cipher_free(ctx);
     return rc;
 }

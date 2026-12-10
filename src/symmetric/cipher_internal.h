@@ -59,4 +59,35 @@ int cl_gcm_decrypt(const BlockCipherVTable *vt, const void *ctx,
                    uint8_t *out,
                    const uint8_t *tag, size_t tag_len);
 
+/* GCM 流式状态（内部） */
+typedef struct {
+    const BlockCipherVTable *vt;
+    const void *cipher_ctx;
+    uint8_t h[16];
+    uint8_t j0[16];
+    uint8_t ek_j0[16];
+    uint8_t counter[16];
+    uint8_t stream[16];
+    size_t stream_off;
+    uint64_t y_hi, y_lo;
+    uint64_t h_hi, h_lo;
+    uint8_t gbuf[16];
+    size_t gbuf_len;
+    uint64_t aad_len;
+    uint64_t ct_len;
+    int aad_done;
+    int encrypt;
+    int started;
+} GcmStream;
+
+int cl_gcm_stream_init(GcmStream *gs, const BlockCipherVTable *vt,
+                       const void *cipher_ctx,
+                       const uint8_t *nonce, size_t nonce_len, int encrypt);
+int cl_gcm_stream_aad(GcmStream *gs, const uint8_t *aad, size_t aad_len);
+int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
+                         uint8_t *out);
+int cl_gcm_stream_final_encrypt(GcmStream *gs, uint8_t *tag, size_t tag_len);
+int cl_gcm_stream_final_decrypt(GcmStream *gs, const uint8_t *tag,
+                                size_t tag_len);
+
 #endif /* CRYPTOLIB_CIPHER_INTERNAL_H */

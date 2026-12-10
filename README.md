@@ -7,9 +7,9 @@
 
 | 类别 | 算法 |
 | --- | --- |
-| 摘要 | MD5、SHA-1、SHA-224/256/384/512、SHA-512/224、SHA-512/256、SHA3-224/256/384/512、SM3 |
-| MAC / KDF | HMAC、PBKDF2、HKDF |
-| 对称加密 | AES-128/192/256、SM4；ECB/CBC/CTR/GCM；PKCS#7 填充（默认） |
+| 摘要 | MD5、SHA-1、SHA-224/256/384/512、SHA-512/224、SHA-512/256、SHA3-224/256/384/512、SM3；流式 API |
+| MAC / KDF | HMAC（含流式）、PBKDF2、HKDF |
+| 对称加密 | AES-128/192/256、SM4；ECB/CBC/CTR/GCM；PKCS#7；流式 API（含 GCM AAD） |
 | 非对称 | RSA-1024/2048/3072/4096；ECDSA P-256/P-384/P-521；SM2；Ed25519 |
 | 签名填充 | PKCS#1 v1.5、PSS、ECDSA/SM2/Ed25519（原始字节，不做 DER） |
 | 加密填充 | PKCS#1 v1.5、OAEP；SM2（默认 C1C3C2） |
@@ -20,10 +20,16 @@
 ## 接口风格
 
 ```c
-/* 摘要：算法 + 输入，尺寸由算法决定，可按标准截断 */
+/* 摘要：一次性或流式（init → update* → final → free） */
 crypto_digest(DigestSHA256, data, len, out, sizeof(out), &out_len);
 
-/* 对称：算法 + 参数结构体 + 密钥，模式/填充/IV 都在参数里 */
+CryptoDigest *d;
+crypto_digest_init(&d, DigestSHA256);
+crypto_digest_update(d, chunk, chunk_len);
+crypto_digest_final(d, out, sizeof(out), &out_len);
+crypto_digest_free(d);
+
+/* 对称：算法 + 参数结构体 + 密钥；模式/填充/IV/AAD 都在参数里 */
 CipherParams p;
 crypto_cipher_params_init(&p);      /* 默认 ECB + PKCS7 */
 p.mode = CipherModeCBC;
