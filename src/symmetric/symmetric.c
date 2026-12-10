@@ -287,6 +287,18 @@ static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len
         if (ctx->stream_off == 0) {
             size_t avail = in_len - off;
 
+            if (ctx->vt == &aes_vtable &&
+                aes_is_ni((const AesCtx *)ctx->ctx_ptr) && avail >= 128) {
+                size_t nblocks = (avail / 16u) & ~(size_t)7u;
+                if (nblocks >= 8u) {
+                    aes_ctr_xor_blocks((const AesCtx *)ctx->ctx_ptr,
+                                      ctx->counter, in + off, out + off,
+                                      nblocks);
+                    off += nblocks * 16u;
+                    ctx->stream_len = 0;
+                    continue;
+                }
+            }
             if (ctx->vt->encrypt_blocks != NULL && bs == 16 && avail >= 256) {
                 uint8_t ctrs[256];
                 int k;

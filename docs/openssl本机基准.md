@@ -101,11 +101,11 @@ OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `2
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **4712.6** | ~255（T 表） | AES-NI 8-way **~1080–1260** |
-| AES-128-CBC | **1554.4** | ~215（T 表） | AES-NI **~945–1010** |
-| AES-128-CTR | **5061.5** | ~230（T 表） | AES-NI 流式 16 块批 **~1170–1370** |
-| AES-128-GCM | **5400.8** | ~26 | AES-NI8+GHASH8 **~920** |
-| AES-256-GCM | **5281.3** | ~26 | AES-NI8+GHASH8 **~1040** |
+| AES-128-ECB | **4712.6** | ~286（T 表） | AES-NI 8-way **~1400** |
+| AES-128-CBC | **1554.4** | ~208（T 表） | AES-NI **~900** |
+| AES-128-CTR | **5061.5** | ~238（T 表） | AES-NI CTR xor **~1540** |
+| AES-128-GCM | **5400.8** | ~24 | AES-NI CTR32+GHASH8 **~850–1070** |
+| AES-256-GCM | **5281.3** | ~25 | AES-NI CTR32+GHASH8 **~1070** |
 | SM4-CBC | **93.4** | ~118 | T-table（CBC 串行） |
 | SM4-CTR | **91.3** | ~276 | T-table + 流式批 |
 | SM4-GCM | — | ~28 | T-table + GHASH |
@@ -148,7 +148,7 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. **SHA-256 不要拿软路径去比 OpenSSL 默认 1100+**：那是 SHA-NI。公平对照：纯软 **208 vs 112/137（C/BMI2 汇编）** 仍约 **0.5–0.7×**；SHA-NI **1117 vs 951** 约 **0.85×**。旧印象「SHA-512 已对齐」混用了不同快照；本表同次测量下 SHA-512 单流也约 **0.55×** OpenSSL。
 3. SM3：BMI2 汇编相对纯 C 约 **+26%**（79→100），逼近本机 OpenSSL SM3（112）。单流 only。
-4. AES：流式 CTR≈1.2–1.4 GB/s、GCM≈0.9–1.0 GB/s；相对 OpenSSL（~5 GB/s）仍约 **4–6×**，剩余差距主要在专用 CTR/GCM 汇编与更激进的 AES∥GHASH 交错。
+4. AES：专用 CTR/CTR32 xor 后 CTR≈1.5 GB/s、GCM≈0.85–1.1 GB/s；相对 OpenSSL（~5 GB/s）约 **3–6×**，剩余主要在 asm 级 AES∥GHASH 交错与更深流水。
 5. SM4 流式 CTR 批处理后可超过本机 OpenSSL SM4；GCM 仍受软 GHASH 限制。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
 
@@ -179,3 +179,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | SM3 BMI2 汇编单流；AES T 表软路径 + AES-NI 4 路 blocks；SM4 四路交错；刷新对照表 |
 | 2026-12-10 | AES-NI 8 路；CTR/GCM 流式批 8 块（修复未走 encrypt_blocks）；GHASH PCLMUL 4 块聚合 |
 | 2026-12-10 | SIMD XOR；CTR/GCM 批至 16 块；GHASH 预计算 H^1..H^8 与 8 块聚合；GCM≈0.9–1.0 GB/s |
+| 2026-12-10 | AES-NI 专用 CTR/CTR32 xor；GCM 走 CTR32+GHASH 同批；GHASH 输入改 SSSE3 字节逆序；CTR≈1.5 GB/s |

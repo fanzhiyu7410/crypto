@@ -201,7 +201,14 @@ static void gcm_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
 
     memcpy(counter, j0, 16);
 
-    if (vt->encrypt_blocks != NULL) {
+    if (vt == &aes_vtable && aes_is_ni((const AesCtx *)ctx)) {
+        size_t nblocks = len / 16u;
+        if (nblocks > 0) {
+            aes_ctr32_xor_blocks((const AesCtx *)ctx, counter, buf, buf,
+                                 nblocks);
+            off = nblocks * 16u;
+        }
+    } else if (vt->encrypt_blocks != NULL) {
         while (off + 256 <= len) {
             uint8_t ctrs[256];
 
@@ -494,7 +501,23 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
         if (gs->stream_off >= gs->stream_len)
             gs->stream_off = 0;
 
-        /* 16/8 路 CTR：流式大块打满 AES-NI，并与 GHASH 批处理衔接 */
+        /* AES-NI+PCLMUL：CTR32 寄存器计数器 + GHASH 同批 */
+        if (gs->stream_off == 0 && gs->vt == &aes_vtable &&
+            aes_is_ni((const AesCtx *)gs->cipher_ctx) && gs->use_clmul &&
+            (in_len - off) >= 128) {
+            size_t n = cl_gcm_aesni_crypt(
+                (const AesCtx *)gs->cipher_ctx, gs->counter, in + off, out + off,
+                in_len - off, &gs->y_hi, &gs->y_lo, gs->h_pow_hi, gs->h_pow_lo,
+                gs->encrypt);
+            if (n > 0) {
+                gs->ct_len += n;
+                off += n;
+                gs->stream_len = 0;
+                continue;
+            }
+        }
+
+        /* 通用 16/8 路 CTR（SM4 等） */
         if (gs->stream_off == 0 && gs->vt->encrypt_blocks != NULL &&
             (in_len - off) >= 256) {
             uint8_t ctrs[256];

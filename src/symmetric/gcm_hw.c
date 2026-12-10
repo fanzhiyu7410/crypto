@@ -10,6 +10,7 @@
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 #define CL_GCM_CLMUL 1
 #include <emmintrin.h>
+#include <tmmintrin.h>
 #include <wmmintrin.h>
 #endif
 
@@ -24,7 +25,7 @@ int cl_gcm_clmul_available(void)
 
 #if defined(CL_GCM_CLMUL)
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
 {
@@ -72,17 +73,18 @@ static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 static __m128i gcm_load_be_domain(const uint8_t block[16])
 {
-    uint64_t hi = cl_load_be64(block);
-    uint64_t lo = cl_load_be64(block + 8);
-    return _mm_set_epi64x((long long)hi, (long long)lo);
+    /* NIST 块字节逆序 ≡ set_epi64x(be64, be64) 的 Gueron 域表示 */
+    const __m128i bswap =
+        _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+    return _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)block), bswap);
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 static void gcm_store_domain(__m128i y, uint64_t *y_hi, uint64_t *y_lo)
 {
@@ -91,7 +93,7 @@ static void gcm_store_domain(__m128i y, uint64_t *y_hi, uint64_t *y_lo)
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 static __m128i gcm_pow_load(const uint64_t pow_hi[CL_GCM_H_POWERS],
                             const uint64_t pow_lo[CL_GCM_H_POWERS], int idx)
@@ -100,7 +102,7 @@ static __m128i gcm_pow_load(const uint64_t pow_hi[CL_GCM_H_POWERS],
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
                       uint64_t h_lo)
@@ -112,7 +114,7 @@ void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 void cl_gcm_clmul_init_powers(uint64_t h_hi, uint64_t h_lo,
                               uint64_t pow_hi[CL_GCM_H_POWERS],
@@ -130,7 +132,7 @@ void cl_gcm_clmul_init_powers(uint64_t h_hi, uint64_t h_lo,
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 static void gcm_clmul_update4(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS],
                               const uint64_t pow_lo[CL_GCM_H_POWERS],
@@ -151,7 +153,7 @@ static void gcm_clmul_update4(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS]
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 static void gcm_clmul_update8(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS],
                               const uint64_t pow_lo[CL_GCM_H_POWERS],
@@ -180,7 +182,7 @@ static void gcm_clmul_update8(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS]
 }
 
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("pclmul,sse2")))
+__attribute__((target("pclmul,ssse3,sse2")))
 #endif
 void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
                                 const uint64_t pow_hi[CL_GCM_H_POWERS],

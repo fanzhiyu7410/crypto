@@ -37,6 +37,20 @@ extern const BlockCipherVTable sm4_vtable;
 void aes_set_key(AesCtx *ctx, const uint8_t *key, size_t key_len);
 void sm4_set_key(Sm4Ctx *ctx, const uint8_t *key);
 
+/* AES-NI 专用：就地 CTR 加密并 XOR；更新 counter。无 NI 时回退软路径。 */
+int aes_is_ni(const AesCtx *ctx);
+void aes_ctr32_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
+                          const uint8_t *in, uint8_t *out, size_t nblocks);
+void aes_ctr_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
+                        const uint8_t *in, uint8_t *out, size_t nblocks);
+
+/* AES-NI + PCLMUL：CTR32 与 GHASH 同循环（encrypt=1 哈希 out，否则哈希 in） */
+size_t cl_gcm_aesni_crypt(const AesCtx *ctx, uint8_t counter[16],
+                          const uint8_t *in, uint8_t *out, size_t len,
+                          uint64_t *y_hi, uint64_t *y_lo,
+                          const uint64_t h_pow_hi[8],
+                          const uint64_t h_pow_lo[8], int encrypt);
+
 void cipher_ecb_encrypt(const BlockCipherVTable *vt, const void *ctx,
                         uint8_t *buf, size_t len);
 void cipher_ecb_decrypt(const BlockCipherVTable *vt, const void *ctx,
