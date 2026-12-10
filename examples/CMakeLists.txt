@@ -1,1 +1,5 @@
-# 示例程序将在各阶段实现完成后逐个加入。
+add_executable(example_digest example_digest.c)
+target_link_libraries(example_digest PRIVATE cryptolib)
+
+add_executable(example_sign example_sign.c)
+target_link_libraries(example_sign PRIVATE cryptolib)
