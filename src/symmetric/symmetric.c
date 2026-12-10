@@ -32,7 +32,8 @@ struct CryptoCipher {
     size_t buf_len;
 
     uint8_t counter[16];
-    uint8_t stream[16];
+    uint8_t stream[128];
+    size_t stream_len;
     size_t stream_off;
 
     GcmStream gcm;
@@ -280,18 +281,41 @@ static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len
     size_t i;
 
     while (off < in_len) {
+        if (ctx->stream_off >= ctx->stream_len)
+            ctx->stream_off = 0;
+
         if (ctx->stream_off == 0) {
+            size_t avail = in_len - off;
+
+            if (ctx->vt->encrypt_blocks != NULL && bs == 16 && avail >= 128) {
+                uint8_t ctrs[128];
+                int k;
+
+                for (k = 0; k < 8; k++) {
+                    memcpy(ctrs + (size_t)k * 16u, ctx->counter, 16);
+                    ctr_inc(ctx->counter, bs);
+                }
+                ctx->vt->encrypt_blocks(ctx->ctx_ptr, ctrs, ctx->stream, 8);
+                for (i = 0; i < 128; i++)
+                    out[off + i] = (uint8_t)(in[off + i] ^ ctx->stream[i]);
+                off += 128;
+                cl_secure_zero(ctrs, sizeof(ctrs));
+                ctx->stream_len = 0;
+                continue;
+            }
+
             ctx->vt->encrypt_block(ctx->ctx_ptr, ctx->counter, ctx->stream);
             ctr_inc(ctx->counter, bs);
+            ctx->stream_len = bs;
         }
         {
-            size_t take = CL_MIN(bs - ctx->stream_off, in_len - off);
+            size_t take = CL_MIN(ctx->stream_len - ctx->stream_off, in_len - off);
 
             for (i = 0; i < take; i++)
                 out[off + i] =
                     (uint8_t)(in[off + i] ^ ctx->stream[ctx->stream_off + i]);
             ctx->stream_off += take;
-            if (ctx->stream_off == bs)
+            if (ctx->stream_off >= ctx->stream_len)
                 ctx->stream_off = 0;
             off += take;
         }

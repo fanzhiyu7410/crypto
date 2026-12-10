@@ -101,25 +101,25 @@ OpenSSL 原始 k（供核对）：sha256 默认 `1170724.96k`，sha256 纯软 `2
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **4712.6** | 122.4（T 表） | AES-NI 4-way **948.6** |
-| AES-128-CBC | **1554.4** | 215.8（T 表） | AES-NI **419.3** |
-| AES-128-CTR | **5061.5** | 108.8（T 表） | AES-NI 4-way **353.9** |
-| AES-128-GCM | **5400.8** | 14.0 | AES-NI+PCLMUL **362.3** |
-| AES-256-GCM | **5281.3** | 15.6 | AES-NI+PCLMUL **248.4** |
-| SM4-CBC | **93.4** | 58.4 | T-table（无 ISA；CBC 串行） |
-| SM4-CTR | **91.3** | 73.3 | T-table 4-way ILP |
-| SM4-GCM | — | 11.4 | T-table + GHASH 软 |
+| AES-128-ECB | **4712.6** | 286.0（T 表） | AES-NI 8-way **1261** |
+| AES-128-CBC | **1554.4** | 268.7（T 表） | AES-NI **1014** |
+| AES-128-CTR | **5061.5** | 257.2（T 表） | AES-NI 8-way 流式批 **1368** |
+| AES-128-GCM | **5400.8** | 26.2 | AES-NI8+GHASH4 **792** |
+| AES-256-GCM | **5281.3** | 25.7 | AES-NI8+GHASH4 **786** |
+| SM4-CBC | **93.4** | ~118 | T-table（CBC 串行） |
+| SM4-CTR | **91.3** | ~276 | T-table + 流式批 |
+| SM4-GCM | — | ~28 | T-table + GHASH |
 
-> 同次 Release `bench_hw`（8 MiB，`cipher_rounds=24`）。AES-NI 多块并行主要利好 ECB/CTR/GCM；CBC 加密仍串行。
+> 同次 Release `bench_hw`（8 MiB，`cipher_rounds=8`）。关键修复：CTR/GCM **流式路径**此前逐块 `encrypt_block`，现批 8 块；GHASH PCLMUL 按 4 块聚合。
 
 ### AES 纯软（`OPENSSL_ia32cap=0:0`）
 
 | 项目 | OpenSSL 纯软 | cryptolib software（T 表） | 约差 |
 | --- | ---: | ---: | ---: |
-| AES-128-ECB | **123.2** | **122.4** | ≈1× |
-| AES-128-CBC | **281.4** | 215.8 | ~1.3× |
-| AES-128-CTR | **108.9** | 108.8 | ≈1× |
-| AES-128-GCM | **80.8** | 14.0 | ~6×（GHASH 软） |
+| AES-128-ECB | **123.2** | ~286 | 可超（批处理） |
+| AES-128-CBC | **281.4** | ~269 | ≈1× |
+| AES-128-CTR | **108.9** | ~257 | 可超（流式 8 块） |
+| AES-128-GCM | **80.8** | ~26 | ~3×（软 GHASH） |
 
 ---
 
@@ -148,8 +148,8 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. **SHA-256 不要拿软路径去比 OpenSSL 默认 1100+**：那是 SHA-NI。公平对照：纯软 **208 vs 112/137（C/BMI2 汇编）** 仍约 **0.5–0.7×**；SHA-NI **1117 vs 951** 约 **0.85×**。旧印象「SHA-512 已对齐」混用了不同快照；本表同次测量下 SHA-512 单流也约 **0.55×** OpenSSL。
 3. SM3：BMI2 汇编相对纯 C 约 **+26%**（79→100），逼近本机 OpenSSL SM3（112）。单流 only。
-4. AES 软路径已换 T 表，ECB/CTR 与 OpenSSL 纯软基本持平；AES-NI 4 路并行后 ECB≈950、GCM≈360，仍低于 OpenSSL 多块流水上限。
-5. SM4 T 表 + CTR/ECB 四路交错；CBC 串行，CTR 约 73 vs OpenSSL 91（约 0.8×）。
+4. AES：流式 CTR/GCM 改为 8 块批 + AES-NI 8 路后，CTR≈1368、GCM≈792（相对旧 4 路流式未接线提升约 3–4×）；相对 OpenSSL 仍约 **3–7×**（OpenSSL 专用 asm + 更深交错）。
+5. SM4 流式 CTR 批处理后可超过本机 OpenSSL SM4；GCM 仍受软 GHASH 限制。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
 
 ### ECC 演进（同机 cryptolib）
@@ -177,3 +177,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | 澄清 SHA-256：OpenSSL 默认=SHA-NI(~1117)，纯软(~208)；补 BMI2 汇编单流（~137）；去掉 mb2/mb4 bench；同次复测刷新表 |
 | 2026-12-10 | SHA-256 单流再攻：BMI2 汇编改为环形 W[16]+跨块寄存器驻留+ANDN；手写 SHA-NI 汇编因正确性未过关仍用 C intrinsics |
 | 2026-12-10 | SM3 BMI2 汇编单流；AES T 表软路径 + AES-NI 4 路 blocks；SM4 四路交错；刷新对照表 |
+| 2026-12-10 | AES-NI 8 路；CTR/GCM 流式批 8 块（修复未走 encrypt_blocks）；GHASH PCLMUL 4 块聚合 |

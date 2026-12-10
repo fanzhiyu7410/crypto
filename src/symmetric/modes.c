@@ -65,19 +65,19 @@ void cipher_cbc_decrypt(const BlockCipherVTable *vt, const void *ctx,
     off = 0;
 
     if (vt->decrypt_blocks != NULL && bs == 16) {
-        for (; off + 64 <= len; off += 64) {
-            uint8_t cts[64];
+        for (; off + 128 <= len; off += 128) {
+            uint8_t cts[128];
             size_t b;
 
-            memcpy(cts, buf + off, 64);
-            vt->decrypt_blocks(ctx, buf + off, buf + off, 4);
+            memcpy(cts, buf + off, 128);
+            vt->decrypt_blocks(ctx, buf + off, buf + off, 8);
             for (i = 0; i < 16; i++)
                 buf[off + i] ^= chain[i];
-            for (b = 1; b < 4; b++) {
+            for (b = 1; b < 8; b++) {
                 for (i = 0; i < 16; i++)
                     buf[off + b * 16u + i] ^= cts[(b - 1) * 16u + i];
             }
-            memcpy(chain, cts + 48, 16);
+            memcpy(chain, cts + 112, 16);
             cl_secure_zero(cts, sizeof(cts));
         }
     }
@@ -97,7 +97,7 @@ void cipher_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
                       const uint8_t *iv, uint8_t *buf, size_t len)
 {
     uint8_t counter[32];
-    uint8_t stream[64];
+    uint8_t stream[128];
     size_t bs = vt->block_size;
     size_t off = 0;
     size_t i;
@@ -105,21 +105,21 @@ void cipher_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
     memcpy(counter, iv, bs);
 
     if (vt->encrypt_blocks != NULL && bs == 16) {
-        while (off + 64 <= len) {
-            uint8_t ctrs[64];
+        while (off + 128 <= len) {
+            uint8_t ctrs[128];
             int k;
 
-            for (k = 0; k < 4; k++) {
+            for (k = 0; k < 8; k++) {
                 memcpy(ctrs + (size_t)k * 16u, counter, 16);
                 for (i = 16; i > 0; i--) {
                     if (++counter[i - 1] != 0)
                         break;
                 }
             }
-            vt->encrypt_blocks(ctx, ctrs, stream, 4);
-            for (i = 0; i < 64; i++)
+            vt->encrypt_blocks(ctx, ctrs, stream, 8);
+            for (i = 0; i < 128; i++)
                 buf[off + i] ^= stream[i];
-            off += 64;
+            off += 128;
             cl_secure_zero(ctrs, sizeof(ctrs));
         }
     }

@@ -1,9 +1,10 @@
 /*
  * GCM GHASH via PCLMULQDQ。
- * 乘法内核取自 Intel Carry-Less Multiplication 白皮书示例。
- * 在 little-endian 上，NIST 大端字经 set_epi64x 即进入该算法所需字节逆序域。
+ * 单块乘法取自 Intel Carry-Less Multiplication 白皮书；
+ * 多块聚合：Y' = Y·H^n ⊕ X0·H^n ⊕ … ⊕ X_{n-1}·H，减少约化次数。
  */
 #include "symmetric/gcm_hw.h"
+#include "common/common.h"
 #include "common/cpu.h"
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
@@ -73,14 +74,77 @@ static __m128i gcm_clmul_gfmul(__m128i a, __m128i b)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("pclmul,sse2")))
 #endif
+static __m128i gcm_load_be_domain(const uint8_t block[16])
+{
+    uint64_t hi = cl_load_be64(block);
+    uint64_t lo = cl_load_be64(block + 8);
+    return _mm_set_epi64x((long long)hi, (long long)lo);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,sse2")))
+#endif
+static void gcm_store_domain(__m128i y, uint64_t *y_hi, uint64_t *y_lo)
+{
+    *y_lo = (uint64_t)_mm_cvtsi128_si64(y);
+    *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,sse2")))
+#endif
 void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
                       uint64_t h_lo)
 {
     __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
     __m128i h = _mm_set_epi64x((long long)h_hi, (long long)h_lo);
     y = gcm_clmul_gfmul(y, h);
-    *y_lo = (uint64_t)_mm_cvtsi128_si64(y);
-    *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
+    gcm_store_domain(y, y_hi, y_lo);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,sse2")))
+#endif
+static void gcm_clmul_update4(__m128i *y, __m128i h, __m128i h2, __m128i h3,
+                              __m128i h4, const uint8_t *data)
+{
+    __m128i x0 = gcm_load_be_domain(data);
+    __m128i x1 = gcm_load_be_domain(data + 16);
+    __m128i x2 = gcm_load_be_domain(data + 32);
+    __m128i x3 = gcm_load_be_domain(data + 48);
+    __m128i t;
+
+    /* Y' = (Y⊕X0)·H^4 ⊕ X1·H^3 ⊕ X2·H^2 ⊕ X3·H */
+    t = gcm_clmul_gfmul(_mm_xor_si128(*y, x0), h4);
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x1, h3));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x2, h2));
+    t = _mm_xor_si128(t, gcm_clmul_gfmul(x3, h));
+    *y = t;
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,sse2")))
+#endif
+void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
+                                uint64_t h_lo, const uint8_t *data,
+                                size_t nblocks)
+{
+    __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
+    __m128i h = _mm_set_epi64x((long long)h_hi, (long long)h_lo);
+    __m128i h2 = gcm_clmul_gfmul(h, h);
+    __m128i h3 = gcm_clmul_gfmul(h2, h);
+    __m128i h4 = gcm_clmul_gfmul(h2, h2);
+    size_t i = 0;
+
+    while (i + 4u <= nblocks) {
+        gcm_clmul_update4(&y, h, h2, h3, h4, data + i * 16u);
+        i += 4u;
+    }
+    for (; i < nblocks; i++) {
+        __m128i x = gcm_load_be_domain(data + i * 16u);
+        y = gcm_clmul_gfmul(_mm_xor_si128(y, x), h);
+    }
+    gcm_store_domain(y, y_hi, y_lo);
 }
 #else
 void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
@@ -90,5 +154,17 @@ void cl_gcm_clmul_mul(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
     (void)y_lo;
     (void)h_hi;
     (void)h_lo;
+}
+
+void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo, uint64_t h_hi,
+                                uint64_t h_lo, const uint8_t *data,
+                                size_t nblocks)
+{
+    (void)y_hi;
+    (void)y_lo;
+    (void)h_hi;
+    (void)h_lo;
+    (void)data;
+    (void)nblocks;
 }
 #endif

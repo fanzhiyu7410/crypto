@@ -74,8 +74,9 @@ typedef struct {
     uint8_t j0[16];
     uint8_t ek_j0[16];
     uint8_t counter[16];
-    uint8_t stream[16];
+    uint8_t stream[128];
     size_t stream_off;
+    size_t stream_len;
     uint64_t y_hi, y_lo;
     uint64_t h_hi, h_lo;
     uint8_t gbuf[16];

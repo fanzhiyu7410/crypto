@@ -74,6 +74,27 @@ static void ghash_block(GHashCtx *c, const uint8_t block[16])
 
 static void ghash_update(GHashCtx *c, const uint8_t *data, size_t len)
 {
+    if (c->buf_len == 0 && c->use_clmul && len >= 64) {
+        size_t nblocks = len / 16u;
+        size_t rem;
+
+        /* 按 4 块对齐聚合，尾部再走单块 */
+        nblocks -= nblocks % 4u;
+        if (nblocks > 0) {
+            cl_gcm_clmul_update_blocks(&c->y_hi, &c->y_lo, c->h_hi, c->h_lo,
+                                       data, nblocks);
+            data += nblocks * 16u;
+            len -= nblocks * 16u;
+        }
+        rem = len;
+        while (rem >= 16) {
+            ghash_block(c, data);
+            data += 16;
+            rem -= 16;
+        }
+        len = rem;
+    }
+
     while (len > 0) {
         size_t take = CL_MIN(16 - c->buf_len, len);
         memcpy(c->buf + c->buf_len, data, take);
@@ -158,25 +179,25 @@ static void gcm_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
                           const uint8_t j0[16], uint8_t *buf, size_t len)
 {
     uint8_t counter[16];
-    uint8_t stream[64];
+    uint8_t stream[128];
     size_t off = 0;
     size_t i;
 
     memcpy(counter, j0, 16);
 
     if (vt->encrypt_blocks != NULL) {
-        while (off + 64 <= len) {
-            uint8_t ctrs[64];
+        while (off + 128 <= len) {
+            uint8_t ctrs[128];
             int k;
 
-            for (k = 0; k < 4; k++) {
+            for (k = 0; k < 8; k++) {
                 inc32(counter);
                 memcpy(ctrs + (size_t)k * 16u, counter, 16);
             }
-            vt->encrypt_blocks(ctx, ctrs, stream, 4);
-            for (i = 0; i < 64; i++)
+            vt->encrypt_blocks(ctx, ctrs, stream, 8);
+            for (i = 0; i < 128; i++)
                 buf[off + i] ^= stream[i];
-            off += 64;
+            off += 128;
             cl_secure_zero(ctrs, sizeof(ctrs));
         }
     }
@@ -341,6 +362,23 @@ static void gcm_stream_ghash_block(GcmStream *gs, const uint8_t block[16])
 static void gcm_stream_ghash_update(GcmStream *gs, const uint8_t *data,
                                     size_t len)
 {
+    if (gs->gbuf_len == 0 && gs->use_clmul && len >= 64) {
+        size_t nblocks = len / 16u;
+
+        nblocks -= nblocks % 4u;
+        if (nblocks > 0) {
+            cl_gcm_clmul_update_blocks(&gs->y_hi, &gs->y_lo, gs->h_hi, gs->h_lo,
+                                       data, nblocks);
+            data += nblocks * 16u;
+            len -= nblocks * 16u;
+        }
+        while (len >= 16) {
+            gcm_stream_ghash_block(gs, data);
+            data += 16;
+            len -= 16;
+        }
+    }
+
     while (len > 0) {
         size_t take = CL_MIN(16 - gs->gbuf_len, len);
 
@@ -429,22 +467,51 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
     while (off < in_len) {
         size_t i;
 
+        if (gs->stream_off >= gs->stream_len)
+            gs->stream_off = 0;
+
+        /* 8 路 CTR：流式大块路径真正打满 AES-NI */
+        if (gs->stream_off == 0 && gs->vt->encrypt_blocks != NULL &&
+            (in_len - off) >= 128) {
+            uint8_t ctrs[128];
+            int k;
+
+            for (k = 0; k < 8; k++) {
+                inc32(gs->counter);
+                memcpy(ctrs + (size_t)k * 16u, gs->counter, 16);
+            }
+            gs->vt->encrypt_blocks(gs->cipher_ctx, ctrs, gs->stream, 8);
+            for (i = 0; i < 128; i++)
+                out[off + i] = (uint8_t)(in[off + i] ^ gs->stream[i]);
+            if (gs->encrypt)
+                gcm_stream_ghash_update(gs, out + off, 128);
+            else
+                gcm_stream_ghash_update(gs, in + off, 128);
+            gs->ct_len += 128;
+            off += 128;
+            gs->stream_len = 0;
+            cl_secure_zero(ctrs, sizeof(ctrs));
+            continue;
+        }
+
         if (gs->stream_off == 0) {
             inc32(gs->counter);
             gs->vt->encrypt_block(gs->cipher_ctx, gs->counter, gs->stream);
+            gs->stream_len = 16;
         }
         {
-            size_t take = CL_MIN(16 - gs->stream_off, in_len - off);
+            size_t take = CL_MIN(gs->stream_len - gs->stream_off, in_len - off);
 
             for (i = 0; i < take; i++)
-                out[off + i] = (uint8_t)(in[off + i] ^ gs->stream[gs->stream_off + i]);
+                out[off + i] =
+                    (uint8_t)(in[off + i] ^ gs->stream[gs->stream_off + i]);
             if (gs->encrypt)
                 gcm_stream_ghash_update(gs, out + off, take);
             else
                 gcm_stream_ghash_update(gs, in + off, take);
             gs->ct_len += take;
             gs->stream_off += take;
-            if (gs->stream_off == 16)
+            if (gs->stream_off >= gs->stream_len)
                 gs->stream_off = 0;
             off += take;
         }
