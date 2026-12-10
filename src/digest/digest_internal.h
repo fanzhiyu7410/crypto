@@ -1,0 +1,104 @@
+#ifndef CRYPTOLIB_DIGEST_INTERNAL_H
+#define CRYPTOLIB_DIGEST_INTERNAL_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "cryptolib.h"
+
+#define DIGEST_MAX_BLOCK 168
+
+typedef struct DigestSpec DigestSpec;
+typedef struct DigestCtx DigestCtx;
+
+struct DigestSpec {
+    size_t block_size;   /* 压缩块长度; SHA-3 为海绵 rate */
+    size_t digest_size;  /* 标准输出字节数 */
+    void (*init)(DigestCtx *ctx);
+    void (*update)(DigestCtx *ctx, const uint8_t *data, size_t len);
+    void (*final)(DigestCtx *ctx, uint8_t *out); /* 写满 32/64 字节 */
+};
+
+struct DigestCtx {
+    const DigestSpec *spec;
+    union {
+        struct {
+            uint32_t h[8];
+            uint64_t total;
+            uint8_t buf[64];
+            size_t pos;
+        } h32;
+        struct {
+            uint64_t h[8];
+            uint64_t total;
+            uint8_t buf[128];
+            size_t pos;
+        } h64;
+        struct {
+            uint32_t h[5];
+            uint64_t total;
+            uint8_t buf[64];
+            size_t pos;
+        } h160;
+        struct {
+            uint32_t h[4];
+            uint64_t total;
+            uint8_t buf[64];
+            size_t pos;
+        } h128;
+        struct {
+            uint64_t s[25];
+            uint64_t total;
+            uint8_t buf[168];
+            size_t pos;
+        } keccak;
+        struct {
+            uint32_t v[8];
+            uint64_t total;
+            uint8_t buf[64];
+            size_t pos;
+        } sm3;
+    } u;
+};
+
+/* 枚举 -> 预设参数, 非法枚举返回 NULL */
+const DigestSpec *digest_spec_for(DigestAlgorithm algorithm);
+
+/* 各算法实现 */
+void md5_init(DigestCtx *ctx);
+void md5_update(DigestCtx *ctx, const uint8_t *data, size_t len);
+void md5_final(DigestCtx *ctx, uint8_t *out);
+
+void sha1_init(DigestCtx *ctx);
+void sha1_update(DigestCtx *ctx, const uint8_t *data, size_t len);
+void sha1_final(DigestCtx *ctx, uint8_t *out);
+
+void sha224_init(DigestCtx *ctx);
+void sha256_init(DigestCtx *ctx);
+void sha384_init(DigestCtx *ctx);
+void sha512_init(DigestCtx *ctx);
+void sha512_224_init(DigestCtx *ctx);
+void sha512_256_init(DigestCtx *ctx);
+void sha256_update(DigestCtx *ctx, const uint8_t *data, size_t len);
+void sha256_final(DigestCtx *ctx, uint8_t *out);
+void sha512_update(DigestCtx *ctx, const uint8_t *data, size_t len);
+void sha512_final(DigestCtx *ctx, uint8_t *out);
+
+void sha3_224_init(DigestCtx *ctx);
+void sha3_256_init(DigestCtx *ctx);
+void sha3_384_init(DigestCtx *ctx);
+void sha3_512_init(DigestCtx *ctx);
+void sha3_update(DigestCtx *ctx, const uint8_t *data, size_t len);
+void sha3_final(DigestCtx *ctx, uint8_t *out);
+
+void sm3_init(DigestCtx *ctx);
+void sm3_update(DigestCtx *ctx, const uint8_t *data, size_t len);
+void sm3_final(DigestCtx *ctx, uint8_t *out);
+
+/* 供 HMAC/KDF 使用的便捷封装: 一次或两段输入 */
+void digest_compute(const DigestSpec *spec,
+                    const uint8_t *a, size_t a_len,
+                    const uint8_t *b, size_t b_len,
+                    uint8_t *out);
+
+#endif /* CRYPTOLIB_DIGEST_INTERNAL_H */

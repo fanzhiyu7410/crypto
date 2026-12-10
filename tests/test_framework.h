@@ -17,7 +17,7 @@ int test_run_all(void);
 
 /*
  * TEST(套件, 用例) 定义并自动注册一个测试。
- * 依赖 GCC/Clang 的 constructor 属性；MSVC 下需改为显式注册。
+ * 依赖 GCC/Clang 的 constructor 属性。
  */
 #if defined(__GNUC__) || defined(__clang__)
 #define TEST(suite, name)                                                      \
@@ -57,7 +57,7 @@ int test_run_all(void);
     do {                                                                       \
         int st_ = (expr);                                                      \
         if (st_ != 0) {                                                        \
-            char msg_[192];                                                    \
+            char msg_[512];                                                    \
             snprintf(msg_, sizeof(msg_), "%s => %d (%s)", #expr, st_,          \
                      crypto_status_string(st_));                               \
             test_fail(__FILE__, __LINE__, msg_);                               \
@@ -69,7 +69,7 @@ int test_run_all(void);
     do {                                                                       \
         int st_ = (expr);                                                      \
         if (st_ != (expected)) {                                               \
-            char msg_[192];                                                    \
+            char msg_[512];                                                    \
             snprintf(msg_, sizeof(msg_), "%s => %d, 期望 %d", #expr, st_,      \
                      (expected));                                              \
             test_fail(__FILE__, __LINE__, msg_);                               \
@@ -82,7 +82,7 @@ int test_run_all(void);
         size_t a_ = (size_t)(actual);                                          \
         size_t e_ = (size_t)(expected);                                        \
         if (a_ != e_) {                                                        \
-            char msg_[192];                                                    \
+            char msg_[512];                                                    \
             snprintf(msg_, sizeof(msg_), "%s = %lu, 期望 %lu", #actual,        \
                      (unsigned long)a_, (unsigned long)e_);                    \
             test_fail(__FILE__, __LINE__, msg_);                               \
@@ -106,7 +106,7 @@ int test_run_all(void);
         const char *a_ = (actual);                                             \
         const char *e_ = (expected);                                           \
         if (a_ == NULL || e_ == NULL || strcmp(a_, e_) != 0) {                 \
-            char msg_[256];                                                    \
+            char msg_[512];                                                    \
             snprintf(msg_, sizeof(msg_), "字符串不一致: %s != %s",             \
                      a_ ? a_ : "(null)", e_ ? e_ : "(null)");                  \
             test_fail(__FILE__, __LINE__, msg_);                               \
