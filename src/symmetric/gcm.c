@@ -1,0 +1,300 @@
+#include "symmetric/cipher_internal.h"
+#include "common/common.h"
+#include "common/mem.h"
+
+#include <string.h>
+
+typedef struct {
+    uint64_t y_hi;
+    uint64_t y_lo;
+    uint64_t h_hi;
+    uint64_t h_lo;
+    uint8_t buf[16];
+    size_t buf_len;
+} GHashCtx;
+
+static void gf128_mul(uint64_t *z_hi, uint64_t *z_lo,
+                      uint64_t x_hi, uint64_t x_lo,
+                      uint64_t y_hi, uint64_t y_lo)
+{
+    uint64_t zh = 0;
+    uint64_t zl = 0;
+    uint64_t vh = y_hi;
+    uint64_t vl = y_lo;
+    int i;
+
+    for (i = 0; i < 128; i++) {
+        uint64_t bit;
+        uint64_t lsb;
+
+        if (i < 64)
+            bit = (x_hi >> (63 - i)) & 1u;
+        else
+            bit = (x_lo >> (127 - i)) & 1u;
+
+        if (bit) {
+            zh ^= vh;
+            zl ^= vl;
+        }
+
+        lsb = vl & 1u;
+        vl = (vl >> 1) | (vh << 63);
+        vh >>= 1;
+        if (lsb)
+            vh ^= 0xe100000000000000ULL;
+    }
+
+    *z_hi = zh;
+    *z_lo = zl;
+}
+
+static void ghash_init(GHashCtx *c, const uint8_t h[16])
+{
+    memset(c, 0, sizeof(*c));
+    c->h_hi = cl_load_be64(h);
+    c->h_lo = cl_load_be64(h + 8);
+}
+
+static void ghash_block(GHashCtx *c, const uint8_t block[16])
+{
+    uint64_t x_hi = cl_load_be64(block);
+    uint64_t x_lo = cl_load_be64(block + 8);
+
+    c->y_hi ^= x_hi;
+    c->y_lo ^= x_lo;
+    gf128_mul(&c->y_hi, &c->y_lo, c->y_hi, c->y_lo, c->h_hi, c->h_lo);
+}
+
+static void ghash_update(GHashCtx *c, const uint8_t *data, size_t len)
+{
+    while (len > 0) {
+        size_t take = CL_MIN(16 - c->buf_len, len);
+        memcpy(c->buf + c->buf_len, data, take);
+        c->buf_len += take;
+        data += take;
+        len -= take;
+        if (c->buf_len == 16) {
+            ghash_block(c, c->buf);
+            c->buf_len = 0;
+        }
+    }
+}
+
+static void ghash_pad(GHashCtx *c)
+{
+    if (c->buf_len > 0) {
+        memset(c->buf + c->buf_len, 0, 16 - c->buf_len);
+        ghash_block(c, c->buf);
+        c->buf_len = 0;
+    }
+}
+
+static void ghash_lengths(GHashCtx *c, uint64_t aad_bits, uint64_t ct_bits)
+{
+    uint8_t block[16];
+
+    ghash_pad(c);
+    cl_store_be64(block, aad_bits);
+    cl_store_be64(block + 8, ct_bits);
+    ghash_block(c, block);
+}
+
+static void ghash_result(const GHashCtx *c, uint8_t out[16])
+{
+    cl_store_be64(out, c->y_hi);
+    cl_store_be64(out + 8, c->y_lo);
+}
+
+static void inc32(uint8_t counter[16])
+{
+    int i;
+    for (i = 15; i >= 12; i--) {
+        if (++counter[i] != 0)
+            break;
+    }
+}
+
+static void compute_j0(const BlockCipherVTable *vt, const void *ctx,
+                       const uint8_t h[16], const uint8_t *nonce,
+                       size_t nonce_len, uint8_t j0[16])
+{
+    uint8_t zeros[16];
+
+    if (nonce_len == 12) {
+        memcpy(j0, nonce, 12);
+        j0[12] = 0;
+        j0[13] = 0;
+        j0[14] = 0;
+        j0[15] = 1;
+        return;
+    }
+
+    memset(zeros, 0, sizeof(zeros));
+    {
+        GHashCtx gc;
+        uint8_t len_block[16];
+
+        ghash_init(&gc, h);
+        ghash_update(&gc, nonce, nonce_len);
+        ghash_pad(&gc);
+        cl_store_be64(len_block, 0);
+        cl_store_be64(len_block + 8, (uint64_t)nonce_len * 8u);
+        ghash_block(&gc, len_block);
+        ghash_result(&gc, j0);
+        cl_secure_zero(&gc, sizeof(gc));
+    }
+    (void)vt;
+    (void)ctx;
+}
+
+static void gcm_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
+                          const uint8_t j0[16], uint8_t *buf, size_t len)
+{
+    uint8_t counter[16];
+    uint8_t stream[16];
+    size_t off;
+    size_t i;
+
+    memcpy(counter, j0, 16);
+    for (off = 0; off < len; off += 16) {
+        size_t take = CL_MIN(16, len - off);
+
+        inc32(counter);
+        vt->encrypt_block(ctx, counter, stream);
+        for (i = 0; i < take; i++)
+            buf[off + i] ^= stream[i];
+    }
+    cl_secure_zero(counter, sizeof(counter));
+    cl_secure_zero(stream, sizeof(stream));
+}
+
+static int gcm_setup(const BlockCipherVTable *vt, const void *ctx,
+                     const uint8_t *nonce, size_t nonce_len,
+                     uint8_t h[16], uint8_t j0[16], uint8_t ek_j0[16])
+{
+    uint8_t zero_block[16];
+
+    if (nonce == NULL || nonce_len == 0)
+        return CryptoErrParam;
+
+    memset(zero_block, 0, sizeof(zero_block));
+    vt->encrypt_block(ctx, zero_block, h);
+    compute_j0(vt, ctx, h, nonce, nonce_len, j0);
+    vt->encrypt_block(ctx, j0, ek_j0);
+    return CryptoOK;
+}
+
+static int tag_len_valid(size_t tag_len)
+{
+    return tag_len >= 4 && tag_len <= 16;
+}
+
+int cl_gcm_encrypt(const BlockCipherVTable *vt, const void *ctx,
+                   const uint8_t *nonce, size_t nonce_len,
+                   const uint8_t *aad, size_t aad_len,
+                   const uint8_t *in, size_t in_len,
+                   uint8_t *out,
+                   uint8_t *tag, size_t tag_len)
+{
+    uint8_t h[16];
+    uint8_t j0[16];
+    uint8_t ek_j0[16];
+    uint8_t s[16];
+    GHashCtx gc;
+    int rc;
+    size_t i;
+
+    if (tag == NULL || !tag_len_valid(tag_len))
+        return CryptoErrParam;
+    if (aad == NULL && aad_len != 0)
+        return CryptoErrParam;
+    if (in == NULL && in_len != 0)
+        return CryptoErrParam;
+
+    rc = gcm_setup(vt, ctx, nonce, nonce_len, h, j0, ek_j0);
+    if (rc != CryptoOK)
+        return rc;
+
+    if (in_len > 0 && out != in)
+        memcpy(out, in, in_len);
+    gcm_ctr_crypt(vt, ctx, j0, out, in_len);
+
+    ghash_init(&gc, h);
+    if (aad_len > 0)
+        ghash_update(&gc, aad, aad_len);
+    ghash_pad(&gc);
+    if (in_len > 0)
+        ghash_update(&gc, out, in_len);
+    ghash_lengths(&gc, (uint64_t)aad_len * 8u, (uint64_t)in_len * 8u);
+    ghash_result(&gc, s);
+
+    for (i = 0; i < tag_len; i++)
+        tag[i] = (uint8_t)(s[i] ^ ek_j0[i]);
+
+    cl_secure_zero(h, sizeof(h));
+    cl_secure_zero(j0, sizeof(j0));
+    cl_secure_zero(ek_j0, sizeof(ek_j0));
+    cl_secure_zero(s, sizeof(s));
+    cl_secure_zero(&gc, sizeof(gc));
+    return CryptoOK;
+}
+
+int cl_gcm_decrypt(const BlockCipherVTable *vt, const void *ctx,
+                   const uint8_t *nonce, size_t nonce_len,
+                   const uint8_t *aad, size_t aad_len,
+                   const uint8_t *in, size_t in_len,
+                   uint8_t *out,
+                   const uint8_t *tag, size_t tag_len)
+{
+    uint8_t h[16];
+    uint8_t j0[16];
+    uint8_t ek_j0[16];
+    uint8_t s[16];
+    uint8_t expected[16];
+    GHashCtx gc;
+    int rc;
+    size_t i;
+    uint8_t diff = 0;
+
+    if (tag == NULL || !tag_len_valid(tag_len))
+        return CryptoErrParam;
+    if (aad == NULL && aad_len != 0)
+        return CryptoErrParam;
+    if (in == NULL && in_len != 0)
+        return CryptoErrParam;
+
+    rc = gcm_setup(vt, ctx, nonce, nonce_len, h, j0, ek_j0);
+    if (rc != CryptoOK)
+        return rc;
+
+    ghash_init(&gc, h);
+    if (aad_len > 0)
+        ghash_update(&gc, aad, aad_len);
+    ghash_pad(&gc);
+    if (in_len > 0)
+        ghash_update(&gc, in, in_len);
+    ghash_lengths(&gc, (uint64_t)aad_len * 8u, (uint64_t)in_len * 8u);
+    ghash_result(&gc, s);
+
+    for (i = 0; i < tag_len; i++)
+        expected[i] = (uint8_t)(s[i] ^ ek_j0[i]);
+    diff = cl_ct_memcmp(expected, tag, tag_len);
+
+    if (in_len > 0 && out != in)
+        memcpy(out, in, in_len);
+    gcm_ctr_crypt(vt, ctx, j0, out, in_len);
+
+    cl_secure_zero(h, sizeof(h));
+    cl_secure_zero(j0, sizeof(j0));
+    cl_secure_zero(ek_j0, sizeof(ek_j0));
+    cl_secure_zero(s, sizeof(s));
+    cl_secure_zero(expected, sizeof(expected));
+    cl_secure_zero(&gc, sizeof(gc));
+
+    if (diff != 0) {
+        if (in_len > 0)
+            cl_secure_zero(out, in_len);
+        return CryptoErrAuth;
+    }
+    return CryptoOK;
+}
