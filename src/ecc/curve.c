@@ -13,6 +13,26 @@ static int load_be(Bn *out, const uint8_t *bytes, size_t len)
     return bn_from_bytes(out, bytes, len) == 0 ? 0 : -1;
 }
 
+static int curve_a_is_minus3(const EccCurve *c)
+{
+    Bn t;
+
+    bn_set_u32(&t, 3);
+    if (bn_cmp(&c->p, &t) <= 0)
+        return 0;
+    bn_sub(&t, &c->p, &t); /* p - 3 */
+    return bn_cmp(&t, &c->a) == 0;
+}
+
+static int finish_curve(EccCurve *c)
+{
+    if (mont_init(&c->field_mont, &c->p) != CryptoOK)
+        return -1;
+    mont_to(&c->mont_a, &c->a, &c->field_mont);
+    c->a_is_minus3 = curve_a_is_minus3(c);
+    return 0;
+}
+
 static int init_curves(void)
 {
     static const uint8_t P256_P[] = {
@@ -145,7 +165,8 @@ static int init_curves(void)
         load_be(&g_p256.b, P256_B, sizeof(P256_B)) ||
         load_be(&g_p256.gx, P256_GX, sizeof(P256_GX)) ||
         load_be(&g_p256.gy, P256_GY, sizeof(P256_GY)) ||
-        load_be(&g_p256.n, P256_N, sizeof(P256_N)))
+        load_be(&g_p256.n, P256_N, sizeof(P256_N)) ||
+        finish_curve(&g_p256))
         return -1;
 
     memset(&g_p384, 0, sizeof(g_p384));
@@ -158,7 +179,8 @@ static int init_curves(void)
         load_be(&g_p384.b, P384_B, sizeof(P384_B)) ||
         load_be(&g_p384.gx, P384_GX, sizeof(P384_GX)) ||
         load_be(&g_p384.gy, P384_GY, sizeof(P384_GY)) ||
-        load_be(&g_p384.n, P384_N, sizeof(P384_N)))
+        load_be(&g_p384.n, P384_N, sizeof(P384_N)) ||
+        finish_curve(&g_p384))
         return -1;
 
     memset(&g_p521, 0, sizeof(g_p521));
@@ -171,7 +193,8 @@ static int init_curves(void)
         load_be(&g_p521.b, P521_B, sizeof(P521_B)) ||
         load_be(&g_p521.gx, P521_GX, sizeof(P521_GX)) ||
         load_be(&g_p521.gy, P521_GY, sizeof(P521_GY)) ||
-        load_be(&g_p521.n, P521_N, sizeof(P521_N)))
+        load_be(&g_p521.n, P521_N, sizeof(P521_N)) ||
+        finish_curve(&g_p521))
         return -1;
 
     /* sm2p256v1 / GB/T 32918 */
@@ -216,7 +239,8 @@ static int init_curves(void)
         load_be(&g_sm2.b, SM2_B, sizeof(SM2_B)) ||
         load_be(&g_sm2.gx, SM2_GX, sizeof(SM2_GX)) ||
         load_be(&g_sm2.gy, SM2_GY, sizeof(SM2_GY)) ||
-        load_be(&g_sm2.n, SM2_N, sizeof(SM2_N)))
+        load_be(&g_sm2.n, SM2_N, sizeof(SM2_N)) ||
+        finish_curve(&g_sm2))
         return -1;
 
     g_ready = 1;

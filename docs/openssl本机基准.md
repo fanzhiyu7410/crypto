@@ -141,3 +141,4 @@ cryptolib 来源：`bench_hw`，bulk=8 MiB，rounds=3（2026-12-10）。单位�
 | 日期 | 说明 |
 | --- | --- |
 | 2026-12-10 | 初版：完整非对称 / 摘要 / AES·SM4 / AES 纯软 |
+| 2026-12-10 | cryptolib ECC 改为 Jacobian + 域 Montgomery + 4-bit 窗口标量乘后，请用新 `bench_hw` 刷新「粗对照」表中 ECDSA/SM2/ECDH 行 |

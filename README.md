@@ -102,7 +102,7 @@ MD5、SHA-1、RSA-1024 仅为兼容性保留，不应在新系统中使用。
 | AES-NI | AES 加解密块 |
 | SHA-NI | SHA-256 压缩 |
 | PCLMULQDQ | GCM GHASH |
-| 软件优化 | SM4 T 表；Montgomery 定宽展开 + 滑动窗口模幂（RSA/ECC/SM2） |
+| 软件优化 | SM4 T 表；Montgomery 定宽展开 + 滑动窗口模幂；ECC/SM2 为 Jacobian+域 Montgomery+窗口标量乘（OpenSSL 同类思路，自研实现） |
 
 完整基准（摘要/MAC/AES·SM4/RSA/ECC/SM2/Ed25519/X25519；默认 8 MiB）：
 

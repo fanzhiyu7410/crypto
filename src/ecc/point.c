@@ -5,11 +5,13 @@
 #include <string.h>
 
 /*
- * 仿射坐标实现。Jacobian 在 P-521 长标量下出现曲线偏离, 先保证正确性。
- * Z=0 表示无穷远; 有限点保持 Z=1。
+ * Jacobian + Montgomery 域运算（对齐 OpenSSL 等库的主路径思路，自研实现）：
+ *   - 点加/倍点在射影坐标下避免每步模逆
+ *   - 域乘用 mont_mul；a≡-3 时用更快倍点公式
+ *   - 标量乘 4-bit 窗口
  */
 
-static int field_mul(Bn *r, const Bn *a, const Bn *b, const Bn *p)
+static int field_mul_norm(Bn *r, const Bn *a, const Bn *b, const Bn *p)
 {
     Bn t;
 
@@ -18,9 +20,9 @@ static int field_mul(Bn *r, const Bn *a, const Bn *b, const Bn *p)
     return bn_mod(r, &t, p);
 }
 
-static int field_sqr(Bn *r, const Bn *a, const Bn *p)
+static int field_sqr_norm(Bn *r, const Bn *a, const Bn *p)
 {
-    return field_mul(r, a, a, p);
+    return field_mul_norm(r, a, a, p);
 }
 
 void ecc_point_set_infinity(EccPoint *p)
@@ -63,13 +65,13 @@ int ecc_point_to_affine(Bn *x, Bn *y, const EccPoint *p, const EccCurve *curve)
 
     if (bn_mod_inverse(&zinv, &p->z, &curve->p) != 0)
         return CryptoErrInternal;
-    if (field_sqr(&z2, &zinv, &curve->p) != 0)
+    if (field_sqr_norm(&z2, &zinv, &curve->p) != 0)
         return CryptoErrInternal;
-    if (field_mul(&z3, &z2, &zinv, &curve->p) != 0)
+    if (field_mul_norm(&z3, &z2, &zinv, &curve->p) != 0)
         return CryptoErrInternal;
-    if (field_mul(x, &p->x, &z2, &curve->p) != 0)
+    if (field_mul_norm(x, &p->x, &z2, &curve->p) != 0)
         return CryptoErrInternal;
-    if (field_mul(y, &p->y, &z3, &curve->p) != 0)
+    if (field_mul_norm(y, &p->y, &z3, &curve->p) != 0)
         return CryptoErrInternal;
     return CryptoOK;
 }
@@ -80,62 +82,114 @@ int ecc_point_on_curve(const Bn *x, const Bn *y, const EccCurve *curve)
 
     if (bn_cmp(x, &curve->p) >= 0 || bn_cmp(y, &curve->p) >= 0)
         return 0;
-    if (field_sqr(&yy, y, &curve->p) != 0)
+    if (field_sqr_norm(&yy, y, &curve->p) != 0)
         return 0;
-    if (field_sqr(&t, x, &curve->p) != 0)
+    if (field_sqr_norm(&t, x, &curve->p) != 0)
         return 0;
-    if (field_mul(&xxx, &t, x, &curve->p) != 0)
+    if (field_mul_norm(&xxx, &t, x, &curve->p) != 0)
         return 0;
-    if (field_mul(&ax, &curve->a, x, &curve->p) != 0)
+    if (field_mul_norm(&ax, &curve->a, x, &curve->p) != 0)
         return 0;
     bn_add_mod(&rhs, &xxx, &ax, &curve->p);
     bn_add_mod(&rhs, &rhs, &curve->b, &curve->p);
     return bn_cmp(&yy, &rhs) == 0;
 }
 
-int ecc_point_double(EccPoint *r, const EccPoint *p, const EccCurve *curve)
+/* ---- Montgomery Jacobian ---- */
+
+static void jac_set_inf(EccPoint *p)
 {
-    Bn xx, lam, num, den, deninv, t;
-    const Bn *mod = &curve->p;
+    ecc_point_set_infinity(p);
+}
+
+static void point_to_mont(EccPoint *out, const EccPoint *in, const EccCurve *c)
+{
+    if (ecc_point_is_infinity(in)) {
+        jac_set_inf(out);
+        return;
+    }
+    mont_to(&out->x, &in->x, &c->field_mont);
+    mont_to(&out->y, &in->y, &c->field_mont);
+    mont_to(&out->z, &in->z, &c->field_mont);
+}
+
+static void point_from_mont(EccPoint *out, const EccPoint *in, const EccCurve *c)
+{
+    if (ecc_point_is_infinity(in)) {
+        jac_set_inf(out);
+        return;
+    }
+    mont_from(&out->x, &in->x, &c->field_mont);
+    mont_from(&out->y, &in->y, &c->field_mont);
+    mont_from(&out->z, &in->z, &c->field_mont);
+}
+
+static int jac_dbl_mont(EccPoint *r, const EccPoint *p, const EccCurve *c)
+{
+    const Mont *m = &c->field_mont;
+    Bn xx, yy, yyyy, zz, s, t, u, mcoeff, x3, y3, z3;
 
     if (ecc_point_is_infinity(p) || bn_is_zero(&p->y)) {
-        ecc_point_set_infinity(r);
+        jac_set_inf(r);
         return CryptoOK;
     }
 
-    /* lam = (3*x^2 + a) / (2*y) */
-    if (field_sqr(&xx, &p->x, mod) != 0)
-        return CryptoErrInternal;
-    bn_add_mod(&num, &xx, &xx, mod);
-    bn_add_mod(&num, &num, &xx, mod);
-    bn_add_mod(&num, &num, &curve->a, mod);
+    mont_sqr(&xx, &p->x, m);
+    mont_sqr(&yy, &p->y, m);
+    mont_sqr(&yyyy, &yy, m);
+    mont_sqr(&zz, &p->z, m);
 
-    bn_add_mod(&den, &p->y, &p->y, mod);
-    if (bn_mod_inverse(&deninv, &den, mod) != 0)
-        return CryptoErrInternal;
-    if (field_mul(&lam, &num, &deninv, mod) != 0)
-        return CryptoErrInternal;
+    /* S = 2 * ((X+YY)^2 - XX - YYYY) = 4*X*YY */
+    mont_add(&t, &p->x, &yy, m);
+    mont_sqr(&t, &t, m);
+    mont_sub(&t, &t, &xx, m);
+    mont_sub(&t, &t, &yyyy, m);
+    mont_add(&s, &t, &t, m);
 
-    /* x3 = lam^2 - 2*x */
-    if (field_sqr(&t, &lam, mod) != 0)
-        return CryptoErrInternal;
-    bn_add_mod(&xx, &p->x, &p->x, mod);
-    bn_sub_mod(&r->x, &t, &xx, mod);
+    if (c->a_is_minus3) {
+        /* M = 3*(X+ZZ)*(X-ZZ) */
+        mont_add(&t, &p->x, &zz, m);
+        mont_sub(&u, &p->x, &zz, m);
+        mont_mul(&mcoeff, &t, &u, m);
+        mont_add(&t, &mcoeff, &mcoeff, m);
+        mont_add(&mcoeff, &t, &mcoeff, m);
+    } else {
+        /* M = 3*XX + a*ZZ^2 */
+        mont_sqr(&t, &zz, m);
+        mont_mul(&u, &c->mont_a, &t, m);
+        mont_add(&mcoeff, &xx, &xx, m);
+        mont_add(&mcoeff, &mcoeff, &xx, m);
+        mont_add(&mcoeff, &mcoeff, &u, m);
+    }
 
-    /* y3 = lam*(x - x3) - y */
-    bn_sub_mod(&t, &p->x, &r->x, mod);
-    if (field_mul(&t, &lam, &t, mod) != 0)
-        return CryptoErrInternal;
-    bn_sub_mod(&r->y, &t, &p->y, mod);
-    bn_set_u32(&r->z, 1);
+    /* X3 = M^2 - 2*S */
+    mont_sqr(&x3, &mcoeff, m);
+    mont_sub(&x3, &x3, &s, m);
+    mont_sub(&x3, &x3, &s, m);
+
+    /* Y3 = M*(S-X3) - 8*YYYY */
+    mont_sub(&t, &s, &x3, m);
+    mont_mul(&y3, &mcoeff, &t, m);
+    mont_add(&t, &yyyy, &yyyy, m);
+    mont_add(&t, &t, &t, m);
+    mont_add(&t, &t, &t, m); /* 8*YYYY */
+    mont_sub(&y3, &y3, &t, m);
+
+    /* Z3 = 2*Y*Z */
+    mont_mul(&z3, &p->y, &p->z, m);
+    mont_add(&z3, &z3, &z3, m);
+
+    bn_copy(&r->x, &x3);
+    bn_copy(&r->y, &y3);
+    bn_copy(&r->z, &z3);
     return CryptoOK;
 }
 
-int ecc_point_add(EccPoint *r, const EccPoint *p, const EccPoint *q,
-                  const EccCurve *curve)
+static int jac_add_mont(EccPoint *r, const EccPoint *p, const EccPoint *q,
+                        const EccCurve *c)
 {
-    Bn lam, num, den, deninv, t, nx, ny;
-    const Bn *mod = &curve->p;
+    const Mont *m = &c->field_mont;
+    Bn z1z1, z2z2, u1, u2, s1, s2, h, hh, hhh, rcoeff, v, t, x3, y3, z3;
 
     if (ecc_point_is_infinity(p)) {
         *r = *q;
@@ -146,82 +200,153 @@ int ecc_point_add(EccPoint *r, const EccPoint *p, const EccPoint *q,
         return CryptoOK;
     }
 
-    if (bn_cmp(&p->x, &q->x) == 0) {
-        Bn ysum;
+    mont_sqr(&z1z1, &p->z, m);
+    mont_sqr(&z2z2, &q->z, m);
+    mont_mul(&u1, &p->x, &z2z2, m);
+    mont_mul(&u2, &q->x, &z1z1, m);
+    mont_mul(&t, &q->z, &z2z2, m);
+    mont_mul(&s1, &p->y, &t, m);
+    mont_mul(&t, &p->z, &z1z1, m);
+    mont_mul(&s2, &q->y, &t, m);
+    mont_sub(&h, &u2, &u1, m);
+    mont_sub(&rcoeff, &s2, &s1, m);
 
-        bn_add_mod(&ysum, &p->y, &q->y, mod);
-        if (bn_is_zero(&ysum)) {
-            ecc_point_set_infinity(r);
-            return CryptoOK;
-        }
-        return ecc_point_double(r, p, curve);
+    if (bn_is_zero(&h)) {
+        if (bn_is_zero(&rcoeff))
+            return jac_dbl_mont(r, p, c);
+        jac_set_inf(r);
+        return CryptoOK;
     }
 
-    /* lam = (y2 - y1) / (x2 - x1) */
-    bn_sub_mod(&num, &q->y, &p->y, mod);
-    bn_sub_mod(&den, &q->x, &p->x, mod);
-    if (bn_mod_inverse(&deninv, &den, mod) != 0)
-        return CryptoErrInternal;
-    if (field_mul(&lam, &num, &deninv, mod) != 0)
-        return CryptoErrInternal;
+    mont_sqr(&hh, &h, m);
+    mont_mul(&hhh, &h, &hh, m);
+    mont_mul(&v, &u1, &hh, m);
 
-    /* x3 = lam^2 - x1 - x2 */
-    if (field_sqr(&t, &lam, mod) != 0)
-        return CryptoErrInternal;
-    bn_sub_mod(&t, &t, &p->x, mod);
-    bn_sub_mod(&nx, &t, &q->x, mod);
+    mont_sqr(&x3, &rcoeff, m);
+    mont_sub(&x3, &x3, &hhh, m);
+    mont_sub(&x3, &x3, &v, m);
+    mont_sub(&x3, &x3, &v, m);
 
-    /* y3 = lam*(x1 - x3) - y1 */
-    bn_sub_mod(&t, &p->x, &nx, mod);
-    if (field_mul(&t, &lam, &t, mod) != 0)
-        return CryptoErrInternal;
-    bn_sub_mod(&ny, &t, &p->y, mod);
+    mont_sub(&t, &v, &x3, m);
+    mont_mul(&y3, &rcoeff, &t, m);
+    mont_mul(&t, &s1, &hhh, m);
+    mont_sub(&y3, &y3, &t, m);
 
-    bn_copy(&r->x, &nx);
-    bn_copy(&r->y, &ny);
-    bn_set_u32(&r->z, 1);
+    mont_mul(&z3, &p->z, &q->z, m);
+    mont_mul(&z3, &z3, &h, m);
+
+    bn_copy(&r->x, &x3);
+    bn_copy(&r->y, &y3);
+    bn_copy(&r->z, &z3);
+    return CryptoOK;
+}
+
+int ecc_point_double(EccPoint *r, const EccPoint *p, const EccCurve *curve)
+{
+    EccPoint pm, rm;
+    int rc;
+
+    point_to_mont(&pm, p, curve);
+    rc = jac_dbl_mont(&rm, &pm, curve);
+    if (rc != CryptoOK)
+        return rc;
+    point_from_mont(r, &rm, curve);
+    return CryptoOK;
+}
+
+int ecc_point_add(EccPoint *r, const EccPoint *p, const EccPoint *q,
+                  const EccCurve *curve)
+{
+    EccPoint pm, qm, rm;
+    int rc;
+
+    point_to_mont(&pm, p, curve);
+    point_to_mont(&qm, q, curve);
+    rc = jac_add_mont(&rm, &pm, &qm, curve);
+    if (rc != CryptoOK)
+        return rc;
+    point_from_mont(r, &rm, curve);
     return CryptoOK;
 }
 
 int ecc_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
                   const EccCurve *curve)
 {
-    EccPoint acc, base, tmp;
+    enum { WIN = 4, TAB = 1 << WIN };
+    EccPoint base_aff, base_m, acc, tmp, tab[TAB];
+    Bn kx, ky;
     int bits;
     int i;
+    int t;
 
     if (bn_is_zero(k) || ecc_point_is_infinity(p)) {
         ecc_point_set_infinity(r);
         return CryptoOK;
     }
 
-    ecc_point_set_infinity(&acc);
-    base = *p;
-    /* 确保底数是仿射 Z=1 */
-    if (!bn_is_one(&base.z) && !bn_is_zero(&base.z)) {
-        Bn x, y;
-
-        if (ecc_point_to_affine(&x, &y, &base, curve) != CryptoOK)
+    /* 底数规范到仿射普通域，再进 Montgomery Jacobian */
+    if (bn_is_one(&p->z)) {
+        bn_copy(&base_aff.x, &p->x);
+        bn_copy(&base_aff.y, &p->y);
+        bn_set_u32(&base_aff.z, 1);
+    } else {
+        if (ecc_point_to_affine(&kx, &ky, p, curve) != CryptoOK)
             return CryptoErrInternal;
-        bn_copy(&base.x, &x);
-        bn_copy(&base.y, &y);
-        bn_set_u32(&base.z, 1);
+        bn_copy(&base_aff.x, &kx);
+        bn_copy(&base_aff.y, &ky);
+        bn_set_u32(&base_aff.z, 1);
     }
 
-    bits = bn_bitlen(k);
-    for (i = bits - 1; i >= 0; i--) {
-        if (ecc_point_double(&tmp, &acc, curve) != CryptoOK)
+    point_to_mont(&base_m, &base_aff, curve);
+    jac_set_inf(&tab[0]);
+    tab[1] = base_m;
+    for (t = 2; t < TAB; t++) {
+        if (jac_add_mont(&tab[t], &tab[t - 1], &base_m, curve) != CryptoOK)
             return CryptoErrInternal;
-        acc = tmp;
-        if (bn_get_bit(k, i)) {
-            if (ecc_point_add(&tmp, &acc, &base, curve) != CryptoOK)
+    }
+
+    jac_set_inf(&acc);
+    bits = bn_bitlen(k);
+    i = bits - 1;
+    while (i >= 0) {
+        if (!bn_get_bit(k, i)) {
+            if (jac_dbl_mont(&tmp, &acc, curve) != CryptoOK)
                 return CryptoErrInternal;
             acc = tmp;
+            i--;
+            continue;
+        }
+        {
+            int l = i - WIN + 1;
+            int val;
+            int s;
+
+            if (l < 0)
+                l = 0;
+            while (l < i && !bn_get_bit(k, l))
+                l++;
+            val = 0;
+            for (s = i; s >= l; s--) {
+                if (jac_dbl_mont(&tmp, &acc, curve) != CryptoOK)
+                    return CryptoErrInternal;
+                acc = tmp;
+                val = (val << 1) | bn_get_bit(k, s);
+            }
+            if (val > 0 && val < TAB) {
+                if (jac_add_mont(&tmp, &acc, &tab[val], curve) != CryptoOK)
+                    return CryptoErrInternal;
+                acc = tmp;
+            }
+            i = l - 1;
         }
     }
-    *r = acc;
-    cl_secure_zero(&base, sizeof(base));
+
+    point_from_mont(r, &acc, curve);
+    cl_secure_zero(&base_aff, sizeof(base_aff));
+    cl_secure_zero(&base_m, sizeof(base_m));
+    cl_secure_zero(&acc, sizeof(acc));
     cl_secure_zero(&tmp, sizeof(tmp));
+    cl_secure_zero(tab, sizeof(tab));
     return CryptoOK;
 }
 

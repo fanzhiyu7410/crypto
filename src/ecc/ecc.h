@@ -15,11 +15,13 @@ typedef struct {
     uint32_t bits;
     size_t field_len; /* 32 / 48 / 66 */
     Bn p, a, b, gx, gy, n;
-    Bn mont_a; /* a 的 Montgomery 形式预留; 当前未强制使用 */
+    Mont field_mont; /* 素数域 Montgomery */
+    Bn mont_a;       /* a 的 Montgomery 形式 */
+    int a_is_minus3; /* NIST/SM2 常见 a≡-3 (mod p) */
 } EccCurve;
 
 typedef struct {
-    Bn x, y, z; /* Jacobian; 无穷远点 z=0 */
+    Bn x, y, z; /* Jacobian; 无穷远点 z=0；坐标为普通域表示 */
 } EccPoint;
 
 typedef struct {
