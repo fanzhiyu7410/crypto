@@ -1,0 +1,72 @@
+cmake_minimum_required(VERSION 3.16)
+project(cryptolib VERSION 0.1.0 LANGUAGES C)
+
+option(CRYPTOLIB_BUILD_TESTS    "构建单元测试" ON)
+option(CRYPTOLIB_BUILD_SHARED   "构建动态库" OFF)
+option(CRYPTOLIB_BUILD_EXAMPLES "构建示例程序" ON)
+option(CRYPTOLIB_SANITIZE       "启用 ASan/UBSan (GCC/Clang)" OFF)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "构建类型" FORCE)
+endif()
+
+file(GLOB_RECURSE CRYPTOLIB_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
+
+if(CRYPTOLIB_BUILD_SHARED)
+    add_library(cryptolib SHARED ${CRYPTOLIB_SOURCES})
+else()
+    add_library(cryptolib STATIC ${CRYPTOLIB_SOURCES})
+endif()
+
+add_library(cryptolib::cryptolib ALIAS cryptolib)
+
+target_include_directories(cryptolib
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+set_target_properties(cryptolib PROPERTIES
+    OUTPUT_NAME cryptolib
+    C_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON)
+
+if(WIN32)
+    # BCryptGenRandom 用于密码学安全随机数
+    target_link_libraries(cryptolib PUBLIC bcrypt)
+endif()
+
+if(MSVC)
+    target_compile_options(cryptolib PRIVATE /W4 /guard:cf)
+else()
+    target_compile_options(cryptolib PRIVATE
+        -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes
+        -Wmissing-prototypes -Wpointer-arith -Wcast-align
+        -fstack-protector-strong)
+    if(CRYPTOLIB_SANITIZE)
+        target_compile_options(cryptolib PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(cryptolib PRIVATE -fsanitize=address,undefined)
+    endif()
+endif()
+
+if(CRYPTOLIB_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+if(CRYPTOLIB_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS cryptolib
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES include/cryptolib.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
