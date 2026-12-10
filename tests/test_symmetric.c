@@ -322,31 +322,25 @@ TEST(symmetric, ctr_roundtrip_inplace)
     CHECK_BUF(original, data, sizeof(data));
 }
 
-TEST(symmetric, key_bits_override)
+TEST(symmetric, key_len_must_match_enum)
 {
-    static const char *key_hex =
-        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
-    static const char *plain_hex = "00112233445566778899aabbccddeeff";
-    static const char *cipher_hex = "8ea2b7ca516745bfeafc49904b496089";
     CipherParams params;
-    uint8_t key[32], plain[16], expected[16], out[32];
-    size_t key_len = 0, plain_len = 0, expected_len = 0, out_len = 0;
+    uint8_t key32[32];
+    uint8_t plain[16];
+    uint8_t out[32];
+    size_t out_len = 0;
 
-    CHECK_OK(decode(key_hex, key, sizeof(key), &key_len));
-    CHECK_OK(decode(plain_hex, plain, sizeof(plain), &plain_len));
-    CHECK_OK(decode(cipher_hex, expected, sizeof(expected), &expected_len));
-
-    /* 选择 AES128 枚举, 但通过 key_bits 显式指定 256 位 */
+    memset(key32, 0x11, sizeof(key32));
+    memset(plain, 0x22, sizeof(plain));
     crypto_cipher_params_init(&params);
     params.mode = CipherModeECB;
     params.padding = PaddingNone;
-    params.key_bits = 256;
 
-    CHECK_OK(crypto_cipher_encrypt(SymmetricAES128, &params, key, key_len,
-                                   plain, plain_len, out, sizeof(out),
-                                   &out_len, NULL, 0, NULL));
-    CHECK_SIZE(out_len, expected_len);
-    CHECK_BUF(expected, out, expected_len);
+    /* AES128 必须 16 字节密钥，传入 32 应失败 */
+    CHECK_ERR(crypto_cipher_encrypt(SymmetricAES128, &params, key32, 32,
+                                    plain, sizeof(plain), out, sizeof(out),
+                                    &out_len, NULL, 0, NULL),
+              CryptoErrKey);
 }
 
 TEST(symmetric, aes_gcm_kat)

@@ -66,43 +66,20 @@ void crypto_cipher_params_init(CipherParams *params)
     memset(params, 0, sizeof(*params));
     params->mode = CipherModeECB;
     params->padding = PaddingPKCS7;
-    params->key_bits = 0;
-}
-
-static int resolve_key_size(const CipherAlgo *algo, const CipherParams *params,
-                            size_t key_len, size_t *key_size)
-{
-    uint32_t bits = (params != NULL && params->key_bits != 0)
-                        ? params->key_bits
-                        : (uint32_t)(algo->default_key_size * 8);
-
-    if (algo->is_aes) {
-        if (bits != 128 && bits != 192 && bits != 256)
-            return CryptoErrKey;
-    } else {
-        if (bits != 128)
-            return CryptoErrKey;
-    }
-
-    *key_size = bits / 8;
-    if (key_len != *key_size)
-        return CryptoErrKey;
-    return CryptoOK;
 }
 
 static int setup_cipher(const CipherAlgo *algo, const CipherParams *params,
                         const void *key, size_t key_len, CipherCtx *ctx,
                         const void **ctx_ptr)
 {
-    size_t key_size = 0;
-    int rc = resolve_key_size(algo, params, key_len, &key_size);
-    if (rc != CryptoOK)
-        return rc;
+    (void)params;
     if (key == NULL)
         return CryptoErrParam;
+    if (key_len != algo->default_key_size)
+        return CryptoErrKey;
 
     if (algo->is_aes) {
-        aes_set_key(&ctx->aes, (const uint8_t *)key, key_size);
+        aes_set_key(&ctx->aes, (const uint8_t *)key, algo->default_key_size);
         *ctx_ptr = &ctx->aes;
     } else {
         sm4_set_key(&ctx->sm4, (const uint8_t *)key);

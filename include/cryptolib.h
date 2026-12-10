@@ -144,18 +144,17 @@ typedef enum {
 typedef struct {
     CipherMode   mode;        /* 默认 ECB */
     PaddingMode  padding;     /* 默认 PKCS7 */
-    uint32_t     key_bits;    /* 0 = 由算法枚举决定; 可显式指定 128/192/256 */
     const uint8_t *iv;        /* CBC/CTR: 块大小字节; GCM: 12 字节 nonce 推荐 */
     size_t       iv_len;
     const uint8_t *aad;       /* 仅 GCM */
     size_t       aad_len;
 } CipherParams;
 
-/* 算法标准块长度(字节) / 标准密钥长度(字节) */
+/* 算法标准块长度(字节) / 标准密钥长度(字节)；由枚举决定 */
 size_t crypto_cipher_block_size(SymmetricAlgorithm algorithm);
 size_t crypto_cipher_key_size(SymmetricAlgorithm algorithm);
 
-/* 参数默认值: ECB + PKCS7 + key_bits=0 */
+/* 参数默认值: ECB + PKCS7 */
 void crypto_cipher_params_init(CipherParams *params);
 
 /*
