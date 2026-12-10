@@ -6,7 +6,7 @@
  *   bulk_bytes default 8 MiB; rounds overrides both cipher (default 3) and
  *   digest/HMAC (default 24) round counts.
  *
- * Accel: AES-NI, SHA-NI, PCLMUL; SHA-512 BMI2-RORX; SM4 = T-table software.
+ * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = T-table software.
  * Asymmetric: software with mont/window optimizations (no dedicated ISA).
  */
 #include "cryptolib.h"
@@ -378,7 +378,7 @@ int main(int argc, char **argv)
            (native & CL_CPU_SSSE3) ? "yes" : "no",
            (native & CL_CPU_AVX2) ? "yes" : "no",
            (native & CL_CPU_BMI2) ? "yes" : "no");
-    printf("Accel: AES-NI / SHA-NI / PCLMUL / SHA-512 BMI2-RORX; SM4=T-table\n");
+    printf("Accel: AES-NI / SHA-NI / PCLMUL; SM4=T-table\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
 
     out_cap = bytes + 32;
@@ -410,13 +410,7 @@ int main(int argc, char **argv)
     cl_cpu_features_override(1, 0);
     sec = bench_digest(DigestSHA512, data, bytes, digest_rounds);
     print_mibs("software", bytes, digest_rounds, sec);
-    if (native & CL_CPU_BMI2) {
-        cl_cpu_features_override(1, CL_CPU_BMI2);
-        sec = bench_digest(DigestSHA512, data, bytes, digest_rounds);
-        print_mibs("BMI2-RORX", bytes, digest_rounds, sec);
-    } else {
-        printf("  %-28s %s\n", "BMI2-RORX", "unavailable");
-    }
+    printf("  %-28s %s\n", "accel", "n/a (BMI2/AVX2 无稳定收益，已关闭)");
 
     printf("\n[SM3]\n");
     cl_cpu_features_override(1, 0);
