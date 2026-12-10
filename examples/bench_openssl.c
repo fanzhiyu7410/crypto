@@ -1,7 +1,9 @@
 /*
- * OpenSSL 固定块大小 × 固定次数基准（与 bench_hw 同口径）。
- * 用法: bench_openssl [bulk_bytes] [rounds]
- * 默认: 8 MiB × 32（digest 与 cipher 同 rounds）。
+ * OpenSSL 固定块大小 × 最短墙钟时间基准（与 bench_hw 同口径）。
+ * 用法: bench_openssl [bulk_bytes] [min_sec]
+ * 默认: 64 MiB 块，至少跑满 3 秒（对齐 openssl speed -elapsed -seconds）。
+ *
+ * 旧口径「固定 rounds」在 AES-HW 上往往只有 0.1–0.2s，睿频/调度会把吞吐打出数倍抖动。
  */
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
@@ -32,10 +34,14 @@ static double now_sec(void)
 }
 #endif
 
-static void print_mibs(const char *name, size_t bytes, int rounds, double sec)
+/* 防止优化掉对 out 的写入 */
+static volatile uint64_t g_sink;
+
+static void print_mibs(const char *name, uint64_t bytes, double sec, int iters)
 {
-    double mibs = ((double)bytes * (double)rounds) / (1024.0 * 1024.0) / sec;
-    printf("  %-28s %8.3fs  %10.1f MiB/s\n", name, sec, mibs);
+    double mibs = (double)bytes / (1024.0 * 1024.0) / sec;
+    printf("  %-28s %8.3fs  %10.1f MiB/s  (iters=%d)\n", name, sec, mibs,
+           iters);
 }
 
 static int digest_once(const EVP_MD *md, const uint8_t *data, size_t len,
@@ -45,65 +51,90 @@ static int digest_once(const EVP_MD *md, const uint8_t *data, size_t len,
     return EVP_Digest(data, len, out, &out_len, md, NULL) == 1 ? 0 : -1;
 }
 
-static double bench_digest(const EVP_MD *md, const uint8_t *data, size_t len,
-                           int rounds)
+static int bench_digest(const EVP_MD *md, const uint8_t *data, size_t len,
+                        double min_sec, double *out_sec, uint64_t *out_bytes,
+                        int *out_iters)
 {
     uint8_t out[64];
-    int i;
+    int iters = 0;
     double t0, t1;
+    uint64_t nbytes = 0;
 
     if (digest_once(md, data, len, out) != 0)
-        return -1.0;
+        return -1;
     t0 = now_sec();
-    for (i = 0; i < rounds; i++) {
+    do {
         if (digest_once(md, data, len, out) != 0)
-            return -1.0;
-    }
-    t1 = now_sec();
-    return t1 - t0;
+            return -1;
+        g_sink ^= out[0] ^ out[31];
+        nbytes += (uint64_t)len;
+        iters++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    *out_sec = t1 - t0;
+    *out_bytes = nbytes;
+    *out_iters = iters;
+    return 0;
 }
 
-static double bench_hmac_sha256(const uint8_t *data, size_t len, int rounds)
+static int bench_hmac_sha256(const uint8_t *data, size_t len, double min_sec,
+                             double *out_sec, uint64_t *out_bytes,
+                             int *out_iters)
 {
     uint8_t key[32];
     uint8_t out[32];
     unsigned int out_len = 0;
-    int i;
+    int iters = 0;
     double t0, t1;
+    uint64_t nbytes = 0;
 
     memset(key, 0x0b, sizeof(key));
     if (HMAC(EVP_sha256(), key, (int)sizeof(key), data, len, out, &out_len) ==
         NULL)
-        return -1.0;
+        return -1;
     t0 = now_sec();
-    for (i = 0; i < rounds; i++) {
+    do {
         if (HMAC(EVP_sha256(), key, (int)sizeof(key), data, len, out,
                  &out_len) == NULL)
-            return -1.0;
-    }
-    t1 = now_sec();
-    return t1 - t0;
+            return -1;
+        g_sink ^= out[0] ^ out[31];
+        nbytes += (uint64_t)len;
+        iters++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    *out_sec = t1 - t0;
+    *out_bytes = nbytes;
+    *out_iters = iters;
+    return 0;
 }
 
 /*
- * 与 openssl speed / bench_hw 流式口径一致：
- * 密钥只设一次；计时圈内只做 EncryptUpdate（连续加密 rounds 次 bulk）。
- * ECB/CTR 关 PKCS 填充；CBC 保持默认 PKCS7（与 cryptolib CBC 一致）。
+ * 密钥只设一次；计时圈内连续 EncryptUpdate，直到墙钟 >= min_sec。
+ * ECB/CTR/GCM 关 PKCS；CBC 默认 PKCS7。每次 Update 校验 outl==len。
  */
-static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
-                           int is_aead, int no_pad, const uint8_t *data,
-                           size_t len, uint8_t *out, int rounds)
+static int bench_cipher(const char *name, const EVP_CIPHER *cipher, int is_aead,
+                        int no_pad, const uint8_t *data, size_t len,
+                        uint8_t *out, double min_sec, double *out_sec,
+                        uint64_t *out_bytes, int *out_iters)
 {
     uint8_t key[32];
     uint8_t iv[16];
     uint8_t nonce[12];
     uint8_t aad[16];
     uint8_t tag[16];
-    int i, outl = 0, tmplen = 0;
+    int outl = 0, tmplen = 0, iters = 0;
     double t0, t1;
+    uint64_t nbytes = 0;
     EVP_CIPHER_CTX *ctx;
     const uint8_t *ivp = is_aead ? nonce : iv;
     int iv_len = is_aead ? 12 : 16;
+    int inl;
+
+    if (len > (size_t)0x7fffffff) {
+        fprintf(stderr, "openssl bench %s: bulk too large for EVP int\n", name);
+        return -1;
+    }
+    inl = (int)len;
 
     memset(key, 0x5a, sizeof(key));
     memset(iv, 0x3c, sizeof(iv));
@@ -112,7 +143,7 @@ static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
 
     ctx = EVP_CIPHER_CTX_new();
     if (ctx == NULL)
-        return -1.0;
+        return -1;
 
     if (EVP_EncryptInit_ex(ctx, cipher, NULL, NULL, NULL) != 1)
         goto fail;
@@ -128,16 +159,28 @@ static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
             goto fail;
     }
 
-    /* warmup one chunk */
-    if (EVP_EncryptUpdate(ctx, out, &outl, data, (int)len) != 1)
+    if (EVP_EncryptUpdate(ctx, out, &outl, data, inl) != 1)
         goto fail;
+    if (outl != inl) {
+        fprintf(stderr, "openssl bench %s warmup short write %d/%d\n", name,
+                outl, inl);
+        goto fail;
+    }
 
     t0 = now_sec();
-    for (i = 0; i < rounds; i++) {
-        if (EVP_EncryptUpdate(ctx, out, &outl, data, (int)len) != 1)
+    do {
+        if (EVP_EncryptUpdate(ctx, out, &outl, data, inl) != 1)
             goto fail;
-    }
-    t1 = now_sec();
+        if (outl != inl) {
+            fprintf(stderr, "openssl bench %s short write %d/%d\n", name, outl,
+                    inl);
+            goto fail;
+        }
+        g_sink ^= (uint64_t)out[0] ^ (uint64_t)out[len - 1] ^ (uint64_t)outl;
+        nbytes += (uint64_t)len;
+        iters++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
 
     if (EVP_EncryptFinal_ex(ctx, out + outl, &tmplen) != 1)
         goto fail;
@@ -146,22 +189,53 @@ static double bench_cipher(const char *name, const EVP_CIPHER *cipher,
         goto fail;
 
     EVP_CIPHER_CTX_free(ctx);
-    (void)name;
-    return t1 - t0;
+    *out_sec = t1 - t0;
+    *out_bytes = nbytes;
+    *out_iters = iters;
+    return 0;
 
 fail:
     fprintf(stderr, "openssl bench %s failed\n", name);
     EVP_CIPHER_CTX_free(ctx);
-    return -1.0;
+    return -1;
+}
+
+static void run_digest(const char *title, const EVP_MD *md, const uint8_t *data,
+                       size_t len, double min_sec)
+{
+    double sec = 0;
+    uint64_t bytes = 0;
+    int iters = 0;
+
+    printf("\n[%s]\n", title);
+    if (bench_digest(md, data, len, min_sec, &sec, &bytes, &iters) == 0)
+        print_mibs("OpenSSL", bytes, sec, iters);
+}
+
+static void run_cipher(const char *title, const char *name,
+                       const EVP_CIPHER *cipher, int is_aead, int no_pad,
+                       const uint8_t *data, size_t len, uint8_t *out,
+                       double min_sec)
+{
+    double sec = 0;
+    uint64_t bytes = 0;
+    int iters = 0;
+
+    printf("\n[%s]\n", title);
+    if (bench_cipher(name, cipher, is_aead, no_pad, data, len, out, min_sec,
+                     &sec, &bytes, &iters) == 0)
+        print_mibs("OpenSSL", bytes, sec, iters);
 }
 
 int main(int argc, char **argv)
 {
-    size_t bytes = 8u * 1024u * 1024u;
-    int rounds = 32;
+    size_t bytes = 64u * 1024u * 1024u;
+    double min_sec = 3.0;
     uint8_t *data = NULL;
     uint8_t *out = NULL;
-    double sec;
+    double sec = 0;
+    uint64_t nbytes = 0;
+    int iters = 0;
     const EVP_MD *sm3;
 
     if (argc >= 2) {
@@ -170,15 +244,16 @@ int main(int argc, char **argv)
             bytes = (size_t)v;
     }
     if (argc >= 3) {
-        unsigned long v = strtoul(argv[2], NULL, 10);
-        if (v >= 1ul && v <= 100000ul)
-            rounds = (int)v;
+        double v = strtod(argv[2], NULL);
+        if (v >= 0.5 && v <= 60.0)
+            min_sec = v;
     }
     bytes &= ~(size_t)15u;
 
-    printf("OpenSSL %s benchmark (fixed size x iters)\n", OpenSSL_version(OPENSSL_VERSION));
-    printf("bulk=%zu MiB  rounds=%d  (digest==cipher rounds)\n",
-           bytes / (1024u * 1024u), rounds);
+    printf("OpenSSL %s benchmark (fixed chunk x min wall time)\n",
+           OpenSSL_version(OPENSSL_VERSION));
+    printf("bulk=%zu MiB  min_sec=%.1f  (digest==cipher; pair with bench_hw)\n",
+           bytes / (1024u * 1024u), min_sec);
 
     data = (uint8_t *)malloc(bytes);
     out = (uint8_t *)malloc(bytes + 64);
@@ -195,82 +270,52 @@ int main(int argc, char **argv)
     }
 
     printf("\n== Digests / MAC ==\n");
-    printf("\n[SHA-256]\n");
-    sec = bench_digest(EVP_sha256(), data, bytes, rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
-
-    printf("\n[SHA-512]\n");
-    sec = bench_digest(EVP_sha512(), data, bytes, rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
+    run_digest("SHA-256", EVP_sha256(), data, bytes, min_sec);
+    run_digest("SHA-512", EVP_sha512(), data, bytes, min_sec);
 
     printf("\n[SM3]\n");
     sm3 = EVP_MD_fetch(NULL, "SM3", NULL);
     if (sm3 != NULL) {
-        sec = bench_digest(sm3, data, bytes, rounds);
-        if (sec > 0)
-            print_mibs("OpenSSL", bytes, rounds, sec);
+        if (bench_digest(sm3, data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
+            print_mibs("OpenSSL", nbytes, sec, iters);
         EVP_MD_free((EVP_MD *)sm3);
     } else {
         printf("  %-28s %s\n", "OpenSSL", "SM3 unavailable");
     }
 
     printf("\n[HMAC-SHA256]\n");
-    sec = bench_hmac_sha256(data, bytes, rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
+    if (bench_hmac_sha256(data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
+        print_mibs("OpenSSL", nbytes, sec, iters);
 
     printf("\n== Symmetric ==\n");
-    printf("\n[AES-128-ECB]\n");
-    sec = bench_cipher("aes-128-ecb", EVP_aes_128_ecb(), 0, 1, data, bytes, out,
-                       rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
-
-    printf("\n[AES-128-CBC]\n");
-    sec = bench_cipher("aes-128-cbc", EVP_aes_128_cbc(), 0, 0, data, bytes, out,
-                       rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
-
-    printf("\n[AES-128-CTR]\n");
-    sec = bench_cipher("aes-128-ctr", EVP_aes_128_ctr(), 0, 1, data, bytes, out,
-                       rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
-
-    printf("\n[AES-128-GCM]\n");
-    sec = bench_cipher("aes-128-gcm", EVP_aes_128_gcm(), 1, 1, data, bytes, out,
-                       rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
-
-    printf("\n[AES-256-GCM]\n");
-    sec = bench_cipher("aes-256-gcm", EVP_aes_256_gcm(), 1, 1, data, bytes, out,
-                       rounds);
-    if (sec > 0)
-        print_mibs("OpenSSL", bytes, rounds, sec);
+    run_cipher("AES-128-ECB", "aes-128-ecb", EVP_aes_128_ecb(), 0, 1, data,
+               bytes, out, min_sec);
+    run_cipher("AES-128-CBC", "aes-128-cbc", EVP_aes_128_cbc(), 0, 0, data,
+               bytes, out, min_sec);
+    run_cipher("AES-128-CTR", "aes-128-ctr", EVP_aes_128_ctr(), 0, 1, data,
+               bytes, out, min_sec);
+    run_cipher("AES-128-GCM", "aes-128-gcm", EVP_aes_128_gcm(), 1, 1, data,
+               bytes, out, min_sec);
+    run_cipher("AES-256-GCM", "aes-256-gcm", EVP_aes_256_gcm(), 1, 1, data,
+               bytes, out, min_sec);
 
     {
         const EVP_CIPHER *sm4_cbc = EVP_CIPHER_fetch(NULL, "SM4-CBC", NULL);
         const EVP_CIPHER *sm4_ctr = EVP_CIPHER_fetch(NULL, "SM4-CTR", NULL);
         printf("\n[SM4-CBC]\n");
         if (sm4_cbc) {
-            sec = bench_cipher("sm4-cbc", sm4_cbc, 0, 0, data, bytes, out,
-                               rounds);
-            if (sec > 0)
-                print_mibs("OpenSSL", bytes, rounds, sec);
+            if (bench_cipher("sm4-cbc", sm4_cbc, 0, 0, data, bytes, out, min_sec,
+                             &sec, &nbytes, &iters) == 0)
+                print_mibs("OpenSSL", nbytes, sec, iters);
             EVP_CIPHER_free((EVP_CIPHER *)sm4_cbc);
         } else {
             printf("  %-28s %s\n", "OpenSSL", "unavailable");
         }
         printf("\n[SM4-CTR]\n");
         if (sm4_ctr) {
-            sec = bench_cipher("sm4-ctr", sm4_ctr, 0, 1, data, bytes, out,
-                               rounds);
-            if (sec > 0)
-                print_mibs("OpenSSL", bytes, rounds, sec);
+            if (bench_cipher("sm4-ctr", sm4_ctr, 0, 1, data, bytes, out, min_sec,
+                             &sec, &nbytes, &iters) == 0)
+                print_mibs("OpenSSL", nbytes, sec, iters);
             EVP_CIPHER_free((EVP_CIPHER *)sm4_ctr);
         } else {
             printf("  %-28s %s\n", "OpenSSL", "unavailable");
@@ -279,6 +324,8 @@ int main(int argc, char **argv)
 
     free(data);
     free(out);
+    if (g_sink == 0xdeadbeefULL)
+        fprintf(stderr, "sink\n");
     printf("\nDone.\n");
     return 0;
 }

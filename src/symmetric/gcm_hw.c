@@ -215,6 +215,26 @@ static void gcm_clmul_update8(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS]
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("pclmul,ssse3,sse2")))
 #endif
+static void gcm_clmul_update16(__m128i *y, const uint64_t pow_hi[CL_GCM_H_POWERS],
+                               const uint64_t pow_lo[CL_GCM_H_POWERS],
+                               const uint8_t *data)
+{
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
+    int i;
+
+    gcm_acc_prod(&lo, &hi,
+                 _mm_xor_si128(*y, gcm_load_be_domain(data)),
+                 gcm_pow_load(pow_hi, pow_lo, 15));
+    for (i = 1; i < 16; i++)
+        gcm_acc_prod(&lo, &hi, gcm_load_be_domain(data + (size_t)i * 16u),
+                     gcm_pow_load(pow_hi, pow_lo, 15 - i));
+    *y = gcm_clmul_reduce(lo, hi);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("pclmul,ssse3,sse2")))
+#endif
 void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
                                 const uint64_t pow_hi[CL_GCM_H_POWERS],
                                 const uint64_t pow_lo[CL_GCM_H_POWERS],
@@ -224,6 +244,10 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
     __m128i h = gcm_pow_load(pow_hi, pow_lo, 0);
     size_t i = 0;
 
+    while (i + 16u <= nblocks) {
+        gcm_clmul_update16(&y, pow_hi, pow_lo, data + i * 16u);
+        i += 16u;
+    }
     while (i + 8u <= nblocks) {
         gcm_clmul_update8(&y, pow_hi, pow_lo, data + i * 16u);
         i += 8u;

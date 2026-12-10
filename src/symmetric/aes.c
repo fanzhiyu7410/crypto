@@ -1,4 +1,5 @@
 #include "symmetric/cipher_internal.h"
+#include "symmetric/aes_vaes.h"
 #include "common/common.h"
 #include "common/cpu.h"
 #include "common/mem.h"
@@ -23,6 +24,10 @@ void cl_aesni_ctr32_xor8(const uint8_t *rk, int rounds, uint8_t counter[16],
                          const uint8_t *in, uint8_t *out);
 void cl_aesni_ctr_xor8(const uint8_t *rk, int rounds, uint8_t counter[16],
                        const uint8_t *in, uint8_t *out);
+void cl_aesni_ctr32_xor_n(const uint8_t *rk, int rounds, uint8_t counter[16],
+                          const uint8_t *in, uint8_t *out, size_t nblocks);
+void cl_aesni_ctr_xor_n(const uint8_t *rk, int rounds, uint8_t counter[16],
+                        const uint8_t *in, uint8_t *out, size_t nblocks);
 void cl_aesni_ecb_encrypt8(const uint8_t *rk, int rounds, const uint8_t *in,
                            uint8_t *out);
 void cl_aesni_ecb_decrypt8(const uint8_t *rk_dec, int rounds, const uint8_t *in,
@@ -542,12 +547,19 @@ static void aes_ctr32_xor_ni(const AesCtx *ctx, uint8_t counter[16],
 {
     size_t i = 0;
 
+#if defined(__x86_64__) || defined(_M_X64)
+    if (cl_aes_vaes_available() && nblocks >= 16u) {
+        cl_aes_vaes_ctr32_xor(ctx, counter, in, out, nblocks);
+        return;
+    }
+#endif
 #if defined(CL_AESNI_CTR_ASM)
-    while (i + 8u <= nblocks) {
-        cl_aesni_ctr32_xor8(ctx->rk, ctx->rounds, counter, in, out);
-        in += 128;
-        out += 128;
-        i += 8u;
+    if (nblocks >= 8u) {
+        size_t nb = nblocks - (nblocks % 8u);
+        cl_aesni_ctr32_xor_n(ctx->rk, ctx->rounds, counter, in, out, nb);
+        in += nb * 16u;
+        out += nb * 16u;
+        i = nb;
     }
 #endif
     {
@@ -572,12 +584,19 @@ static void aes_ctr_xor_ni(const AesCtx *ctx, uint8_t counter[16],
 {
     size_t i = 0;
 
+#if defined(__x86_64__) || defined(_M_X64)
+    if (cl_aes_vaes_available() && nblocks >= 16u) {
+        cl_aes_vaes_ctr_xor(ctx, counter, in, out, nblocks);
+        return;
+    }
+#endif
 #if defined(CL_AESNI_CTR_ASM)
-    while (i + 8u <= nblocks) {
-        cl_aesni_ctr_xor8(ctx->rk, ctx->rounds, counter, in, out);
-        in += 128;
-        out += 128;
-        i += 8u;
+    if (nblocks >= 8u) {
+        size_t nb = nblocks - (nblocks % 8u);
+        cl_aesni_ctr_xor_n(ctx->rk, ctx->rounds, counter, in, out, nb);
+        in += nb * 16u;
+        out += nb * 16u;
+        i = nb;
     }
 #endif
     for (; i < nblocks; i++, in += 16, out += 16) {

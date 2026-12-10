@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generate AES-NI CTR / CTR32 / GCM crypt8 assembly (self-authored)."""
+"""
+AES-NI CTR32 / CTR / GCM 汇编生成（自研）.
+
+要点：
+- CTR/GCM 在一次 Win64 xmm 保存内循环整段（避免每 128B 序言）
+- CTR32 计数器向量化递增
+- GCM：上一窗 GHASH ∥ 本窗 aesenc；Karatsuba（3×pclmul/块）
+"""
 from pathlib import Path
 
 
-def emit_prologue_win(e, label: str, comment: str) -> None:
-    e(f".globl {label}")
-    e(f".def {label}; .scl 2; .type 32; .endef")
-    e(f"{label}:")
-    e(f"    /* {comment} */")
+def emit_win_save(e, stack: int = 176) -> None:
     e("    pushq %rbx")
     e("    pushq %rsi")
     e("    pushq %rdi")
@@ -16,56 +19,85 @@ def emit_prologue_win(e, label: str, comment: str) -> None:
     e("    pushq %r13")
     e("    pushq %r14")
     e("    pushq %r15")
-    e("    subq $176, %rsp")
+    e(f"    subq ${stack}, %rsp")
     for i, reg in enumerate(
         ["xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"]
     ):
         e(f"    movdqa %{reg}, {i * 16}(%rsp)")
 
 
-def emit_epilogue_win(e) -> None:
+def emit_win_restore(e, stack: int = 176) -> None:
     for i, reg in enumerate(
         ["xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"]
     ):
         e(f"    movdqa {i * 16}(%rsp), %{reg}")
-    e("    addq $176, %rsp")
+    e(f"    addq ${stack}, %rsp")
     for r in ["r15", "r14", "r13", "r12", "rdi", "rsi", "rbx"]:
         e(f"    popq %{r}")
     e("    ret")
 
 
-def emit_aesenc8(e, rk_reg: str, rounds_reg: str, lbl: str) -> None:
-    e(f"    movdqu (%{rk_reg}), %xmm8")
+def emit_aesenc8_unrolled(e, rk: str, nr: int) -> None:
+    e(f"    movdqu (%{rk}), %xmm8")
     for i in range(8):
         e(f"    pxor %xmm8, %xmm{i}")
-    e(f"    movl $1, %edx")
+    for r in range(1, nr):
+        e(f"    movdqu {r * 16}(%{rk}), %xmm8")
+        for i in range(8):
+            e(f"    aesenc %xmm8, %xmm{i}")
+    e(f"    movdqu {nr * 16}(%{rk}), %xmm8")
+    for i in range(8):
+        e(f"    aesenclast %xmm8, %xmm{i}")
+
+
+def emit_aesenc8_loop(e, rk: str, rounds: str, lbl: str) -> None:
+    e(f"    movdqu (%{rk}), %xmm8")
+    for i in range(8):
+        e(f"    pxor %xmm8, %xmm{i}")
+    e("    movl $1, %edx")
     e(f".Lenc_{lbl}:")
-    e(f"    cmpl %{rounds_reg}, %edx")
+    e(f"    cmpl %{rounds}, %edx")
     e(f"    jge .Lenc_last_{lbl}")
     e("    movslq %edx, %rax")
     e("    shlq $4, %rax")
-    e(f"    movdqu (%{rk_reg},%rax), %xmm8")
+    e(f"    movdqu (%{rk},%rax), %xmm8")
     for i in range(8):
         e(f"    aesenc %xmm8, %xmm{i}")
     e("    addl $1, %edx")
     e(f"    jmp .Lenc_{lbl}")
     e(f".Lenc_last_{lbl}:")
-    e(f"    movslq %{rounds_reg}, %rax")
+    e(f"    movslq %{rounds}, %rax")
     e("    shlq $4, %rax")
-    e(f"    movdqu (%{rk_reg},%rax), %xmm8")
+    e(f"    movdqu (%{rk},%rax), %xmm8")
     for i in range(8):
         e(f"    aesenclast %xmm8, %xmm{i}")
 
 
-def emit_xor_store8(e, in_reg: str, out_reg: str) -> None:
+def emit_aesenc8_dispatch(e, rk: str, rounds: str, lbl: str) -> None:
+    e(f"    cmpl $10, %{rounds}")
+    e(f"    je .Lu10_{lbl}")
+    e(f"    cmpl $14, %{rounds}")
+    e(f"    je .Lu14_{lbl}")
+    emit_aesenc8_loop(e, rk, rounds, lbl)
+    e(f"    jmp .Lenc_done_{lbl}")
+    e(f".Lu10_{lbl}:")
+    emit_aesenc8_unrolled(e, rk, 10)
+    e(f"    jmp .Lenc_done_{lbl}")
+    e(f".Lu14_{lbl}:")
+    emit_aesenc8_unrolled(e, rk, 14)
+    e(f".Lenc_done_{lbl}:")
+
+
+def emit_xor_store8(e, inn: str, out: str) -> None:
     for i in range(8):
-        e(f"    movdqu {i * 16}(%{in_reg}), %xmm8")
+        e(f"    movdqu {i * 16}(%{inn}), %xmm8")
         e(f"    pxor %xmm8, %xmm{i}")
-        e(f"    movdqu %xmm{i}, {i * 16}(%{out_reg})")
+        e(f"    movdqu %xmm{i}, {i * 16}(%{out})")
 
 
-def emit_ctr32_body(e, counter_reg: str, in_reg: str, out_reg: str, rk_reg: str, rounds_reg: str, lbl: str) -> None:
-    e(f"    movdqu (%{counter_reg}), %xmm15")
+def emit_ctr32_prep(e, ctr: str) -> None:
+    """Build 8 counters in xmm0-7; update *ctr. Uses eax/edx/xmm15."""
+    e(f"    movdqu (%{ctr}), %xmm15")
     e("    pextrd $3, %xmm15, %eax")
     e("    bswapl %eax")
     for i in range(8):
@@ -77,19 +109,16 @@ def emit_ctr32_body(e, counter_reg: str, in_reg: str, out_reg: str, rk_reg: str,
     e("    movl %eax, %edx")
     e("    bswapl %edx")
     e("    pinsrd $3, %edx, %xmm15")
-    e(f"    movdqu %xmm15, (%{counter_reg})")
-    emit_aesenc8(e, rk_reg, rounds_reg, lbl)
-    emit_xor_store8(e, in_reg, out_reg)
+    e(f"    movdqu %xmm15, (%{ctr})")
 
 
-def emit_ctr_full_body(e, counter_reg: str, in_reg: str, out_reg: str, rk_reg: str, rounds_reg: str, lbl: str) -> None:
-    """Full 128-bit BE counter: use current, then +1 for next (cipher CTR)."""
-    e(f"    movdqu (%{counter_reg}), %xmm15")
-    e(f"    leaq AESNI_BSWAP(%rip), %rax")
-    e("    movdqa (%rax), %xmm14")  # bswap mask
+def emit_ctr128_prep(e, ctr: str) -> None:
+    """Full 128-bit BE counter +1 ×8 into xmm0-7; update *ctr."""
+    e(f"    movdqu (%{ctr}), %xmm15")
+    e("    leaq AESNI_BSWAP(%rip), %rax")
+    e("    movdqa (%rax), %xmm14")
     for i in range(8):
         e(f"    movdqa %xmm15, %xmm{i}")
-        # BE +1 via byte-swap to LE, add1 with carry, swap back
         e("    movdqa %xmm15, %xmm9")
         e("    pshufb %xmm14, %xmm9")
         e("    movq %xmm9, %rax")
@@ -100,34 +129,34 @@ def emit_ctr_full_body(e, counter_reg: str, in_reg: str, out_reg: str, rk_reg: s
         e("    pinsrq $1, %rdx, %xmm9")
         e("    pshufb %xmm14, %xmm9")
         e("    movdqa %xmm9, %xmm15")
-    e(f"    movdqu %xmm15, (%{counter_reg})")
-    emit_aesenc8(e, rk_reg, rounds_reg, lbl)
-    emit_xor_store8(e, in_reg, out_reg)
+    e(f"    movdqu %xmm15, (%{ctr})")
 
 
-def emit_ghash_prod(e, a: str, b: str, lo_acc: str, hi_acc: str, t0="xmm10", t1="xmm11", t2="xmm12", t3="xmm13") -> None:
-    """Accumulate clmul product of a*b into lo_acc/hi_acc (256-bit)."""
-    e(f"    movdqa %{a}, %{t0}")
-    e(f"    pclmulqdq $0x00, %{b}, %{t0}")  # t0 = a.l * b.l
-    e(f"    movdqa %{a}, %{t1}")
-    e(f"    pclmulqdq $0x11, %{b}, %{t1}")  # t1 = a.h * b.h
-    e(f"    movdqa %{a}, %{t2}")
-    e(f"    pclmulqdq $0x10, %{b}, %{t2}")
-    e(f"    movdqa %{a}, %{t3}")
-    e(f"    pclmulqdq $0x01, %{b}, %{t3}")
-    e(f"    pxor %{t3}, %{t2}")
-    e(f"    movdqa %{t2}, %{t3}")
-    e(f"    pslldq $8, %{t3}")
-    e(f"    psrldq $8, %{t2}")
-    e(f"    pxor %{t3}, %{t0}")
-    e(f"    pxor %{t2}, %{t1}")
-    e(f"    pxor %{t0}, %{lo_acc}")
-    e(f"    pxor %{t1}, %{hi_acc}")
+def emit_clmul_prod(e, a: str, b: str, lo: str, hi: str) -> None:
+    """Karatsuba 3×pclmul（不破坏 a/b 原值语义：先算完再构 xor）。Temps xmm8-13."""
+    e(f"    movdqa %{a}, %xmm10")
+    e(f"    pclmulqdq $0x00, %{b}, %xmm10")  # a0*b0
+    e(f"    movdqa %{a}, %xmm11")
+    e(f"    pclmulqdq $0x11, %{b}, %xmm11")  # a1*b1
+    e(f"    movdqa %{a}, %xmm12")
+    e("    pshufd $0x4e, %xmm12, %xmm8")
+    e("    pxor %xmm8, %xmm12")  # a0⊕a1
+    e(f"    movdqa %{b}, %xmm13")
+    e("    pshufd $0x4e, %xmm13, %xmm8")
+    e("    pxor %xmm8, %xmm13")  # b0⊕b1
+    e("    pclmulqdq $0x00, %xmm13, %xmm12")
+    e("    pxor %xmm10, %xmm12")
+    e("    pxor %xmm11, %xmm12")
+    e("    movdqa %xmm12, %xmm13")
+    e("    pslldq $8, %xmm13")
+    e("    psrldq $8, %xmm12")
+    e("    pxor %xmm13, %xmm10")
+    e("    pxor %xmm12, %xmm11")
+    e(f"    pxor %xmm10, %{lo}")
+    e(f"    pxor %xmm11, %{hi}")
 
 
 def emit_ghash_reduce(e, lo: str, hi: str, out: str) -> None:
-    """Reduce 256-bit (lo,hi) with <<1 and poly; result in out."""
-    # reuse temps xmm10-13
     e(f"    movdqa %{lo}, %xmm10")
     e(f"    movdqa %{hi}, %xmm11")
     e("    movdqa %xmm10, %xmm12")
@@ -165,15 +194,263 @@ def emit_ghash_reduce(e, lo: str, hi: str, out: str) -> None:
     e("    pxor %xmm8, %xmm12")
     e("    pxor %xmm13, %xmm12")
     e("    pxor %xmm12, %xmm10")
-    e(f"    pxor %xmm10, %xmm11")
+    e("    pxor %xmm10, %xmm11")
     e(f"    movdqa %xmm11, %{out}")
+
+
+def emit_load_h_stack(e, pow_hi: str, pow_lo: str) -> None:
+    """Load H^1..H^8 into rsp+176 .. rsp+176+127 (idx 0 = H^1 at +176)."""
+    for i in range(8):
+        e(f"    movq {i * 8}(%{pow_hi}), %rax")
+        e(f"    movq {i * 8}(%{pow_lo}), %rdx")
+        e("    movq %rdx, %xmm8")
+        e("    pinsrq $1, %rax, %xmm8")
+        e(f"    movdqa %xmm8, {176 + i * 16}(%rsp)")
+
+
+def emit_ghash8_from(e, src: str, y_hi: str, y_lo: str, lbl: str) -> None:
+    """GHASH 8 blocks from src; H powers at rsp+176; Karatsuba; update Y."""
+    e(f"    movq (%{y_hi}), %rax")
+    e(f"    movq (%{y_lo}), %rdx")
+    e("    movq %rdx, %xmm8")
+    e("    pinsrq $1, %rax, %xmm8")
+    e("    leaq AESNI_BSWAP(%rip), %rax")
+    e("    movdqa (%rax), %xmm9")
+    e("    pxor %xmm14, %xmm14")
+    e("    pxor %xmm15, %xmm15")
+    # X0 ^= Y, * H^8 (stack idx 7)
+    e(f"    movdqu 0(%{src}), %xmm10")
+    e("    pshufb %xmm9, %xmm10")
+    e("    pxor %xmm8, %xmm10")
+    e("    movdqa 176+112(%rsp), %xmm11")  # H^8
+    # karatsuba needs a in named reg - use movdqa to xmm8
+    e("    movdqa %xmm10, %xmm8")
+    e("    movdqa %xmm11, %xmm9")
+    emit_clmul_prod(e, "xmm8", "xmm9", "xmm14", "xmm15")
+    for bi, hi in enumerate([6, 5, 4, 3, 2, 1, 0]):
+        off = (bi + 1) * 16
+        e("    leaq AESNI_BSWAP(%rip), %rax")
+        e("    movdqa (%rax), %xmm9")
+        e(f"    movdqu {off}(%{src}), %xmm8")
+        e("    pshufb %xmm9, %xmm8")
+        e(f"    movdqa {176 + hi * 16}(%rsp), %xmm9")
+        emit_clmul_prod(e, "xmm8", "xmm9", "xmm14", "xmm15")
+    emit_ghash_reduce(e, "xmm14", "xmm15", "xmm8")
+    e("    movq %xmm8, %rdx")
+    e("    pextrq $1, %xmm8, %rax")
+    e(f"    movq %rax, (%{y_hi})")
+    e(f"    movq %rdx, (%{y_lo})")
+
+
+def emit_one_ghash_k(e, src: str, blk: int, h_idx: int, xor_y: bool) -> None:
+    """One Karatsuba GHASH into xmm14/15; H at rsp+176+h_idx*16; Y at rsp+304."""
+    e("    leaq AESNI_BSWAP(%rip), %rax")
+    e("    movdqa (%rax), %xmm8")
+    e(f"    movdqu {blk * 16}(%{src}), %xmm9")
+    e("    pshufb %xmm8, %xmm9")
+    if xor_y:
+        e("    pxor 304(%rsp), %xmm9")
+    e("    movdqa %xmm9, %xmm8")
+    e(f"    movdqa {176 + h_idx * 16}(%rsp), %xmm9")
+    emit_clmul_prod(e, "xmm8", "xmm9", "xmm14", "xmm15")
+
+
+def emit_ctr_chunk(e, ctr: str, inn: str, out: str, rk: str, rounds: str, lbl: str, ctr32: bool) -> None:
+    if ctr32:
+        emit_ctr32_prep(e, ctr)
+    else:
+        emit_ctr128_prep(e, ctr)
+    emit_aesenc8_dispatch(e, rk, rounds, lbl)
+    emit_xor_store8(e, inn, out)
+
+
+def emit_ctr_bulk(e, lbl: str, ctr32: bool, win: bool) -> None:
+    """
+    Registers on entry to body:
+      rsi=rk ebx=rounds r10=counter r11=in rdi=out r12=nblocks
+    """
+    e(f"    cmpq $8, %r12")
+    e(f"    jb .Lctr_done_{lbl}")
+    # 按 rounds 分派外层循环，避免每窗分支
+    e("    cmpl $10, %ebx")
+    e(f"    je .Lctr_l10_{lbl}")
+    e("    cmpl $14, %ebx")
+    e(f"    je .Lctr_l14_{lbl}")
+    e(f".Lctr_loop_{lbl}:")
+    if ctr32:
+        emit_ctr32_prep(e, "r10")
+    else:
+        emit_ctr128_prep(e, "r10")
+    emit_aesenc8_loop(e, "rsi", "ebx", f"c_{lbl}")
+    emit_xor_store8(e, "r11", "rdi")
+    e("    addq $128, %r11")
+    e("    addq $128, %rdi")
+    e("    subq $8, %r12")
+    e(f"    cmpq $8, %r12")
+    e(f"    jae .Lctr_loop_{lbl}")
+    e(f"    jmp .Lctr_done_{lbl}")
+
+    e(f".Lctr_l10_{lbl}:")
+    e(f".Lctr_loop10_{lbl}:")
+    if ctr32:
+        emit_ctr32_prep(e, "r10")
+    else:
+        emit_ctr128_prep(e, "r10")
+    emit_aesenc8_unrolled(e, "rsi", 10)
+    emit_xor_store8(e, "r11", "rdi")
+    e("    addq $128, %r11")
+    e("    addq $128, %rdi")
+    e("    subq $8, %r12")
+    e(f"    cmpq $8, %r12")
+    e(f"    jae .Lctr_loop10_{lbl}")
+    e(f"    jmp .Lctr_done_{lbl}")
+
+    e(f".Lctr_l14_{lbl}:")
+    e(f".Lctr_loop14_{lbl}:")
+    if ctr32:
+        emit_ctr32_prep(e, "r10")
+    else:
+        emit_ctr128_prep(e, "r10")
+    emit_aesenc8_unrolled(e, "rsi", 14)
+    emit_xor_store8(e, "r11", "rdi")
+    e("    addq $128, %r11")
+    e("    addq $128, %rdi")
+    e("    subq $8, %r12")
+    e(f"    cmpq $8, %r12")
+    e(f"    jae .Lctr_loop14_{lbl}")
+    e(f".Lctr_done_{lbl}:")
+    _ = win
+
+
+def emit_gcm_bulk(e, lbl: str, win: bool) -> None:
+    """
+    ClAesGcmBlk8 + nbytes at +80:
+      r15=ptr; load fields; loop nbytes/128 with pipe.
+    Stack: 0..159 xmm save, 176..303 H^1..H^8, 304 Y temp.
+    """
+    e("    movq 0(%r15), %rsi")
+    e("    movq 8(%r15), %r11")
+    e("    movq 16(%r15), %rdi")
+    e("    movq 24(%r15), %r10")
+    e("    movq 32(%r15), %r12")
+    e("    movq 40(%r15), %r13")
+    e("    movq 48(%r15), %r8")
+    e("    movq 56(%r15), %r9")
+    e("    movl 64(%r15), %ebx")
+    e("    movl 68(%r15), %r14d")  # encrypt
+    e("    movq 80(%r15), %rcx")  # nbytes
+    e("    xorq %r15, %r15")  # prev hash ptr (reuse r15)
+    # preload H
+    emit_load_h_stack(e, "r8", "r9")
+
+    e(f"    cmpq $128, %rcx")
+    e(f"    jb .Lgcm_flush_{lbl}")
+
+    e(f".Lgcm_loop_{lbl}:")
+    # CTR current
+    emit_ctr32_prep(e, "r10")
+
+    e(f"    testq %r15, %r15")
+    e(f"    jz .Lgcm_aes_only_{lbl}")
+
+    # Save Y for X0
+    e("    movq (%r12), %rax")
+    e("    movq (%r13), %rdx")
+    e("    movq %rdx, %xmm8")
+    e("    pinsrq $1, %rax, %xmm8")
+    e("    movdqa %xmm8, 304(%rsp)")
+    e("    pxor %xmm14, %xmm14")
+    e("    pxor %xmm15, %xmm15")
+
+    e("    cmpl $10, %ebx")
+    e(f"    je .Lgcm_p10_{lbl}")
+    e("    cmpl $14, %ebx")
+    e(f"    je .Lgcm_p14_{lbl}")
+    # fallback aes then ghash
+    emit_aesenc8_loop(e, "rsi", "ebx", f"fb_{lbl}")
+    emit_xor_store8(e, "r11", "rdi")
+    emit_ghash8_from(e, "r15", "r12", "r13", f"fbg_{lbl}")
+    e(f"    jmp .Lgcm_adv_{lbl}")
+
+    e(f".Lgcm_p10_{lbl}:")
+    e("    movdqu (%rsi), %xmm8")
+    for i in range(8):
+        e(f"    pxor %xmm8, %xmm{i}")
+    for i, h in enumerate([7, 6, 5, 4, 3, 2, 1, 0]):
+        emit_one_ghash_k(e, "r15", i, h, xor_y=(i == 0))
+        e(f"    movdqu {(i + 1) * 16}(%rsi), %xmm8")
+        for j in range(8):
+            e(f"    aesenc %xmm8, %xmm{j}")
+    e("    movdqu 144(%rsi), %xmm8")
+    for j in range(8):
+        e(f"    aesenc %xmm8, %xmm{j}")
+    e("    movdqu 160(%rsi), %xmm8")
+    for j in range(8):
+        e(f"    aesenclast %xmm8, %xmm{j}")
+    emit_xor_store8(e, "r11", "rdi")
+    emit_ghash_reduce(e, "xmm14", "xmm15", "xmm8")
+    e("    movq %xmm8, %rdx")
+    e("    pextrq $1, %xmm8, %rax")
+    e("    movq %rax, (%r12)")
+    e("    movq %rdx, (%r13)")
+    e(f"    jmp .Lgcm_adv_{lbl}")
+
+    e(f".Lgcm_p14_{lbl}:")
+    e("    movdqu (%rsi), %xmm8")
+    for i in range(8):
+        e(f"    pxor %xmm8, %xmm{i}")
+    for i, h in enumerate([7, 6, 5, 4, 3, 2, 1, 0]):
+        emit_one_ghash_k(e, "r15", i, h, xor_y=(i == 0))
+        e(f"    movdqu {(i + 1) * 16}(%rsi), %xmm8")
+        for j in range(8):
+            e(f"    aesenc %xmm8, %xmm{j}")
+    for r in range(9, 14):
+        e(f"    movdqu {r * 16}(%rsi), %xmm8")
+        for j in range(8):
+            e(f"    aesenc %xmm8, %xmm{j}")
+    e("    movdqu 224(%rsi), %xmm8")
+    for j in range(8):
+        e(f"    aesenclast %xmm8, %xmm{j}")
+    emit_xor_store8(e, "r11", "rdi")
+    emit_ghash_reduce(e, "xmm14", "xmm15", "xmm8")
+    e("    movq %xmm8, %rdx")
+    e("    pextrq $1, %xmm8, %rax")
+    e("    movq %rax, (%r12)")
+    e("    movq %rdx, (%r13)")
+    e(f"    jmp .Lgcm_adv_{lbl}")
+
+    e(f".Lgcm_aes_only_{lbl}:")
+    emit_aesenc8_dispatch(e, "rsi", "ebx", f"ao_{lbl}")
+    emit_xor_store8(e, "r11", "rdi")
+
+    e(f".Lgcm_adv_{lbl}:")
+    # prev = encrypt ? out : in
+    e("    testl %r14d, %r14d")
+    e(f"    jz 1f")
+    e("    movq %rdi, %r15")
+    e(f"    jmp 2f")
+    e("1:")
+    e("    movq %r11, %r15")
+    e("2:")
+    e("    addq $128, %r11")
+    e("    addq $128, %rdi")
+    e("    subq $128, %rcx")
+    e(f"    cmpq $128, %rcx")
+    e(f"    jae .Lgcm_loop_{lbl}")
+
+    e(f".Lgcm_flush_{lbl}:")
+    e(f"    testq %r15, %r15")
+    e(f"    jz .Lgcm_done_{lbl}")
+    emit_ghash8_from(e, "r15", "r12", "r13", f"fl_{lbl}")
+    e(f".Lgcm_done_{lbl}:")
+    _ = win
 
 
 def main() -> None:
     out: list[str] = []
     e = out.append
 
-    e("/* cryptolib AES-NI CTR32 / CTR / GCM crypt8 (self-authored) */")
+    e("/* cryptolib AES-NI CTR/GCM bulk (self-authored, CTR||GHASH+Karatsuba) */")
     e("#if defined(__x86_64__) || defined(_M_X64)")
     e("#if defined(__GNUC__) || defined(__clang__)")
     e(".arch generic64")
@@ -192,177 +469,131 @@ def main() -> None:
     e(".text")
     e(".p2align 5")
 
-    # ========== CTR32 ==========
+    # ---- Win64 ----
     e("#if defined(_WIN64) || defined(__CYGWIN__)")
-    emit_prologue_win(e, "cl_aesni_ctr32_xor8", "rcx=rk edx=rounds r8=ctr r9=in stack=out")
-    # 7 pushes=56; sub$176; entry+40 -> 40+56+176=272
-    e("    movq %rcx, %rsi")
-    e("    movl %edx, %ebx")
-    e("    movq 272(%rsp), %rdi")
-    e("    movq %r8, %r10")
-    e("    movq %r9, %r11")
-    emit_ctr32_body(e, "r10", "r11", "rdi", "rsi", "ebx", "ctr32w")
-    emit_epilogue_win(e)
 
-    emit_prologue_win(e, "cl_aesni_ctr_xor8", "rcx=rk edx=rounds r8=ctr r9=in stack=out")
-    e("    movq %rcx, %rsi")
-    e("    movl %edx, %ebx")
-    e("    movq 272(%rsp), %rdi")
-    e("    movq %r8, %r10")
-    e("    movq %r9, %r11")
-    emit_ctr_full_body(e, "r10", "r11", "rdi", "rsi", "ebx", "ctrw")
-    emit_epilogue_win(e)
-
-    emit_prologue_win(e, "cl_aesni_gcm_crypt8", "rcx=ClAesGcmBlk8*")
-    e("    movq %rcx, %r15")
-    e("    movq 0(%r15), %rsi")       # rk
-    e("    movl 64(%r15), %ebx")      # rounds at offset - need match struct!
-    # Struct layout carefully defined in C header
-    e("    movq 8(%r15), %r11")       # in
-    e("    movq 16(%r15), %rdi")      # out
-    e("    movq 24(%r15), %r10")      # counter
-    e("    movq 32(%r15), %r12")      # y_hi*
-    e("    movq 40(%r15), %r13")      # y_lo*
-    e("    movq 48(%r15), %r8")       # pow_hi*
-    e("    movq 56(%r15), %r9")       # pow_lo*
-    e("    movl 68(%r15), %r14d")     # encrypt
-    emit_ctr32_body(e, "r10", "r11", "rdi", "rsi", "ebx", "gcmw")
-    # hash input: encrypt? out : in
-    e("    testl %r14d, %r14d")
-    e("    jz 1f")
-    e("    movq %rdi, %r11")  # hash out
-    e("    jmp 2f")
-    e("1:")
-    e("    movq 8(%r15), %r11")  # hash in
-    e("2:")
-    # load Y
-    e("    movq (%r12), %rax")
-    e("    movq (%r13), %rdx")
-    e("    movq %rdx, %xmm0")
-    e("    pinsrq $1, %rax, %xmm0")  # y = set_epi64x(hi, lo) => lo in low
-    # Actually set_epi64x(hi,lo) puts lo in low qword - movq lo, pinsrq hi. Good.
-    # Wait we did movq y_lo into xmm0 low, pinsrq y_hi - yes.
-    e("    leaq AESNI_BSWAP(%rip), %rax")
-    e("    movdqa (%rax), %xmm15")
-    # Load X0..X7 with bswap, accumulate
-    e("    pxor %xmm1, %xmm1")  # lo acc
-    e("    pxor %xmm2, %xmm2")  # hi acc
-    # X0 ^= Y first for (Y⊕X0)*H^8
-    e("    movdqu 0(%r11), %xmm3")
-    e("    pshufb %xmm15, %xmm3")
-    e("    pxor %xmm0, %xmm3")
-    # load H^8 = pow[7]
-    e("    movq 56(%r8), %rax")   # pow_hi[7]
-    e("    movq 56(%r9), %rdx")   # pow_lo[7]
-    e("    movq %rdx, %xmm4")
-    e("    pinsrq $1, %rax, %xmm4")
-    emit_ghash_prod(e, "xmm3", "xmm4", "xmm1", "xmm2")
-    for idx, pow_i in enumerate([6, 5, 4, 3, 2, 1, 0]):
-        off = (idx + 1) * 16
-        e(f"    movdqu {off}(%r11), %xmm3")
-        e("    pshufb %xmm15, %xmm3")
-        e(f"    movq {pow_i * 8}(%r8), %rax")
-        e(f"    movq {pow_i * 8}(%r9), %rdx")
-        e("    movq %rdx, %xmm4")
-        e("    pinsrq $1, %rax, %xmm4")
-        emit_ghash_prod(e, "xmm3", "xmm4", "xmm1", "xmm2")
-    emit_ghash_reduce(e, "xmm1", "xmm2", "xmm0")
-    e("    movq %xmm0, %rdx")
-    e("    pextrq $1, %xmm0, %rax")
-    e("    movq %rax, (%r12)")
-    e("    movq %rdx, (%r13)")
-    emit_epilogue_win(e)
-
-    # ========== SysV ==========
-    e("#else")
+    # CTR：stack=176；GCM：stack=320（H 表+Y）
+    # 入栈后第 5/6 参：40+56+stack → CTR 于 272/280，GCM 于 416/424
     e(".globl cl_aesni_ctr32_xor8")
-    e(".type cl_aesni_ctr32_xor8, @function")
+    e(".def cl_aesni_ctr32_xor8; .scl 2; .type 32; .endef")
     e("cl_aesni_ctr32_xor8:")
-    e("    /* rdi=rk esi=rounds rdx=ctr rcx=in r8=out */")
-    e("    pushq %rbx")
-    e("    movq %rdi, %r10")
-    e("    movl %esi, %ebx")
-    e("    movq %rdx, %r11")
-    e("    /* rcx=in r8=out */")
-    emit_ctr32_body(e, "r11", "rcx", "r8", "r10", "ebx", "ctr32s")
-    e("    popq %rbx")
-    e("    ret")
+    emit_win_save(e, 176)
+    e("    movq %rcx, %rsi")
+    e("    movl %edx, %ebx")
+    e("    movq 272(%rsp), %rdi")
+    e("    movq %r8, %r10")
+    e("    movq %r9, %r11")
+    e("    movq $8, %r12")
+    emit_ctr_bulk(e, "ctr32w8", ctr32=True, win=True)
+    emit_win_restore(e, 176)
+
+    e(".globl cl_aesni_ctr32_xor_n")
+    e(".def cl_aesni_ctr32_xor_n; .scl 2; .type 32; .endef")
+    e("cl_aesni_ctr32_xor_n:")
+    emit_win_save(e, 176)
+    e("    movq %rcx, %rsi")
+    e("    movl %edx, %ebx")
+    e("    movq %r8, %r10")
+    e("    movq %r9, %r11")
+    e("    movq 272(%rsp), %rdi")
+    e("    movq 280(%rsp), %r12")
+    emit_ctr_bulk(e, "ctr32wn", ctr32=True, win=True)
+    emit_win_restore(e, 176)
 
     e(".globl cl_aesni_ctr_xor8")
-    e(".type cl_aesni_ctr_xor8, @function")
+    e(".def cl_aesni_ctr_xor8; .scl 2; .type 32; .endef")
     e("cl_aesni_ctr_xor8:")
-    e("    pushq %rbx")
-    e("    movq %rdi, %r10")
-    e("    movl %esi, %ebx")
-    e("    movq %rdx, %r11")
-    emit_ctr_full_body(e, "r11", "rcx", "r8", "r10", "ebx", "ctrs")
-    e("    popq %rbx")
-    e("    ret")
+    emit_win_save(e, 176)
+    e("    movq %rcx, %rsi")
+    e("    movl %edx, %ebx")
+    e("    movq 272(%rsp), %rdi")
+    e("    movq %r8, %r10")
+    e("    movq %r9, %r11")
+    e("    movq $8, %r12")
+    emit_ctr_bulk(e, "ctrw8", ctr32=False, win=True)
+    emit_win_restore(e, 176)
+
+    e(".globl cl_aesni_ctr_xor_n")
+    e(".def cl_aesni_ctr_xor_n; .scl 2; .type 32; .endef")
+    e("cl_aesni_ctr_xor_n:")
+    emit_win_save(e, 176)
+    e("    movq %rcx, %rsi")
+    e("    movl %edx, %ebx")
+    e("    movq %r8, %r10")
+    e("    movq %r9, %r11")
+    e("    movq 272(%rsp), %rdi")
+    e("    movq 280(%rsp), %r12")
+    emit_ctr_bulk(e, "ctrwn", ctr32=False, win=True)
+    emit_win_restore(e, 176)
+
+    e(".globl cl_aesni_gcm_crypt8")
+    e(".def cl_aesni_gcm_crypt8; .scl 2; .type 32; .endef")
+    e("cl_aesni_gcm_crypt8:")
+    emit_win_save(e, 320)
+    e("    movq %rcx, %r15")
+    e("    cmpq $0, 80(%r15)")
+    e("    jne 1f")
+    e("    movq $128, 80(%r15)")
+    e("1:")
+    emit_gcm_bulk(e, "gcmw", win=True)
+    emit_win_restore(e, 320)
+
+    # ---- SysV ----
+    e("#else")
+    for name, ctr32, fixed8 in [
+        ("cl_aesni_ctr32_xor8", True, True),
+        ("cl_aesni_ctr32_xor_n", True, False),
+        ("cl_aesni_ctr_xor8", False, True),
+        ("cl_aesni_ctr_xor_n", False, False),
+    ]:
+        e(f".globl {name}")
+        e(f".type {name}, @function")
+        e(f"{name}:")
+        e("    pushq %rbx")
+        e("    pushq %r12")
+        e("    pushq %r13")
+        e("    pushq %r14")
+        e("    pushq %r15")
+        e("    movl %esi, %ebx")
+        e("    movq %rdi, %rsi")
+        e("    movq %rdx, %r10")
+        e("    movq %rcx, %r11")
+        e("    movq %r8, %rdi")
+        if fixed8:
+            e("    movq $8, %r12")
+        else:
+            e("    movq %r9, %r12")
+        emit_ctr_bulk(e, name.replace("cl_aesni_", ""), ctr32=ctr32, win=False)
+        e("    popq %r15")
+        e("    popq %r14")
+        e("    popq %r13")
+        e("    popq %r12")
+        e("    popq %rbx")
+        e("    ret")
 
     e(".globl cl_aesni_gcm_crypt8")
     e(".type cl_aesni_gcm_crypt8, @function")
     e("cl_aesni_gcm_crypt8:")
-    e("    /* rdi=ClAesGcmBlk8* */")
     e("    pushq %rbx")
     e("    pushq %r12")
     e("    pushq %r13")
     e("    pushq %r14")
     e("    pushq %r15")
+    e("    subq $320, %rsp")
     e("    movq %rdi, %r15")
-    e("    movq 0(%r15), %r10")
-    e("    movl 64(%r15), %ebx")
-    e("    movq 8(%r15), %rcx")
-    e("    movq 16(%r15), %r8")
-    e("    movq 24(%r15), %r11")
-    e("    movq 32(%r15), %r12")
-    e("    movq 40(%r15), %r13")
-    e("    movq 48(%r15), %rsi")
-    e("    movq 56(%r15), %rdi")
-    e("    movl 68(%r15), %r14d")
-    emit_ctr32_body(e, "r11", "rcx", "r8", "r10", "ebx", "gcms")
-    e("    testl %r14d, %r14d")
-    e("    jz 1f")
-    e("    movq %r8, %rcx")
-    e("    jmp 2f")
+    e("    cmpq $0, 80(%r15)")
+    e("    jne 1f")
+    e("    movq $128, 80(%r15)")
     e("1:")
-    e("    movq 8(%r15), %rcx")
-    e("2:")
-    e("    movq (%r12), %rax")
-    e("    movq (%r13), %rdx")
-    e("    movq %rdx, %xmm0")
-    e("    pinsrq $1, %rax, %xmm0")
-    e("    leaq AESNI_BSWAP(%rip), %rax")
-    e("    movdqa (%rax), %xmm15")
-    e("    pxor %xmm1, %xmm1")
-    e("    pxor %xmm2, %xmm2")
-    e("    movdqu 0(%rcx), %xmm3")
-    e("    pshufb %xmm15, %xmm3")
-    e("    pxor %xmm0, %xmm3")
-    e("    movq 56(%rsi), %rax")
-    e("    movq 56(%rdi), %rdx")
-    e("    movq %rdx, %xmm4")
-    e("    pinsrq $1, %rax, %xmm4")
-    emit_ghash_prod(e, "xmm3", "xmm4", "xmm1", "xmm2")
-    for idx, pow_i in enumerate([6, 5, 4, 3, 2, 1, 0]):
-        off = (idx + 1) * 16
-        e(f"    movdqu {off}(%rcx), %xmm3")
-        e("    pshufb %xmm15, %xmm3")
-        e(f"    movq {pow_i * 8}(%rsi), %rax")
-        e(f"    movq {pow_i * 8}(%rdi), %rdx")
-        e("    movq %rdx, %xmm4")
-        e("    pinsrq $1, %rax, %xmm4")
-        emit_ghash_prod(e, "xmm3", "xmm4", "xmm1", "xmm2")
-    emit_ghash_reduce(e, "xmm1", "xmm2", "xmm0")
-    e("    movq %xmm0, %rdx")
-    e("    pextrq $1, %xmm0, %rax")
-    e("    movq %rax, (%r12)")
-    e("    movq %rdx, (%r13)")
+    emit_gcm_bulk(e, "gcms", win=False)
+    e("    addq $320, %rsp")
     e("    popq %r15")
     e("    popq %r14")
     e("    popq %r13")
     e("    popq %r12")
     e("    popq %rbx")
     e("    ret")
+
     e("#endif")
     e("#endif")
     e("#endif")

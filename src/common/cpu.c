@@ -73,6 +73,15 @@ static uint32_t detect_x86(void)
         /* AVX2 needs CPU bit + OS enabled XMM/YMM via XCR0 */
         if ((b & (1u << 5)) && osxsave && ((cl_xgetbv0() & 0x6u) == 0x6u))
             feats |= CL_CPU_AVX2;
+        /* AVX512F + Opmask/ZMM in XCR0 (0xE6) */
+        if ((b & (1u << 16)) && osxsave &&
+            ((cl_xgetbv0() & 0xe6u) == 0xe6u)) {
+            feats |= CL_CPU_AVX512;
+            if (c & (1u << 9)) /* VAES */
+                feats |= CL_CPU_VAES;
+            if (c & (1u << 10)) /* VPCLMULQDQ */
+                feats |= CL_CPU_VPCLMUL;
+        }
     }
     return feats;
 }

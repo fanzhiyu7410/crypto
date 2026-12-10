@@ -1,6 +1,6 @@
 /*
- * SM4：标量 S 盒（真·软）与 T 表 8 路交错（加速路径）。
- * 本机无 SM4 ISA；bench 在 soft_forced 下走标量，否则走 T 表。
+ * SM4：标量 S 盒（真·软）；加速路径优先 x64 T 表汇编，否则 C T 表 4/8 路。
+ * 本机无 SM4 ISA；bench 在 soft_forced 下走标量。
  */
 #include "symmetric/sm4_hw.h"
 #include "common/common.h"
@@ -127,7 +127,8 @@ static void sm4_crypt1_ttable(const uint32_t rk[32], const uint8_t in[16],
     cl_store_be32(out + 12, x0);
 }
 
-/* 4 路 + 8 路：大缓冲走 8 路，尾块 4 路（8 路抬 ILP，4 路更省寄存器） */
+#if !(defined(__x86_64__) || defined(_M_X64))
+/* 非 x64：C T 表 4/8 路 */
 static void sm4_crypt4(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
 {
     uint32_t x0[4], x1[4], x2[4], x3[4];
@@ -185,10 +186,11 @@ static void sm4_crypt8(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
         cl_store_be32(out + b * 16 + 12, x0[b]);
     }
 }
+#endif /* !x86_64 */
 
 int cl_sm4_hw_available(void)
 {
-    /* 无专用 ISA；T 表 8 路视为加速路径（bench soft_forced 时关闭） */
+    /* 无专用 ISA；T 表汇编/C 视为加速路径（bench soft_forced 时关闭） */
     return !cl_cpu_soft_forced();
 }
 
@@ -203,8 +205,24 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
         return;
     }
 
+#if defined(__x86_64__) || defined(_M_X64)
+    if (nblocks >= 16u) {
+        while (i + 8u <= nblocks) {
+            cl_sm4_crypt8_asm(rk, in + i * 16, out + i * 16);
+            i += 8u;
+        }
+    }
+    while (i + 4u <= nblocks) {
+        cl_sm4_crypt4_asm(rk, in + i * 16, out + i * 16);
+        i += 4u;
+    }
+    if (i < nblocks) {
+        sm4_init_tables();
+        for (; i < nblocks; i++)
+            sm4_crypt1_ttable(rk, in + i * 16, out + i * 16);
+    }
+#else
     sm4_init_tables();
-    /* 大缓冲优先 8 路；否则 4 路（本机 4 路常更稳） */
     if (nblocks >= 16u) {
         while (i + 8u <= nblocks) {
             sm4_crypt8(rk, in + i * 16, out + i * 16);
@@ -217,4 +235,5 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
     }
     for (; i < nblocks; i++)
         sm4_crypt1_ttable(rk, in + i * 16, out + i * 16);
+#endif
 }

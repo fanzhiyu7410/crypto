@@ -1,8 +1,8 @@
-﻿# 同口径对照：固定 bulk × rounds，先后跑 OpenSSL 与 cryptolib。
-# 用法: .\tools\bench_pair.ps1 [bulk_bytes] [rounds]
+﻿# 同口径对照：固定 bulk 块 + 最短墙钟时间，先后跑 OpenSSL 与 cryptolib。
+# 用法: .\tools\bench_pair.ps1 [bulk_bytes] [min_sec]
 param(
-    [long]$Bulk = 8MB,
-    [int]$Rounds = 32
+    [long]$Bulk = 64MB,
+    [double]$MinSec = 3.0
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,11 +28,11 @@ $outDir = "build"
 $hw = Join-Path $outDir "examples\bench_hw.exe"
 $ossl = Join-Path $outDir "examples\bench_openssl.exe"
 
-Write-Host "=== pair: bulk=$Bulk rounds=$Rounds ==="
+Write-Host "=== pair: bulk=$Bulk min_sec=$MinSec ==="
 if (Test-Path $ossl) {
-    & $ossl $Bulk $Rounds 2>&1 | Tee-Object (Join-Path $outDir "bench_openssl_out.txt")
+    & $ossl $Bulk $MinSec 2>&1 | Tee-Object (Join-Path $outDir "bench_openssl_out.txt")
 } else {
     Write-Host "bench_openssl not built (OpenSSL not found). Only cryptolib."
 }
-& $hw $Bulk $Rounds 2>&1 | Tee-Object (Join-Path $outDir "bench_out.txt")
+& $hw $Bulk $MinSec 2>&1 | Tee-Object (Join-Path $outDir "bench_out.txt")
 Write-Host "Wrote build/bench_openssl_out.txt and build/bench_out.txt"

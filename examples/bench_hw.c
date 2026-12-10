@@ -2,10 +2,11 @@
  * cryptolib full benchmark (ASCII output for Windows consoles).
  *
  * Covers digests / MAC / AES(+HW) / SM4(+SIMD) / RSA / ECC / SM2 / Ed25519 / X25519.
- * Usage: bench_hw [bulk_bytes [rounds]]
- *   默认 8 MiB × 32；digest 与 cipher 使用同一 rounds（与 bench_openssl 对齐）。
+ * Usage: bench_hw [bulk_bytes [min_sec]]
+ *   默认 64 MiB 块，至少跑满 3 秒墙钟（与 bench_openssl / openssl speed -elapsed 对齐）。
+ *   固定 rounds 在 AES-HW 上往往只有 0.1–0.2s，睿频会把数字打出数倍抖动。
  *
- * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = T-table software.
+ * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = x64 T-table asm.
  * Asymmetric: software with mont/window optimizations (no dedicated ISA).
  */
 #include "cryptolib.h"
@@ -51,10 +52,13 @@ static void fill_pattern(uint8_t *buf, size_t n)
         buf[i] = (uint8_t)(i * 131u + 17u);
 }
 
-static void print_mibs(const char *name, size_t bytes, int rounds, double sec)
+static volatile uint64_t g_sink;
+
+static void print_mibs(const char *name, uint64_t bytes, double sec, int iters)
 {
-    double mibs = ((double)bytes * (double)rounds) / (1024.0 * 1024.0) / sec;
-    printf("  %-28s %8.3fs  %10.1f MiB/s\n", name, sec, mibs);
+    double mibs = (double)bytes / (1024.0 * 1024.0) / sec;
+    printf("  %-28s %8.3fs  %10.1f MiB/s  (iters=%d)\n", name, sec, mibs,
+           iters);
 }
 
 static void print_ops(const char *name, int ops, double sec)
@@ -62,39 +66,62 @@ static void print_ops(const char *name, int ops, double sec)
     printf("  %-28s %8.3fs  %10.1f ops/s\n", name, sec, (double)ops / sec);
 }
 
-static double bench_digest(DigestAlgorithm algo, const uint8_t *data, size_t len,
-                           int rounds)
+static int bench_digest(DigestAlgorithm algo, const uint8_t *data, size_t len,
+                        double min_sec, double *out_sec, uint64_t *out_bytes,
+                        int *out_iters)
 {
     uint8_t out[64];
     size_t out_len = 0;
-    int i;
+    int iters = 0;
     double t0, t1;
+    uint64_t nbytes = 0;
 
-    (void)crypto_digest(algo, data, len, out, sizeof(out), &out_len);
+    if (crypto_digest(algo, data, len, out, sizeof(out), &out_len) != CryptoOK)
+        return -1;
     t0 = now_sec();
-    for (i = 0; i < rounds; i++)
-        (void)crypto_digest(algo, data, len, out, sizeof(out), &out_len);
-    t1 = now_sec();
-    return t1 - t0;
+    do {
+        if (crypto_digest(algo, data, len, out, sizeof(out), &out_len) !=
+            CryptoOK)
+            return -1;
+        g_sink ^= out[0] ^ out[31];
+        nbytes += (uint64_t)len;
+        iters++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    *out_sec = t1 - t0;
+    *out_bytes = nbytes;
+    *out_iters = iters;
+    return 0;
 }
 
-static double bench_hmac(const uint8_t *data, size_t len, int rounds)
+static int bench_hmac(const uint8_t *data, size_t len, double min_sec,
+                      double *out_sec, uint64_t *out_bytes, int *out_iters)
 {
     uint8_t key[32];
     uint8_t out[32];
     size_t out_len = 0;
-    int i;
+    int iters = 0;
     double t0, t1;
+    uint64_t nbytes = 0;
 
     memset(key, 0x0b, sizeof(key));
-    (void)crypto_hmac(DigestSHA256, key, sizeof(key), data, len, out,
-                      sizeof(out), &out_len);
+    if (crypto_hmac(DigestSHA256, key, sizeof(key), data, len, out, sizeof(out),
+                    &out_len) != CryptoOK)
+        return -1;
     t0 = now_sec();
-    for (i = 0; i < rounds; i++)
-        (void)crypto_hmac(DigestSHA256, key, sizeof(key), data, len, out,
-                          sizeof(out), &out_len);
-    t1 = now_sec();
-    return t1 - t0;
+    do {
+        if (crypto_hmac(DigestSHA256, key, sizeof(key), data, len, out,
+                        sizeof(out), &out_len) != CryptoOK)
+            return -1;
+        g_sink ^= out[0] ^ out[31];
+        nbytes += (uint64_t)len;
+        iters++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    *out_sec = t1 - t0;
+    *out_bytes = nbytes;
+    *out_iters = iters;
+    return 0;
 }
 
 typedef struct {
@@ -109,10 +136,11 @@ typedef struct {
 
 /*
  * 流式口径（对齐 openssl speed / bench_openssl）：
- * init/密钥一次；计时圈内只 update 同一流上的 rounds 次 bulk。
+ * init/密钥一次；计时圈内连续 update，直到墙钟 >= min_sec；校验 written==len。
  */
-static double bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len,
-                           uint8_t *out, size_t out_cap, int rounds)
+static int bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len,
+                        uint8_t *out, size_t out_cap, double min_sec,
+                        double *out_sec, uint64_t *out_bytes, int *out_iters)
 {
     CipherParams params;
     CryptoCipher *ctx = NULL;
@@ -122,8 +150,9 @@ static double bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len
     uint8_t aad[16];
     uint8_t tag[16];
     size_t out_len = 0, tag_len = 0, written = 0;
-    int i;
+    int iters = 0;
     double t0, t1;
+    uint64_t nbytes = 0;
     int rc;
 
     memset(key, 0x5a, sizeof(key));
@@ -146,7 +175,7 @@ static double bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len
     if (rc != CryptoOK || ctx == NULL) {
         fprintf(stderr, "init %s failed: %s\n", cc->title,
                 crypto_status_string(rc));
-        return -1.0;
+        return -1;
     }
     if (cc->gcm) {
         rc = crypto_cipher_update_aad(ctx, aad, sizeof(aad));
@@ -154,30 +183,32 @@ static double bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len
             fprintf(stderr, "aad %s failed: %s\n", cc->title,
                     crypto_status_string(rc));
             crypto_cipher_free(ctx);
-            return -1.0;
+            return -1;
         }
     }
 
-    /* warmup */
     rc = crypto_cipher_update(ctx, data, len, out, out_cap, &written);
-    if (rc != CryptoOK) {
-        fprintf(stderr, "warmup %s failed: %s\n", cc->title,
-                crypto_status_string(rc));
+    if (rc != CryptoOK || written != len) {
+        fprintf(stderr, "warmup %s failed: %s written=%zu\n", cc->title,
+                crypto_status_string(rc), written);
         crypto_cipher_free(ctx);
-        return -1.0;
+        return -1;
     }
 
     t0 = now_sec();
-    for (i = 0; i < rounds; i++) {
+    do {
         rc = crypto_cipher_update(ctx, data, len, out, out_cap, &written);
-        if (rc != CryptoOK) {
-            fprintf(stderr, "bench %s failed: %s\n", cc->title,
-                    crypto_status_string(rc));
+        if (rc != CryptoOK || written != len) {
+            fprintf(stderr, "bench %s failed: %s written=%zu\n", cc->title,
+                    crypto_status_string(rc), written);
             crypto_cipher_free(ctx);
-            return -1.0;
+            return -1;
         }
-    }
-    t1 = now_sec();
+        g_sink ^= (uint64_t)out[0] ^ (uint64_t)out[len - 1] ^ (uint64_t)written;
+        nbytes += (uint64_t)len;
+        iters++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
 
     rc = crypto_cipher_final(ctx, out, out_cap, &out_len, cc->gcm ? tag : NULL,
                              cc->gcm ? sizeof(tag) : 0,
@@ -186,48 +217,65 @@ static double bench_cipher(const CipherCase *cc, const uint8_t *data, size_t len
     if (rc != CryptoOK) {
         fprintf(stderr, "final %s failed: %s\n", cc->title,
                 crypto_status_string(rc));
-        return -1.0;
+        return -1;
     }
-    return t1 - t0;
+    *out_sec = t1 - t0;
+    *out_bytes = nbytes;
+    *out_iters = iters;
+    return 0;
 }
 
 static void run_cipher_hw(const CipherCase *cc, uint32_t native,
                           const uint8_t *data, size_t len, uint8_t *out,
-                          size_t out_cap, int rounds)
+                          size_t out_cap, double min_sec)
 {
-    double sec_soft, sec_hw;
+    double sec_soft = 0, sec_hw = 0;
+    uint64_t bytes_soft = 0, bytes_hw = 0;
+    int iters_soft = 0, iters_hw = 0;
     int aes = (cc->algo == SymmetricAES128 || cc->algo == SymmetricAES256);
     int sm4 = (cc->algo == SymmetricSM4);
 
     printf("\n[%s]\n", cc->title);
     cl_cpu_features_override(1, 0);
-    sec_soft = bench_cipher(cc, data, len, out, out_cap, rounds);
-    if (sec_soft < 0.0)
+    if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_soft,
+                     &bytes_soft, &iters_soft) != 0)
         return;
-    print_mibs("software", len, rounds, sec_soft);
+    print_mibs("software", bytes_soft, sec_soft, iters_soft);
 
     if (aes && (native & CL_CPU_AESNI)) {
         uint32_t hw = CL_CPU_AESNI;
         const char *label = "AES-NI";
-        if (cc->gcm && (native & CL_CPU_PCLMUL)) {
+        /* CTR / GCM：有 VAES 则走 VAES（GCM 另加 PCLMUL GHASH） */
+        if ((native & CL_CPU_VAES) && (native & CL_CPU_AVX512) &&
+            (cc->mode == CipherModeCTR || cc->gcm)) {
+            hw |= CL_CPU_VAES | CL_CPU_AVX512;
+            if (cc->gcm && (native & CL_CPU_PCLMUL)) {
+                hw |= CL_CPU_PCLMUL;
+                label = "VAES+PCLMUL";
+            } else {
+                label = "VAES";
+            }
+        } else if (cc->gcm && (native & CL_CPU_PCLMUL)) {
             hw |= CL_CPU_PCLMUL;
             label = "AES-NI+PCLMUL";
         }
         cl_cpu_features_override(1, hw);
-        sec_hw = bench_cipher(cc, data, len, out, out_cap, rounds);
-        if (sec_hw < 0.0)
+        if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_hw,
+                         &bytes_hw, &iters_hw) != 0)
             return;
-        print_mibs(label, len, rounds, sec_hw);
-        printf("  %-28s %8.2fx\n", "speedup", sec_soft / sec_hw);
+        print_mibs(label, bytes_hw, sec_hw, iters_hw);
+        printf("  %-28s %8.2fx\n", "speedup",
+               ((double)bytes_hw / sec_hw) / ((double)bytes_soft / sec_soft));
     } else if (sm4) {
-        /* software=标量 S 盒；T-table=8 路（无 SM4 ISA） */
+        /* software=标量 S 盒；加速=x64 T 表汇编（无 SM4 ISA） */
         cl_cpu_features_override(0, 0);
-        sec_hw = bench_cipher(cc, data, len, out, out_cap, rounds);
-        if (sec_hw < 0.0)
+        if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_hw,
+                         &bytes_hw, &iters_hw) != 0)
             return;
-        print_mibs(cl_sm4_hw_available() ? "T-table-8way" : "T-table", len,
-                   rounds, sec_hw);
-        printf("  %-28s %8.2fx\n", "speedup", sec_soft / sec_hw);
+        print_mibs(cl_sm4_hw_available() ? "x64-asm-Ttable" : "T-table",
+                   bytes_hw, sec_hw, iters_hw);
+        printf("  %-28s %8.2fx\n", "speedup",
+               ((double)bytes_hw / sec_hw) / ((double)bytes_soft / sec_soft));
         (void)native;
     } else if (!aes) {
         printf("  %-28s %s\n", "hw", "n/a");
@@ -356,14 +404,15 @@ done:
 
 int main(int argc, char **argv)
 {
-    size_t bytes = 8u * 1024u * 1024u;
-    int rounds = 32; /* digest 与 cipher 同一次数，降低短时抖动 */
-    int digest_rounds = 32;
+    size_t bytes = 64u * 1024u * 1024u;
+    double min_sec = 3.0;
     uint32_t native;
     uint8_t *data = NULL;
     uint8_t *out = NULL;
     size_t out_cap;
-    double sec;
+    double sec = 0;
+    uint64_t nbytes = 0;
+    int iters = 0;
     size_t i;
 
     static const CipherCase ciphers[] = {
@@ -385,11 +434,9 @@ int main(int argc, char **argv)
             bytes = (size_t)v;
     }
     if (argc >= 3) {
-        unsigned long v = strtoul(argv[2], NULL, 10);
-        if (v >= 1ul && v <= 10000ul) {
-            rounds = (int)v;
-            digest_rounds = (int)v;
-        }
+        double v = strtod(argv[2], NULL);
+        if (v >= 0.5 && v <= 60.0)
+            min_sec = v;
     }
     bytes &= ~(size_t)15u;
 
@@ -400,16 +447,16 @@ int main(int argc, char **argv)
 #else
     printf("build=Debug (reconfigure -DCMAKE_BUILD_TYPE=Release for fair numbers)\n");
 #endif
-    printf("bulk=%zu MiB  rounds=%d  (digest==cipher; pair with bench_openssl)\n",
-           bytes / (1024u * 1024u), rounds);
-    printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s SSSE3=%s AVX2=%s BMI2=%s\n",
+    printf("bulk=%zu MiB  min_sec=%.1f  (digest==cipher; pair with bench_openssl)\n",
+           bytes / (1024u * 1024u), min_sec);
+    printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s AVX2=%s VAES=%s AVX512=%s\n",
            (native & CL_CPU_AESNI) ? "yes" : "no",
            (native & CL_CPU_SHANI) ? "yes" : "no",
            (native & CL_CPU_PCLMUL) ? "yes" : "no",
-           (native & CL_CPU_SSSE3) ? "yes" : "no",
            (native & CL_CPU_AVX2) ? "yes" : "no",
-           (native & CL_CPU_BMI2) ? "yes" : "no");
-    printf("Accel: AES-NI ECB/CBC/CTR/GCM asm; soft GHASH tab; SM4 T-table-8way\n");
+           (native & CL_CPU_VAES) ? "yes" : "no",
+           (native & CL_CPU_AVX512) ? "yes" : "no");
+    printf("Accel: AES-NI/VAES CTR/GCM; soft GHASH tab; SM4 x64 T-asm\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
 
     out_cap = bytes + 32;
@@ -427,66 +474,75 @@ int main(int argc, char **argv)
 
     printf("\n[SHA-256]\n");
     cl_cpu_features_override(1, 0);
-    sec = bench_digest(DigestSHA256, data, bytes, digest_rounds);
-    print_mibs("software", bytes, digest_rounds, sec);
+    if (bench_digest(DigestSHA256, data, bytes, min_sec, &sec, &nbytes,
+                     &iters) == 0)
+        print_mibs("software", nbytes, sec, iters);
     if (native & CL_CPU_BMI2) {
         cl_cpu_features_override(1, CL_CPU_BMI2);
-        sec = bench_digest(DigestSHA256, data, bytes, digest_rounds);
-        print_mibs("x64-asm-BMI2", bytes, digest_rounds, sec);
+        if (bench_digest(DigestSHA256, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
     } else {
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
     }
     if (native & CL_CPU_SHANI) {
         cl_cpu_features_override(1, CL_CPU_SHANI);
-        sec = bench_digest(DigestSHA256, data, bytes, digest_rounds);
-        print_mibs("SHA-NI", bytes, digest_rounds, sec);
+        if (bench_digest(DigestSHA256, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("SHA-NI", nbytes, sec, iters);
     } else {
         printf("  %-28s %s\n", "SHA-NI", "unavailable");
     }
 
     printf("\n[SHA-512]\n");
     cl_cpu_features_override(1, 0);
-    sec = bench_digest(DigestSHA512, data, bytes, digest_rounds);
-    print_mibs("software", bytes, digest_rounds, sec);
+    if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
+                     &iters) == 0)
+        print_mibs("software", nbytes, sec, iters);
     if (native & CL_CPU_BMI2) {
         cl_cpu_features_override(1, CL_CPU_BMI2);
-        sec = bench_digest(DigestSHA512, data, bytes, digest_rounds);
-        print_mibs("x64-asm-BMI2", bytes, digest_rounds, sec);
+        if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
     } else {
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
     }
 
     printf("\n[SM3]\n");
     cl_cpu_features_override(1, 0);
-    sec = bench_digest(DigestSM3, data, bytes, digest_rounds);
-    print_mibs("software", bytes, digest_rounds, sec);
+    if (bench_digest(DigestSM3, data, bytes, min_sec, &sec, &nbytes, &iters) ==
+        0)
+        print_mibs("software", nbytes, sec, iters);
     if (native & CL_CPU_BMI2) {
         cl_cpu_features_override(1, CL_CPU_BMI2);
-        sec = bench_digest(DigestSM3, data, bytes, digest_rounds);
-        print_mibs("x64-asm-BMI2", bytes, digest_rounds, sec);
+        if (bench_digest(DigestSM3, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
     } else {
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
     }
 
     printf("\n[HMAC-SHA256]\n");
     cl_cpu_features_override(1, 0);
-    sec = bench_hmac(data, bytes, digest_rounds);
-    print_mibs("software", bytes, digest_rounds, sec);
+    if (bench_hmac(data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
+        print_mibs("software", nbytes, sec, iters);
     if (native & CL_CPU_SHANI) {
         cl_cpu_features_override(1, CL_CPU_SHANI);
-        sec = bench_hmac(data, bytes, digest_rounds);
-        print_mibs("SHA-NI", bytes, digest_rounds, sec);
+        if (bench_hmac(data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
+            print_mibs("SHA-NI", nbytes, sec, iters);
     } else {
         printf("  %-28s %s\n", "SHA-NI", "unavailable");
     }
 
     printf("\n== Symmetric ==\n");
     for (i = 0; i < sizeof(ciphers) / sizeof(ciphers[0]); i++)
-        run_cipher_hw(&ciphers[i], native, data, bytes, out, out_cap, rounds);
+        run_cipher_hw(&ciphers[i], native, data, bytes, out, out_cap, min_sec);
 
     cl_cpu_features_override(0, 0);
     free(data);
     free(out);
+    if (g_sink == 0xdeadbeefULL)
+        fprintf(stderr, "sink\n");
 
     printf("\n== Asymmetric (software mont/window) ==\n");
     bench_sign_verify(AsymmetricRSA2048, SignaturePKCS1v15, "RSA-2048 PKCS1v15",

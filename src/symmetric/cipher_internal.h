@@ -49,7 +49,10 @@ void aes_cbc_encrypt_blocks(const AesCtx *ctx, uint8_t iv[16],
 void aes_cbc_decrypt_blocks(const AesCtx *ctx, uint8_t iv[16],
                             const uint8_t *in, uint8_t *out, size_t nblocks);
 
-/* AES-NI + PCLMUL：CTR32 与 GHASH 同函数（encrypt=1 哈希 out，否则哈希 in） */
+/*
+ * AES-NI + PCLMUL bulk GCM：一次调用处理 nbytes（建议 128 对齐）。
+ * 内部 CTR∥上一窗 GHASH（Karatsuba）。
+ */
 typedef struct {
     const uint8_t *rk;       /* +0 */
     const uint8_t *in;       /* +8 */
@@ -61,17 +64,23 @@ typedef struct {
     const uint64_t *pow_lo;  /* +56 */
     int rounds;              /* +64 */
     int encrypt;             /* +68 */
+    const uint8_t *hash_src; /* +72 保留 */
+    size_t nbytes;           /* +80 */
 } ClAesGcmBlk8;
 
 #if defined(__x86_64__) || defined(_M_X64)
 void cl_aesni_gcm_crypt8(ClAesGcmBlk8 *p);
+void cl_aesni_ctr32_xor_n(const uint8_t *rk, int rounds, uint8_t counter[16],
+                          const uint8_t *in, uint8_t *out, size_t nblocks);
+void cl_aesni_ctr_xor_n(const uint8_t *rk, int rounds, uint8_t counter[16],
+                        const uint8_t *in, uint8_t *out, size_t nblocks);
 #endif
 
 size_t cl_gcm_aesni_crypt(const AesCtx *ctx, uint8_t counter[16],
                           const uint8_t *in, uint8_t *out, size_t len,
                           uint64_t *y_hi, uint64_t *y_lo,
-                          const uint64_t h_pow_hi[8],
-                          const uint64_t h_pow_lo[8], int encrypt);
+                          const uint64_t h_pow_hi[16],
+                          const uint64_t h_pow_lo[16], int encrypt);
 
 void cipher_ecb_encrypt(const BlockCipherVTable *vt, const void *ctx,
                         uint8_t *buf, size_t len);
@@ -115,8 +124,8 @@ typedef struct {
     size_t stream_len;
     uint64_t y_hi, y_lo;
     uint64_t h_hi, h_lo;
-    uint64_t h_pow_hi[8];
-    uint64_t h_pow_lo[8];
+    uint64_t h_pow_hi[16];
+    uint64_t h_pow_lo[16];
     /* 软 GHASH：32×16 nibble 预表（无 PCLMUL 时） */
     uint64_t h_nib_hi[32][16];
     uint64_t h_nib_lo[32][16];
