@@ -266,7 +266,11 @@ int cl_aes_vaes_gcm_available(void)
     return cl_aes_vaes_available() && (f & CL_CPU_PCLMUL) != 0;
 }
 
-/* VEX 编码 PCLMUL（target 含 avx），可与 VAES 同窗无 SSE 切换惩罚 */
+static int vaes_gcm_has_vpclmul(void)
+{
+    return (cl_cpu_features() & CL_CPU_VPCLMUL) != 0;
+}
+
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx,pclmul,ssse3")))
 #endif
@@ -308,6 +312,299 @@ static __m128i ghash_reduce(__m128i t3, __m128i t6)
 }
 
 #if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl")))
+#endif
+static __m128i zmm_hsum_xor(__m512i x)
+{
+    __m256i a = _mm512_extracti64x4_epi64(x, 0);
+    __m256i b = _mm512_extracti64x4_epi64(x, 1);
+    __m256i y = _mm256_xor_si256(a, b);
+    return _mm_xor_si128(_mm256_castsi256_si128(y),
+                         _mm256_extracti128_si256(y, 1));
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl,avx512bw,vpclmulqdq,pclmul,ssse3")))
+#endif
+static void ghash4_vpclmul_acc(__m512i x, __m512i h, __m128i *lo, __m128i *hi)
+{
+    __m512i t0 = _mm512_clmulepi64_epi128(x, h, 0x00);
+    __m512i t1 = _mm512_clmulepi64_epi128(x, h, 0x11);
+    __m512i t2 = _mm512_clmulepi64_epi128(x, h, 0x10);
+    __m512i t3 = _mm512_clmulepi64_epi128(x, h, 0x01);
+    __m512i mid = _mm512_xor_si512(t2, t3);
+    __m512i plo = _mm512_xor_si512(t0, _mm512_bslli_epi128(mid, 8));
+    __m512i phi = _mm512_xor_si512(t1, _mm512_bsrli_epi128(mid, 8));
+    *lo = _mm_xor_si128(*lo, zmm_hsum_xor(plo));
+    *hi = _mm_xor_si128(*hi, zmm_hsum_xor(phi));
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl,avx512bw,ssse3")))
+#endif
+static __m512i load_bswap4(const uint8_t *p)
+{
+    const __m128i bswap =
+        _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+    __m512i x = _mm512_loadu_si512((const void *)p);
+    __m512i m = _mm512_broadcast_i32x4(bswap);
+    return _mm512_shuffle_epi8(x, m);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl")))
+#endif
+static __m512i load_h4(const uint64_t h_pow_hi[16], const uint64_t h_pow_lo[16],
+                       int idx0)
+{
+    /* idx0 = 幂次下标（15=H^16 ... 0=H^1），连续 4 个递减 */
+    __m128i h0 = _mm_set_epi64x((long long)h_pow_hi[idx0],
+                                (long long)h_pow_lo[idx0]);
+    __m128i h1 = _mm_set_epi64x((long long)h_pow_hi[idx0 - 1],
+                                (long long)h_pow_lo[idx0 - 1]);
+    __m128i h2 = _mm_set_epi64x((long long)h_pow_hi[idx0 - 2],
+                                (long long)h_pow_lo[idx0 - 2]);
+    __m128i h3 = _mm_set_epi64x((long long)h_pow_hi[idx0 - 3],
+                                (long long)h_pow_lo[idx0 - 3]);
+    return _mm512_inserti32x4(
+        _mm512_inserti32x4(
+            _mm512_inserti32x4(_mm512_castsi128_si512(h0), h1, 1), h2, 2),
+        h3, 3);
+}
+
+/*
+ * VAES-16 CTR ∥ 上一窗 VPCLMUL-GHASH（同 EVEX 域，无 zeroupper）。
+ * AES 中间轮与 4×VPCLMUL 组交错。
+ */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl,avx512bw,vaes,vpclmulqdq,pclmul,ssse3")))
+#endif
+static void vaes_gcm16_fuse_vpclmul(const AesCtx *ctx, uint8_t counter[16],
+                                    const uint8_t *in, uint8_t *out,
+                                    const uint8_t *prev, uint64_t *y_hi,
+                                    uint64_t *y_lo,
+                                    const uint64_t h_pow_hi[16],
+                                    const uint64_t h_pow_lo[16])
+{
+    const __m128i *rk = (const __m128i *)(const void *)ctx->rk;
+    uint32_t ctr = cl_load_be32(counter + 12);
+    __m512i z0, z1, z2, z3, k;
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
+    int r, nr = ctx->rounds;
+    int gdone = 0; /* 已完成的 GHASH 块组（每组 4） */
+
+    z0 = make_ctr32_4(counter, ctr + 1u);
+    z1 = make_ctr32_4(counter, ctr + 5u);
+    z2 = make_ctr32_4(counter, ctr + 9u);
+    z3 = make_ctr32_4(counter, ctr + 13u);
+    cl_store_be32(counter + 12, ctr + 16u);
+
+    k = _mm512_broadcast_i32x4(rk[0]);
+    z0 = _mm512_xor_si512(z0, k);
+    z1 = _mm512_xor_si512(z1, k);
+    z2 = _mm512_xor_si512(z2, k);
+    z3 = _mm512_xor_si512(z3, k);
+
+    if (prev != NULL) {
+        __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
+        __m512i x = load_bswap4(prev);
+        x = _mm512_mask_xor_epi64(x, (__mmask8)0x3,
+                                  x, _mm512_castsi128_si512(y));
+        ghash4_vpclmul_acc(x, load_h4(h_pow_hi, h_pow_lo, 15), &lo, &hi);
+        gdone = 1;
+    }
+
+    for (r = 1; r < nr; r++) {
+        int rem = nr - 1 - r;
+        int want;
+
+        k = _mm512_broadcast_i32x4(rk[r]);
+        z0 = _mm512_aesenc_epi128(z0, k);
+        z1 = _mm512_aesenc_epi128(z1, k);
+        z2 = _mm512_aesenc_epi128(z2, k);
+        z3 = _mm512_aesenc_epi128(z3, k);
+
+        if (prev != NULL && gdone < 4) {
+            want = (4 - gdone + rem) / (rem + 1);
+            if (want < 1)
+                want = 1;
+            while (want-- > 0 && gdone < 4) {
+                int bi = gdone * 4;
+                ghash4_vpclmul_acc(load_bswap4(prev + (size_t)bi * 16),
+                                   load_h4(h_pow_hi, h_pow_lo, 15 - bi), &lo,
+                                   &hi);
+                gdone++;
+            }
+        }
+    }
+
+    k = _mm512_broadcast_i32x4(rk[nr]);
+    z0 = _mm512_aesenclast_epi128(z0, k);
+    z1 = _mm512_aesenclast_epi128(z1, k);
+    z2 = _mm512_aesenclast_epi128(z2, k);
+    z3 = _mm512_aesenclast_epi128(z3, k);
+
+    _mm512_storeu_si512(
+        out, _mm512_xor_si512(z0, _mm512_loadu_si512((const void *)in)));
+    _mm512_storeu_si512(
+        (__m512i *)(void *)(out + 64),
+        _mm512_xor_si512(z1, _mm512_loadu_si512((const void *)(in + 64))));
+    _mm512_storeu_si512(
+        (__m512i *)(void *)(out + 128),
+        _mm512_xor_si512(z2, _mm512_loadu_si512((const void *)(in + 128))));
+    _mm512_storeu_si512(
+        (__m512i *)(void *)(out + 192),
+        _mm512_xor_si512(z3, _mm512_loadu_si512((const void *)(in + 192))));
+
+    if (prev != NULL) {
+        while (gdone < 4) {
+            int bi = gdone * 4;
+            ghash4_vpclmul_acc(load_bswap4(prev + (size_t)bi * 16),
+                               load_h4(h_pow_hi, h_pow_lo, 15 - bi), &lo, &hi);
+            gdone++;
+        }
+        {
+            __m128i y = ghash_reduce(lo, hi);
+            *y_lo = (uint64_t)_mm_cvtsi128_si64(y);
+            *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
+        }
+    }
+}
+
+/* 无 VPCLMUL：VAES 轮 ∥ VEX-PCLMUL（仍避免 zeroupper） */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx,vaes,pclmul,ssse3")))
+#endif
+static void vaes_gcm16_fuse_vex(const AesCtx *ctx, uint8_t counter[16],
+                                const uint8_t *in, uint8_t *out,
+                                const uint8_t *prev, uint64_t *y_hi,
+                                uint64_t *y_lo, const uint64_t h_pow_hi[16],
+                                const uint64_t h_pow_lo[16])
+{
+    const __m128i bswap =
+        _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+    const __m128i *rk = (const __m128i *)(const void *)ctx->rk;
+    uint32_t ctr = cl_load_be32(counter + 12);
+    __m512i z0, z1, z2, z3, k;
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
+    int r, bi = 0, nr = ctx->rounds;
+
+    z0 = make_ctr32_4(counter, ctr + 1u);
+    z1 = make_ctr32_4(counter, ctr + 5u);
+    z2 = make_ctr32_4(counter, ctr + 9u);
+    z3 = make_ctr32_4(counter, ctr + 13u);
+    cl_store_be32(counter + 12, ctr + 16u);
+
+    k = _mm512_broadcast_i32x4(rk[0]);
+    z0 = _mm512_xor_si512(z0, k);
+    z1 = _mm512_xor_si512(z1, k);
+    z2 = _mm512_xor_si512(z2, k);
+    z3 = _mm512_xor_si512(z3, k);
+
+    if (prev != NULL) {
+        __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
+        __m128i x =
+            _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)prev), bswap);
+        ghash_prod_acc(_mm_xor_si128(y, x),
+                       _mm_set_epi64x((long long)h_pow_hi[15],
+                                      (long long)h_pow_lo[15]),
+                       &lo, &hi);
+        bi = 1;
+    }
+
+    for (r = 1; r < nr; r++) {
+        int rem = nr - 1 - r;
+        int left = 16 - bi;
+        int take;
+
+        k = _mm512_broadcast_i32x4(rk[r]);
+        z0 = _mm512_aesenc_epi128(z0, k);
+        z1 = _mm512_aesenc_epi128(z1, k);
+        z2 = _mm512_aesenc_epi128(z2, k);
+        z3 = _mm512_aesenc_epi128(z3, k);
+
+        if (prev != NULL && left > 0) {
+            take = rem > 0 ? (left + rem) / (rem + 1) : left;
+            if (take < 1)
+                take = 1;
+            while (take-- > 0 && bi < 16) {
+                __m128i x = _mm_shuffle_epi8(
+                    _mm_loadu_si128((const __m128i *)(prev + (size_t)bi * 16)),
+                    bswap);
+                ghash_prod_acc(x,
+                               _mm_set_epi64x((long long)h_pow_hi[15 - bi],
+                                              (long long)h_pow_lo[15 - bi]),
+                               &lo, &hi);
+                bi++;
+            }
+        }
+    }
+
+    k = _mm512_broadcast_i32x4(rk[nr]);
+    z0 = _mm512_aesenclast_epi128(z0, k);
+    z1 = _mm512_aesenclast_epi128(z1, k);
+    z2 = _mm512_aesenclast_epi128(z2, k);
+    z3 = _mm512_aesenclast_epi128(z3, k);
+
+    _mm512_storeu_si512(
+        out, _mm512_xor_si512(z0, _mm512_loadu_si512((const void *)in)));
+    _mm512_storeu_si512(
+        (__m512i *)(void *)(out + 64),
+        _mm512_xor_si512(z1, _mm512_loadu_si512((const void *)(in + 64))));
+    _mm512_storeu_si512(
+        (__m512i *)(void *)(out + 128),
+        _mm512_xor_si512(z2, _mm512_loadu_si512((const void *)(in + 128))));
+    _mm512_storeu_si512(
+        (__m512i *)(void *)(out + 192),
+        _mm512_xor_si512(z3, _mm512_loadu_si512((const void *)(in + 192))));
+
+    if (prev != NULL) {
+        while (bi < 16) {
+            __m128i x = _mm_shuffle_epi8(
+                _mm_loadu_si128((const __m128i *)(prev + (size_t)bi * 16)),
+                bswap);
+            ghash_prod_acc(x,
+                           _mm_set_epi64x((long long)h_pow_hi[15 - bi],
+                                          (long long)h_pow_lo[15 - bi]),
+                           &lo, &hi);
+            bi++;
+        }
+        {
+            __m128i y = ghash_reduce(lo, hi);
+            *y_lo = (uint64_t)_mm_cvtsi128_si64(y);
+            *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
+        }
+    }
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl,avx512bw,vpclmulqdq,pclmul,ssse3")))
+#endif
+static void ghash16_vpclmul(uint64_t *y_hi, uint64_t *y_lo,
+                            const uint64_t h_pow_hi[16],
+                            const uint64_t h_pow_lo[16], const uint8_t *data)
+{
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
+    __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
+    __m512i x = load_bswap4(data);
+    int g;
+
+    x = _mm512_mask_xor_epi64(x, (__mmask8)0x3, x, _mm512_castsi128_si512(y));
+    ghash4_vpclmul_acc(x, load_h4(h_pow_hi, h_pow_lo, 15), &lo, &hi);
+    for (g = 1; g < 4; g++) {
+        int bi = g * 4;
+        ghash4_vpclmul_acc(load_bswap4(data + (size_t)bi * 16),
+                           load_h4(h_pow_hi, h_pow_lo, 15 - bi), &lo, &hi);
+    }
+    y = ghash_reduce(lo, hi);
+    *y_lo = (uint64_t)_mm_cvtsi128_si64(y);
+    *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
+}
+
+#if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx,pclmul,ssse3")))
 #endif
 static void ghash16_vex(uint64_t *y_hi, uint64_t *y_lo,
@@ -342,12 +639,8 @@ static void ghash16_vex(uint64_t *y_hi, uint64_t *y_lo,
     *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
 }
 
-/*
- * VAES-GCM：与 CTR 相同的 VAES-16 加密 + 上一窗 VEX-GHASH（lag-1）。
- * 加密路径与 cl_aes_vaes_ctr32_xor 一致。
- */
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("avx512f,avx,vaes,pclmul,ssse3")))
+__attribute__((target("avx512f,avx512vl,avx512bw,avx,vaes,vpclmulqdq,pclmul,ssse3")))
 #endif
 size_t cl_aes_vaes_gcm_crypt(const AesCtx *ctx, uint8_t counter[16],
                              const uint8_t *in, uint8_t *out, size_t len,
@@ -358,21 +651,26 @@ size_t cl_aes_vaes_gcm_crypt(const AesCtx *ctx, uint8_t counter[16],
     size_t off = 0;
     size_t n = len - (len % 256u);
     const uint8_t *prev = NULL;
+    int use_vp = vaes_gcm_has_vpclmul();
 
     if (!cl_aes_vaes_gcm_available() || ctx == NULL || !aes_is_ni(ctx) || n == 0)
         return 0;
 
     while (off + 256u <= n) {
-        vaes_ctr32_16(ctx, counter, in + off, out + off);
-        _mm256_zeroupper();
-        if (prev != NULL)
-            ghash16_vex(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
+        if (use_vp)
+            vaes_gcm16_fuse_vpclmul(ctx, counter, in + off, out + off, prev,
+                                    y_hi, y_lo, h_pow_hi, h_pow_lo);
+        else
+            vaes_gcm16_fuse_vex(ctx, counter, in + off, out + off, prev, y_hi,
+                                y_lo, h_pow_hi, h_pow_lo);
         prev = encrypt ? (out + off) : (in + off);
         off += 256u;
     }
     if (prev != NULL) {
-        _mm256_zeroupper();
-        ghash16_vex(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
+        if (use_vp)
+            ghash16_vpclmul(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
+        else
+            ghash16_vex(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
     }
     return off;
 }

@@ -251,7 +251,12 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
             hw |= CL_CPU_VAES | CL_CPU_AVX512;
             if (cc->gcm && (native & CL_CPU_PCLMUL)) {
                 hw |= CL_CPU_PCLMUL;
-                label = "VAES+PCLMUL";
+                if (native & CL_CPU_VPCLMUL) {
+                    hw |= CL_CPU_VPCLMUL;
+                    label = "VAES+VPCLMUL";
+                } else {
+                    label = "VAES+PCLMUL";
+                }
             } else {
                 label = "VAES";
             }

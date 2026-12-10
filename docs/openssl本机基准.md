@@ -3,10 +3,6 @@
 与 cryptolib **同一测量口径**：固定 **块大小**，计时圈内连续加密/摘要，直到墙钟 **≥ min_sec**（默认 3s）。  
 对齐 `openssl speed -elapsed -seconds`；**勿**与未加 `-elapsed` 的 CPU-time 口径混比。
 
-> **为何以前数字乱跳**：旧口径「64 MiB × 16 rounds」在 AES-HW 上往往只有 **0.1–0.2s**。  
-> 睿频/调度噪声占比极大，同机连跑可出现 ~2500 与 ~7400 MiB/s 这种假差异。  
-> 现改为最短 3s 墙钟后，AES 吞吐 normally 落在同一量级（约 ±10% 内，仍受温度影响）。
-
 ## 环境
 
 | 项 | 值 |
@@ -15,7 +11,7 @@
 | OpenSSL | 3.5.9（`bench_openssl`） |
 | cryptolib | **Release**，`bench_hw` |
 | 口径 | **bulk=64 MiB，min_sec=3.0**（同次成对） |
-| CPU 特征 | AES-NI / SHA-NI / PCLMUL / VAES / AVX512 |
+| CPU 特征 | AES-NI / SHA-NI / PCLMUL / VAES / AVX512 / VPCLMUL |
 | OS | Windows 10（win32 10.0.26300） |
 | 原始输出 | `build/bench_openssl_out.txt`、`build/bench_out.txt` |
 
@@ -43,14 +39,26 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 ---
 
-## 摘要 / MAC（MiB/s，64 MiB 块，≥3s）
+## 抖动说明（必读）
+
+即便已改为 ≥3s 墙钟，**绝对值仍会大幅波动**（睿频 / 温度 / 前序用例把机器烤热）。同机连跑三轮完整套件时，OpenSSL AES-128-GCM 曾出现约 **2950 / 5420 / 4090** MiB/s；cryptolib 同项约 **3660 / 2740 / 3330**。
+
+因此：
+
+- 表中数字只代表**同次成对**快照，**不要跨次、跨文档比绝对值**。
+- 比相对倍数时，只用同一次 `bench_pair` 输出；看 `(iters=N)` 与秒数是否 ≥ `min_sec`。
+- 旧口径「固定 rounds、总时长 0.1–0.2s」更不可信，已废弃。
+
+---
+
+## 摘要 / MAC（MiB/s，64 MiB 块，≥3s，同次成对）
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| SHA-256 | 782.7 | 127.1 | SHA-NI **808.6** |
-| SHA-512 | 333.8 | 205.7 | BMI2 204.7 |
-| SM3 | 79.0 | 97.7 | BMI2 **157.5** |
-| HMAC-SHA256 | 810.5 | 117.9 | SHA-NI **789.3** |
+| SHA-256 | 1253.8 | 215.1 | SHA-NI **1594.5** |
+| SHA-512 | 607.6 | **440.8** | BMI2 358.0 |
+| SM3 | 141.4 | 159.9 | BMI2 **215.7** |
+| HMAC-SHA256 | 1511.1 | 241.8 | SHA-NI **1285.5** |
 
 ---
 
@@ -58,21 +66,21 @@ cmake --build build --config Release --target bench_hw bench_openssl
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 | 约差 |
 | --- | ---: | ---: | ---: | --- |
-| AES-128-ECB | **2411.5** | 152.7 | AES-NI **2219.5** | ≈持平 |
-| AES-128-CBC | **1108.6** | 144.6 | AES-NI **990.1** | ~1.12× |
-| AES-128-CTR | **2300.9** | 142.7 | VAES **2170.5** | ≈持平 |
-| AES-128-GCM | **2508.7** | 86.0 | VAES+PCLMUL **1677.5** | ~1.50× |
-| AES-256-GCM | **2686.4** | 91.9 | VAES+PCLMUL **1796.2** | ~1.50× |
-| SM4-CBC | 62.2 | 56.1 | x64 T 汇编 **103.0** | 超 OpenSSL |
-| SM4-CTR | 75.5 | 65.3 | x64 T 汇编 **172.2** | 超 OpenSSL |
-| SM4-GCM | — | 45.7 | x64 T 汇编 **178.1** | — |
+| AES-128-ECB | **6240.8** | 295.1 | AES-NI **5303.2** | ~1.18× |
+| AES-128-CBC | **1827.4** | 279.1 | AES-NI **1604.8** | ~1.14× |
+| AES-128-CTR | **4714.3** | 209.2 | VAES **3837.1** | ~1.23× |
+| AES-128-GCM | **5597.7** | 155.7 | VAES+VPCLMUL **3315.5** | ~1.69× |
+| AES-256-GCM | **5637.2** | 127.9 | VAES+VPCLMUL **3367.8** | ~1.67× |
+| SM4-CBC | 106.5 | 86.1 | x64 T 汇编 **147.6** | 超 OpenSSL |
+| SM4-CTR | 102.3 | 92.9 | x64 T 汇编 **278.0** | 超 OpenSSL |
+| SM4-GCM | — | 74.7 | x64 T 汇编 **280.3** | — |
 
 ---
 
 ## 解读要点
 
-1. **短采样不可信**：AES-HW 若总时间 <1s，数字可以「合法地」差数倍；看输出里的 `(iters=N)` 与秒数是否 ≥ min_sec。
-2. **CTR / GCM** 优先 VAES-16；GCM = VAES CTR + VEX-PCLMUL GHASH（lag-1）。相对 OpenSSL 约 **1.5×**（同次成对）。
-3. 温度仍会影响绝对值；比倍数必须同口径、同次成对，机器空闲时测更稳。
-4. SM3 BMI2 汇编（rorx + 扩展/压缩交错）约 **2×** OpenSSL；软路径去掉 w1 预表。
-5. SM4 T 表汇编：逻辑旋转减栈写 + 1 路寄存器展开；CTR/GCM 约 **170+** MiB/s，明显超过本机 OpenSSL（无 SM4-GCM 对照）。
+1. **短采样不可信**：AES-HW 总时间 <1s 时，数字可差数倍；先看输出里的秒数与 `(iters=N)`。
+2. **≥3s 仍有抖动**：功率墙/温度会让同机连跑差到接近 2×；只信同次成对倍数。
+3. **CTR / GCM**：优先 VAES-16；GCM = VAES 轮 ∥ 上一窗 **VPCLMUL** 四路 GHASH（同 EVEX 域）。本趟相对 OpenSSL 约 **1.7×**。
+4. **SM3** BMI2 汇编（rorx + 扩展/压缩交错）高于 OpenSSL；软路径去掉 w1 预表。
+5. **SM4** T 表汇编（逻辑旋转减栈写 + 1 路寄存器）在 CTR/GCM 上明显超过本机 OpenSSL（无 SM4-GCM 对照）。
