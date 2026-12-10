@@ -64,19 +64,34 @@ static const uint64_t K512[80] = {
 #define SHA256_G1(x) \
     (cl_rotr32((x), 17) ^ cl_rotr32((x), 19) ^ ((x) >> 10))
 
-#define SHA256_RND(a, b, c, d, e, f, g, h, i)                                  \
+/* 仅改 d/h，下一轮用参数换名完成寄存器轮转 */
+#define SHA256_RND(i, a, b, c, d, e, f, g, h)                                  \
     do {                                                                       \
         uint32_t t1_ = (h) + SHA256_S1(e) + SHA256_CH(e, f, g) + K256[(i)] +   \
                        w[(i)];                                                 \
         uint32_t t2_ = SHA256_S0(a) + SHA256_MAJ(a, b, c);                     \
-        (h) = (g);                                                             \
-        (g) = (f);                                                             \
-        (f) = (e);                                                             \
-        (e) = (d) + t1_;                                                       \
-        (d) = (c);                                                             \
-        (c) = (b);                                                             \
-        (b) = (a);                                                             \
-        (a) = t1_ + t2_;                                                       \
+        (d) += t1_;                                                            \
+        (h) = t1_ + t2_;                                                       \
+    } while (0)
+
+#define SHA256_BLK(i0, a, b, c, d, e, f, g, h)                                 \
+    do {                                                                       \
+        SHA256_RND((i0) + 0, a, b, c, d, e, f, g, h);                          \
+        SHA256_RND((i0) + 1, h, a, b, c, d, e, f, g);                          \
+        SHA256_RND((i0) + 2, g, h, a, b, c, d, e, f);                          \
+        SHA256_RND((i0) + 3, f, g, h, a, b, c, d, e);                          \
+        SHA256_RND((i0) + 4, e, f, g, h, a, b, c, d);                          \
+        SHA256_RND((i0) + 5, d, e, f, g, h, a, b, c);                          \
+        SHA256_RND((i0) + 6, c, d, e, f, g, h, a, b);                          \
+        SHA256_RND((i0) + 7, b, c, d, e, f, g, h, a);                          \
+        SHA256_RND((i0) + 8, a, b, c, d, e, f, g, h);                          \
+        SHA256_RND((i0) + 9, h, a, b, c, d, e, f, g);                          \
+        SHA256_RND((i0) + 10, g, h, a, b, c, d, e, f);                         \
+        SHA256_RND((i0) + 11, f, g, h, a, b, c, d, e);                         \
+        SHA256_RND((i0) + 12, e, f, g, h, a, b, c, d);                         \
+        SHA256_RND((i0) + 13, d, e, f, g, h, a, b, c);                         \
+        SHA256_RND((i0) + 14, c, d, e, f, g, h, a, b);                         \
+        SHA256_RND((i0) + 15, b, c, d, e, f, g, h, a);                         \
     } while (0)
 
 static void sha256_compress(uint32_t h[8], const uint8_t block[64])
@@ -103,16 +118,10 @@ static void sha256_compress(uint32_t h[8], const uint8_t block[64])
     g = h[6];
     hh = h[7];
 
-    for (i = 0; i < 64; i += 8) {
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 0);
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 1);
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 2);
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 3);
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 4);
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 5);
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 6);
-        SHA256_RND(a, b, c, d, e, f, g, hh, i + 7);
-    }
+    SHA256_BLK(0, a, b, c, d, e, f, g, hh);
+    SHA256_BLK(16, a, b, c, d, e, f, g, hh);
+    SHA256_BLK(32, a, b, c, d, e, f, g, hh);
+    SHA256_BLK(48, a, b, c, d, e, f, g, hh);
 
     h[0] += a;
     h[1] += b;
@@ -124,6 +133,7 @@ static void sha256_compress(uint32_t h[8], const uint8_t block[64])
     h[7] += hh;
 }
 
+#undef SHA256_BLK
 #undef SHA256_RND
 #undef SHA256_CH
 #undef SHA256_MAJ
@@ -143,19 +153,33 @@ static void sha256_compress(uint32_t h[8], const uint8_t block[64])
 #define SHA512_G1(x) \
     (cl_rotr64((x), 19) ^ cl_rotr64((x), 61) ^ ((x) >> 6))
 
-#define SHA512_RND(a, b, c, d, e, f, g, h, i)                                  \
+#define SHA512_RND(i, a, b, c, d, e, f, g, h)                                  \
     do {                                                                       \
         uint64_t t1_ = (h) + SHA512_S1(e) + SHA512_CH(e, f, g) + K512[(i)] +   \
                        w[(i)];                                                 \
         uint64_t t2_ = SHA512_S0(a) + SHA512_MAJ(a, b, c);                     \
-        (h) = (g);                                                             \
-        (g) = (f);                                                             \
-        (f) = (e);                                                             \
-        (e) = (d) + t1_;                                                       \
-        (d) = (c);                                                             \
-        (c) = (b);                                                             \
-        (b) = (a);                                                             \
-        (a) = t1_ + t2_;                                                       \
+        (d) += t1_;                                                            \
+        (h) = t1_ + t2_;                                                       \
+    } while (0)
+
+#define SHA512_BLK(i0, a, b, c, d, e, f, g, h)                                 \
+    do {                                                                       \
+        SHA512_RND((i0) + 0, a, b, c, d, e, f, g, h);                          \
+        SHA512_RND((i0) + 1, h, a, b, c, d, e, f, g);                          \
+        SHA512_RND((i0) + 2, g, h, a, b, c, d, e, f);                          \
+        SHA512_RND((i0) + 3, f, g, h, a, b, c, d, e);                          \
+        SHA512_RND((i0) + 4, e, f, g, h, a, b, c, d);                          \
+        SHA512_RND((i0) + 5, d, e, f, g, h, a, b, c);                          \
+        SHA512_RND((i0) + 6, c, d, e, f, g, h, a, b);                          \
+        SHA512_RND((i0) + 7, b, c, d, e, f, g, h, a);                          \
+        SHA512_RND((i0) + 8, a, b, c, d, e, f, g, h);                          \
+        SHA512_RND((i0) + 9, h, a, b, c, d, e, f, g);                          \
+        SHA512_RND((i0) + 10, g, h, a, b, c, d, e, f);                         \
+        SHA512_RND((i0) + 11, f, g, h, a, b, c, d, e);                         \
+        SHA512_RND((i0) + 12, e, f, g, h, a, b, c, d);                         \
+        SHA512_RND((i0) + 13, d, e, f, g, h, a, b, c);                         \
+        SHA512_RND((i0) + 14, c, d, e, f, g, h, a, b);                         \
+        SHA512_RND((i0) + 15, b, c, d, e, f, g, h, a);                         \
     } while (0)
 
 static void sha512_compress(uint64_t h[8], const uint8_t block[128])
@@ -179,16 +203,11 @@ static void sha512_compress(uint64_t h[8], const uint8_t block[128])
     g = h[6];
     hh = h[7];
 
-    for (i = 0; i < 80; i += 8) {
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 0);
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 1);
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 2);
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 3);
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 4);
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 5);
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 6);
-        SHA512_RND(a, b, c, d, e, f, g, hh, i + 7);
-    }
+    SHA512_BLK(0, a, b, c, d, e, f, g, hh);
+    SHA512_BLK(16, a, b, c, d, e, f, g, hh);
+    SHA512_BLK(32, a, b, c, d, e, f, g, hh);
+    SHA512_BLK(48, a, b, c, d, e, f, g, hh);
+    SHA512_BLK(64, a, b, c, d, e, f, g, hh);
 
     h[0] += a;
     h[1] += b;
@@ -200,6 +219,7 @@ static void sha512_compress(uint64_t h[8], const uint8_t block[128])
     h[7] += hh;
 }
 
+#undef SHA512_BLK
 #undef SHA512_RND
 #undef SHA512_CH
 #undef SHA512_MAJ

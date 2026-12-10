@@ -10,7 +10,7 @@
 | 日期 | 2026-12-10 |
 | OpenSSL | 3.5.9（Library: OpenSSL 3.5.9 29 Sep 2026） |
 | cryptolib | **Release**（`-DCMAKE_BUILD_TYPE=Release` / `-O3`），`bench_hw` |
-| 测量 | bulk=8 MiB；摘要/HMAC **digest_rounds=24**；对称 cipher_rounds=3 |
+| 测量 | bulk=8 MiB；摘要/HMAC **digest_rounds=24**（下表摘要另用 rounds=40 复核）；对称 cipher_rounds=3 |
 | OS | Windows 10（win32 10.0.26300） |
 | 选项 | OpenSSL `bn(64,64)`；MSVC `/O2` |
 | 并行 | 单进程（未加 `-multi`） |
@@ -80,10 +80,10 @@ cmake --build build --target bench_hw
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| SHA-256 | **1071.2** | 141.4 | SHA-NI **804.5** |
-| SHA-512 | **492.9** | 228.2 | n/a |
-| SM3 | **112.3** | 100.2 | n/a |
-| HMAC-SHA256 | **1124.3** | 143.4 | SHA-NI **810.5** |
+| SHA-256 | **1071.2** | 134.3 | SHA-NI **855.3** |
+| SHA-512 | **492.9** | 205.9 | n/a |
+| SM3 | **112.3** | 97.5 | n/a |
+| HMAC-SHA256 | **1124.3** | 129.3 | SHA-NI **734.0** |
 
 OpenSSL 原始 k（供核对）：sha256 `1123190.46k`，sha512 `516838.42k`，SM3 `117765.23k`，hmac(sha256) `1178939.50k`。
 
@@ -143,7 +143,7 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 
 1. **同机、同 8 MiB、同 Release** 才有意义；OpenSSL 是高度优化上限。
 2. SHA-256 / HMAC 在 **SHA-NI + 多块压缩** 后约 OpenSSL 的 **0.75×**；二者彼此接近，短时 bench 不要解读为 HMAC 更慢。
-3. SM3 软件已接近 OpenSSL（约 **0.9×**）。SHA-512 约 **0.5×**，可后续做专用路径。
+3. SM3 软件已接近 OpenSSL（约 **0.9×**）。SHA-512 软件约 **0.4×**；无汇编时再挤软件收益有限，后续可考虑曲线外的专用指令/汇编路径。
 4. AES 软件仍明显慢于 OpenSSL 纯软（朴素轮 vs 查表/汇编）；AES-NI 路径约 OpenSSL 的 1/8–1/10（OpenSSL 还有多块并行等）。
 5. 纯软场景下 OpenSSL **SM4 ≈ AES-128-CTR**；本库 SM4 T 表约 70 MiB/s，与 OpenSSL SM4 接近（约 0.75×）。
 6. ECC/RSA Release 下相对 OpenSSL 约 **20–50×**。
@@ -165,3 +165,4 @@ OpenSSL 本机无 SM2 对照项；cryptolib 非对称均为软件 mont/窗口路
 | 2026-12-10 | 改为与 `bench_hw` 相同：`-bytes 8MiB`、统一 MiB/s / ops/s 并排对照 |
 | 2026-12-10 | 纠正为 **Release**；HMAC 补 SHA-NI；SHA-256 多块 SHA-NI |
 | 2026-12-10 | 摘要默认 digest_rounds=24；刷新稳定数并注明 HMAC≈SHA-256（SHA-NI） |
+| 2026-12-10 | SHA-2 软件压缩改为寄存器换名轮宏；摘要表按 rounds=40 复核 |
