@@ -53,6 +53,14 @@ ctest --test-dir build --output-on-failure
 Windows + MinGW / Linux + GCC 均已验证。需要 OpenSSL 命令行工具用于交叉验证测试
 （测试会自动跳过不可用的互通用例）。
 
+```bash
+# 安装（生成 cryptolib::cryptolib CMake 包）
+cmake --install build --prefix /path/to/prefix
+```
+
+示例程序（`CRYPTOLIB_BUILD_EXAMPLES=ON`，默认开启）：
+`example_digest`、`example_sign`、`example_cipher`、`example_agree`。
+
 ## 目录结构
 
 ```

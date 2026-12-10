@@ -65,8 +65,32 @@ if(CRYPTOLIB_BUILD_EXAMPLES)
 endif()
 
 include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 install(TARGETS cryptolib
+    EXPORT cryptolibTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(FILES include/cryptolib.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+install(EXPORT cryptolibTargets
+    FILE cryptolibTargets.cmake
+    NAMESPACE cryptolib::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cryptolib)
+
+configure_package_config_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cryptolibConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/cryptolibConfig.cmake"
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cryptolib)
+
+write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/cryptolibConfigVersion.cmake"
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion)
+
+install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/cryptolibConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/cryptolibConfigVersion.cmake"
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cryptolib)
