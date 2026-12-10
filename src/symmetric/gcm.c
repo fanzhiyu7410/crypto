@@ -158,12 +158,30 @@ static void gcm_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
                           const uint8_t j0[16], uint8_t *buf, size_t len)
 {
     uint8_t counter[16];
-    uint8_t stream[16];
-    size_t off;
+    uint8_t stream[64];
+    size_t off = 0;
     size_t i;
 
     memcpy(counter, j0, 16);
-    for (off = 0; off < len; off += 16) {
+
+    if (vt->encrypt_blocks != NULL) {
+        while (off + 64 <= len) {
+            uint8_t ctrs[64];
+            int k;
+
+            for (k = 0; k < 4; k++) {
+                inc32(counter);
+                memcpy(ctrs + (size_t)k * 16u, counter, 16);
+            }
+            vt->encrypt_blocks(ctx, ctrs, stream, 4);
+            for (i = 0; i < 64; i++)
+                buf[off + i] ^= stream[i];
+            off += 64;
+            cl_secure_zero(ctrs, sizeof(ctrs));
+        }
+    }
+
+    for (; off < len; off += 16) {
         size_t take = CL_MIN(16, len - off);
 
         inc32(counter);

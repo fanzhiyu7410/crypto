@@ -1,4 +1,5 @@
 #include "symmetric/cipher_internal.h"
+#include "symmetric/sm4_hw.h"
 #include "common/common.h"
 #include "common/mem.h"
 
@@ -52,12 +53,6 @@ CL_INLINE uint32_t sm4_tau(uint32_t x)
            (uint32_t)SM4_SBOX[x & 0xff];
 }
 
-CL_INLINE uint32_t sm4_l(uint32_t b)
-{
-    return b ^ cl_rotl32(b, 2) ^ cl_rotl32(b, 10) ^
-           cl_rotl32(b, 18) ^ cl_rotl32(b, 24);
-}
-
 CL_INLINE uint32_t sm4_l_key(uint32_t b)
 {
     return b ^ cl_rotl32(b, 13) ^ cl_rotl32(b, 23);
@@ -97,26 +92,7 @@ void sm4_set_key(Sm4Ctx *ctx, const uint8_t *key)
 static void sm4_crypt(const uint32_t rk[32], const uint8_t in[16],
                       uint8_t out[16])
 {
-    uint32_t x[4];
-    int i;
-
-    for (i = 0; i < 4; i++)
-        x[i] = cl_load_be32(in + 4 * i);
-
-    for (i = 0; i < 32; i++) {
-        uint32_t t = x[1] ^ x[2] ^ x[3] ^ rk[i];
-        uint32_t v = x[0] ^ sm4_l(sm4_tau(t));
-        x[0] = x[1];
-        x[1] = x[2];
-        x[2] = x[3];
-        x[3] = v;
-    }
-
-    /* 输出反序: X35 | X34 | X33 | X32 */
-    cl_store_be32(out, x[3]);
-    cl_store_be32(out + 4, x[2]);
-    cl_store_be32(out + 8, x[1]);
-    cl_store_be32(out + 12, x[0]);
+    cl_sm4_crypt_blocks(rk, in, out, 1);
 }
 
 static void sm4_encrypt_block(const void *ctx, const uint8_t *in, uint8_t *out)
@@ -136,8 +112,29 @@ static void sm4_decrypt_block(const void *ctx, const uint8_t *in, uint8_t *out)
     cl_secure_zero(rk, sizeof(rk));
 }
 
+static void sm4_encrypt_blocks(const void *ctx, const uint8_t *in, uint8_t *out,
+                               size_t nblocks)
+{
+    cl_sm4_crypt_blocks(((const Sm4Ctx *)ctx)->rk, in, out, nblocks);
+}
+
+static void sm4_decrypt_blocks(const void *ctx, const uint8_t *in, uint8_t *out,
+                               size_t nblocks)
+{
+    const Sm4Ctx *c = (const Sm4Ctx *)ctx;
+    uint32_t rk[32];
+    int i;
+
+    for (i = 0; i < 32; i++)
+        rk[i] = c->rk[31 - i];
+    cl_sm4_crypt_blocks(rk, in, out, nblocks);
+    cl_secure_zero(rk, sizeof(rk));
+}
+
 const BlockCipherVTable sm4_vtable = {
     16,
     sm4_encrypt_block,
-    sm4_decrypt_block
+    sm4_decrypt_block,
+    sm4_encrypt_blocks,
+    sm4_decrypt_blocks
 };

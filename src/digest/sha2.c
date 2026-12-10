@@ -103,6 +103,7 @@ static void sha512_compress(uint64_t h[8], const uint8_t block[128])
     uint64_t a, b, c, d, e, f, g, hh;
     int i;
 
+    /* AVX2 路径仅 bswap+展开，实测无实质加速，默认走标量 */
     for (i = 0; i < 16; i++)
         w[i] = cl_load_be64(block + i * 8);
     for (i = 16; i < 80; i++) {

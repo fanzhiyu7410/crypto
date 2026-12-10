@@ -24,6 +24,11 @@ typedef struct {
     size_t block_size;
     void (*encrypt_block)(const void *ctx, const uint8_t *in, uint8_t *out);
     void (*decrypt_block)(const void *ctx, const uint8_t *in, uint8_t *out);
+    /* 可选批量接口；NULL 表示仅有单块路径 */
+    void (*encrypt_blocks)(const void *ctx, const uint8_t *in, uint8_t *out,
+                           size_t nblocks);
+    void (*decrypt_blocks)(const void *ctx, const uint8_t *in, uint8_t *out,
+                           size_t nblocks);
 } BlockCipherVTable;
 
 extern const BlockCipherVTable aes_vtable;

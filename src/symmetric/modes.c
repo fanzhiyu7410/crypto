@@ -7,16 +7,30 @@
 void cipher_ecb_encrypt(const BlockCipherVTable *vt, const void *ctx,
                         uint8_t *buf, size_t len)
 {
+    size_t bs = vt->block_size;
+    size_t nblocks = len / bs;
     size_t off;
-    for (off = 0; off < len; off += vt->block_size)
+
+    if (vt->encrypt_blocks != NULL && nblocks > 0) {
+        vt->encrypt_blocks(ctx, buf, buf, nblocks);
+        return;
+    }
+    for (off = 0; off < len; off += bs)
         vt->encrypt_block(ctx, buf + off, buf + off);
 }
 
 void cipher_ecb_decrypt(const BlockCipherVTable *vt, const void *ctx,
                         uint8_t *buf, size_t len)
 {
+    size_t bs = vt->block_size;
+    size_t nblocks = len / bs;
     size_t off;
-    for (off = 0; off < len; off += vt->block_size)
+
+    if (vt->decrypt_blocks != NULL && nblocks > 0) {
+        vt->decrypt_blocks(ctx, buf, buf, nblocks);
+        return;
+    }
+    for (off = 0; off < len; off += bs)
         vt->decrypt_block(ctx, buf + off, buf + off);
 }
 
@@ -48,7 +62,27 @@ void cipher_cbc_decrypt(const BlockCipherVTable *vt, const void *ctx,
     size_t i;
 
     memcpy(chain, iv, bs);
-    for (off = 0; off < len; off += bs) {
+    off = 0;
+
+    if (vt->decrypt_blocks != NULL && bs == 16) {
+        for (; off + 64 <= len; off += 64) {
+            uint8_t cts[64];
+            size_t b;
+
+            memcpy(cts, buf + off, 64);
+            vt->decrypt_blocks(ctx, buf + off, buf + off, 4);
+            for (i = 0; i < 16; i++)
+                buf[off + i] ^= chain[i];
+            for (b = 1; b < 4; b++) {
+                for (i = 0; i < 16; i++)
+                    buf[off + b * 16u + i] ^= cts[(b - 1) * 16u + i];
+            }
+            memcpy(chain, cts + 48, 16);
+            cl_secure_zero(cts, sizeof(cts));
+        }
+    }
+
+    for (; off < len; off += bs) {
         memcpy(saved, buf + off, bs);
         vt->decrypt_block(ctx, buf + off, buf + off);
         for (i = 0; i < bs; i++)
@@ -63,20 +97,40 @@ void cipher_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
                       const uint8_t *iv, uint8_t *buf, size_t len)
 {
     uint8_t counter[32];
-    uint8_t stream[32];
+    uint8_t stream[64];
     size_t bs = vt->block_size;
-    size_t off;
+    size_t off = 0;
     size_t i;
 
     memcpy(counter, iv, bs);
-    for (off = 0; off < len; off += bs) {
+
+    if (vt->encrypt_blocks != NULL && bs == 16) {
+        while (off + 64 <= len) {
+            uint8_t ctrs[64];
+            int k;
+
+            for (k = 0; k < 4; k++) {
+                memcpy(ctrs + (size_t)k * 16u, counter, 16);
+                for (i = 16; i > 0; i--) {
+                    if (++counter[i - 1] != 0)
+                        break;
+                }
+            }
+            vt->encrypt_blocks(ctx, ctrs, stream, 4);
+            for (i = 0; i < 64; i++)
+                buf[off + i] ^= stream[i];
+            off += 64;
+            cl_secure_zero(ctrs, sizeof(ctrs));
+        }
+    }
+
+    for (; off < len; off += bs) {
         size_t take = CL_MIN(bs, len - off);
 
         vt->encrypt_block(ctx, counter, stream);
         for (i = 0; i < take; i++)
             buf[off + i] ^= stream[i];
 
-        /* 大端计数器自增, 只作用于块内全部字节 */
         for (i = bs; i > 0; i--) {
             if (++counter[i - 1] != 0)
                 break;

@@ -95,9 +95,14 @@ MD5、SHA-1、RSA-1024 仅为兼容性保留，不应在新系统中使用。
 
 ## 性能说明
 
-在 x86/x64 上运行时探测 CPU 特性：支持则启用 **AES-NI**（AES 加解密块）、
-**SHA-NI**（SHA-256 压缩）与 **PCLMULQDQ**（GCM GHASH），否则自动回退纯 C。
-不改变任何公共 API 语义。
+在 x86/x64 上运行时探测 CPU 特性，支持则启用加速路径，否则回退纯 C（不改变公共 API）：
+
+| 能力 | 覆盖 |
+| --- | --- |
+| AES-NI | AES 加解密块 |
+| SHA-NI | SHA-256 压缩 |
+| PCLMULQDQ | GCM GHASH |
+| 软件优化 | SM4 T 表；Montgomery 定宽展开 + 滑动窗口模幂（RSA/ECC/SM2） |
 
 完整基准（摘要/MAC/AES·SM4/RSA/ECC/SM2/Ed25519/X25519；默认 8 MiB）：
 
@@ -106,4 +111,4 @@ cmake --build build --target bench_hw
 ./build/examples/bench_hw          # optional: bench_hw 16777216
 ```
 
-输出为 ASCII，避免 Windows 控制台中文乱码。有硬件加速的项会对比 software vs HW。
+输出为 ASCII，避免 Windows 控制台中文乱码。有加速的项会对比 software vs HW/SIMD。

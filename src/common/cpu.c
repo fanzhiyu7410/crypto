@@ -21,6 +21,11 @@ static void cl_cpuid(uint32_t leaf, uint32_t sub,
     *c = (uint32_t)regs[2];
     *d = (uint32_t)regs[3];
 }
+
+static uint32_t cl_xgetbv0(void)
+{
+    return (uint32_t)_xgetbv(0);
+}
 #else
 #include <cpuid.h>
 
@@ -29,12 +34,20 @@ static void cl_cpuid(uint32_t leaf, uint32_t sub,
 {
     __cpuid_count((unsigned)leaf, (unsigned)sub, *a, *b, *c, *d);
 }
+
+static uint32_t cl_xgetbv0(void)
+{
+    uint32_t eax, edx;
+    __asm__ volatile("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
+    return eax;
+}
 #endif
 
 static uint32_t detect_x86(void)
 {
     uint32_t a, b, c, d;
     uint32_t feats = 0;
+    int osxsave = 0;
 
     cl_cpuid(0, 0, &a, &b, &c, &d);
     if (a >= 1) {
@@ -43,12 +56,23 @@ static uint32_t detect_x86(void)
             feats |= CL_CPU_AESNI;
         if (c & (1u << 1)) /* PCLMULQDQ */
             feats |= CL_CPU_PCLMUL;
+        if (c & (1u << 9)) /* SSSE3 */
+            feats |= CL_CPU_SSSE3;
+        if (c & (1u << 27)) /* OSXSAVE */
+            osxsave = 1;
     }
     cl_cpuid(0, 0, &a, &b, &c, &d);
     if (a >= 7) {
         cl_cpuid(7, 0, &a, &b, &c, &d);
         if (b & (1u << 29)) /* SHA */
             feats |= CL_CPU_SHANI;
+        if (b & (1u << 8)) /* BMI2 */
+            feats |= CL_CPU_BMI2;
+        if (b & (1u << 19)) /* ADX */
+            feats |= CL_CPU_ADX;
+        /* AVX2 needs CPU bit + OS enabled XMM/YMM via XCR0 */
+        if ((b & (1u << 5)) && osxsave && ((cl_xgetbv0() & 0x6u) == 0x6u))
+            feats |= CL_CPU_AVX2;
     }
     return feats;
 }

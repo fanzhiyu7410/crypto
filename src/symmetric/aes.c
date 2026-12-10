@@ -355,5 +355,7 @@ static void aes_vt_decrypt(const void *ctx, const uint8_t *in, uint8_t *out)
 const BlockCipherVTable aes_vtable = {
     AES_BLOCK_SIZE,
     aes_vt_encrypt,
-    aes_vt_decrypt
+    aes_vt_decrypt,
+    NULL,
+    NULL
 };

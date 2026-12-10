@@ -565,20 +565,118 @@ static void mod_double(Bn *r, const Bn *m)
     }
 }
 
+static void mont_reduce_cond(uint32_t *r, const uint32_t *t, const uint32_t *m,
+                             int n)
+{
+    int j;
+
+    if (t[n] != 0) {
+        uint64_t borrow = 0;
+        for (j = 0; j < n; j++) {
+            uint64_t v = (uint64_t)t[j] - m[j] - borrow;
+            r[j] = (uint32_t)v;
+            borrow = (v >> 32) & 1u;
+        }
+        return;
+    }
+
+    {
+        int ge = 0;
+        for (j = n - 1; j >= 0; j--) {
+            if (t[j] != m[j]) {
+                ge = t[j] > m[j];
+                break;
+            }
+        }
+        if (j < 0)
+            ge = 1;
+        if (ge) {
+            uint64_t borrow = 0;
+            for (j = 0; j < n; j++) {
+                uint64_t v = (uint64_t)t[j] - m[j] - borrow;
+                r[j] = (uint32_t)v;
+                borrow = (v >> 32) & 1u;
+            }
+        } else {
+            for (j = 0; j < n; j++)
+                r[j] = t[j];
+        }
+    }
+}
+
+/* 固定宽度展开：减少循环开销；uint64 累积等价于 mulx 风格 32x32->64 */
+#define CL_MONT_INNER(N)                                                       \
+    static void mont_mul_raw_##N(uint32_t *r, const uint32_t *a,               \
+                                 const uint32_t *b, const uint32_t *m,          \
+                                 uint32_t n0inv)                               \
+    {                                                                          \
+        uint32_t t[(N) + 2];                                                   \
+        int i, j;                                                              \
+        memset(t, 0, sizeof(t));                                               \
+        for (i = 0; i < (N); i++) {                                            \
+            uint64_t c = 0;                                                    \
+            uint64_t s;                                                        \
+            uint32_t bi = b[i];                                                \
+            for (j = 0; j < (N); j++) {                                        \
+                s = (uint64_t)t[j] + (uint64_t)a[j] * bi + c;                  \
+                t[j] = (uint32_t)s;                                            \
+                c = s >> 32;                                                   \
+            }                                                                  \
+            s = (uint64_t)t[(N)] + c;                                          \
+            t[(N)] = (uint32_t)s;                                              \
+            t[(N) + 1] = (uint32_t)(s >> 32);                                  \
+            {                                                                  \
+                uint32_t u = t[0] * n0inv;                                     \
+                c = 0;                                                         \
+                s = (uint64_t)t[0] + (uint64_t)u * m[0];                       \
+                c = s >> 32;                                                   \
+                for (j = 1; j < (N); j++) {                                    \
+                    s = (uint64_t)t[j] + (uint64_t)u * m[j] + c;               \
+                    t[j - 1] = (uint32_t)s;                                    \
+                    c = s >> 32;                                               \
+                }                                                              \
+                s = (uint64_t)t[(N)] + c;                                      \
+                t[(N)-1] = (uint32_t)s;                                        \
+                t[(N)] = (uint32_t)((uint64_t)t[(N) + 1] + (s >> 32));         \
+            }                                                                  \
+        }                                                                      \
+        mont_reduce_cond(r, t, m, (N));                                        \
+    }
+
+CL_MONT_INNER(8)  /* P-256 / SM2 */
+CL_MONT_INNER(16) /* P-521 附近 / 512-bit */
+CL_MONT_INNER(64) /* RSA-2048 */
+
+#undef CL_MONT_INNER
+
 static void mont_mul_raw(uint32_t *r, const uint32_t *a, const uint32_t *b,
                          const uint32_t *m, int n, uint32_t n0inv)
 {
     uint32_t t[BN_LIMBS + 2];
     int i, j;
 
+    if (n == 8) {
+        mont_mul_raw_8(r, a, b, m, n0inv);
+        return;
+    }
+    if (n == 16) {
+        mont_mul_raw_16(r, a, b, m, n0inv);
+        return;
+    }
+    if (n == 64) {
+        mont_mul_raw_64(r, a, b, m, n0inv);
+        return;
+    }
+
     memset(t, 0, sizeof(t));
 
     for (i = 0; i < n; i++) {
         uint64_t c = 0;
         uint64_t s;
+        uint32_t bi = b[i];
 
         for (j = 0; j < n; j++) {
-            s = (uint64_t)t[j] + (uint64_t)a[j] * b[i] + c;
+            s = (uint64_t)t[j] + (uint64_t)a[j] * bi + c;
             t[j] = (uint32_t)s;
             c = s >> 32;
         }
@@ -602,35 +700,7 @@ static void mont_mul_raw(uint32_t *r, const uint32_t *a, const uint32_t *b,
         }
     }
 
-    if (t[n] != 0) {
-        uint64_t borrow = 0;
-        for (j = 0; j < n; j++) {
-            uint64_t v = (uint64_t)t[j] - m[j] - borrow;
-            r[j] = (uint32_t)v;
-            borrow = (v >> 32) & 1u;
-        }
-    } else {
-        int ge = 0;
-        for (j = n - 1; j >= 0; j--) {
-            if (t[j] != m[j]) {
-                ge = t[j] > m[j];
-                break;
-            }
-        }
-        if (j < 0)
-            ge = 1;
-        if (ge) {
-            uint64_t borrow = 0;
-            for (j = 0; j < n; j++) {
-                uint64_t v = (uint64_t)t[j] - m[j] - borrow;
-                r[j] = (uint32_t)v;
-                borrow = (v >> 32) & 1u;
-            }
-        } else {
-            for (j = 0; j < n; j++)
-                r[j] = t[j];
-        }
-    }
+    mont_reduce_cond(r, t, m, n);
 }
 
 int mont_init(Mont *ctx, const Bn *m)
@@ -726,12 +796,17 @@ void mont_set_one(Bn *r, const Mont *ctx)
 
 int bn_mod_exp(Bn *r, const Bn *base, const Bn *exp, const Bn *m)
 {
+    /* 5-bit 滑动窗口：预计算奇数倍 base^{1,3,...,31} */
+    enum { WIN = 5, TAB = 1 << (WIN - 1) };
     Mont ctx;
     Bn base_m;
+    Bn base2;
+    Bn tab[TAB];
     Bn acc;
     int bits;
     int i;
     int rc;
+    int t;
 
     if (m->n == 0 || (m->n == 1 && m->limb[0] <= 1))
         return CryptoErrParam;
@@ -747,18 +822,45 @@ int bn_mod_exp(Bn *r, const Bn *base, const Bn *exp, const Bn *m)
     }
 
     mont_to(&base_m, base, &ctx);
-    bn_copy(&acc, &ctx.one);
+    bn_copy(&tab[0], &base_m);
+    mont_sqr(&base2, &base_m, &ctx);
+    for (t = 1; t < TAB; t++)
+        mont_mul(&tab[t], &tab[t - 1], &base2, &ctx);
 
+    bn_copy(&acc, &ctx.one);
     bits = bn_bitlen(exp);
-    for (i = bits - 1; i >= 0; i--) {
-        mont_sqr(&acc, &acc, &ctx);
-        if (bn_get_bit(exp, i))
-            mont_mul(&acc, &acc, &base_m, &ctx);
+    i = bits - 1;
+    while (i >= 0) {
+        if (!bn_get_bit(exp, i)) {
+            mont_sqr(&acc, &acc, &ctx);
+            i--;
+            continue;
+        }
+        {
+            int l = i - WIN + 1;
+            int val;
+            int s;
+
+            if (l < 0)
+                l = 0;
+            while (!bn_get_bit(exp, l))
+                l++;
+            val = 0;
+            for (s = i; s >= l; s--) {
+                mont_sqr(&acc, &acc, &ctx);
+                val = (val << 1) | bn_get_bit(exp, s);
+            }
+            /* val 为奇数 */
+            mont_mul(&acc, &acc, &tab[val >> 1], &ctx);
+            i = l - 1;
+        }
     }
     mont_from(r, &acc, &ctx);
 
     cl_secure_zero(&ctx, sizeof(ctx));
     cl_secure_zero(&base_m, sizeof(base_m));
+    cl_secure_zero(&base2, sizeof(base2));
+    cl_secure_zero(tab, sizeof(tab));
     cl_secure_zero(&acc, sizeof(acc));
     return CryptoOK;
 }

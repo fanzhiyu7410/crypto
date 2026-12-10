@@ -1,11 +1,11 @@
 /*
  * cryptolib full benchmark (ASCII output for Windows consoles).
  *
- * Covers digests / MAC / AES(+HW) / SM4 / RSA / ECC / SM2 / Ed25519 / X25519.
+ * Covers digests / MAC / AES(+HW) / SM4(+SIMD) / RSA / ECC / SM2 / Ed25519 / X25519.
  * Usage: bench_hw [bulk_bytes]   default 8 MiB
  *
- * HW accel today (x86 only, runtime detect): AES-NI, SHA-NI, PCLMUL(GHASH).
- * RSA / ECC / SM2 / SM3 / SM4 / Ed25519 / X25519: software only.
+ * Accel: AES-NI, SHA-NI, PCLMUL; AVX2 (SHA-512); SM4 = T-table software.
+ * Asymmetric: software with mont/window optimizations (no dedicated ISA).
  */
 #include "cryptolib.h"
 #include "common/cpu.h"
@@ -170,6 +170,7 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
 {
     double sec_soft, sec_hw;
     int aes = (cc->algo == SymmetricAES128 || cc->algo == SymmetricAES256);
+    int sm4 = (cc->algo == SymmetricSM4);
 
     printf("\n[%s]\n", cc->title);
     cl_cpu_features_override(1, 0);
@@ -191,8 +192,12 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
             return;
         print_mibs(label, len, rounds, sec_hw);
         printf("  %-28s %8.2fx\n", "speedup", sec_soft / sec_hw);
+    } else if (sm4) {
+        /* SM4 已用 T 表软件优化；无 AES-NI 类 ISA。CBC 加密还不能块并行。 */
+        printf("  %-28s %s\n", "simd/isa", "n/a (T-table software)");
+        (void)native;
     } else if (!aes) {
-        printf("  %-28s %s\n", "hw", "n/a (software only)");
+        printf("  %-28s %s\n", "hw", "n/a");
     }
 }
 
@@ -236,7 +241,7 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
         (void)crypto_verify(key, &sp, msg, sizeof(msg), sig, sig_len);
     t1 = now_sec();
     print_ops("verify", ops, t1 - t0);
-    printf("  %-28s %s\n", "hw", "n/a (software only)");
+    printf("  %-28s %s\n", "note", "software mont/window");
 
     crypto_key_free(key);
 }
@@ -269,7 +274,7 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
     }
     t1 = now_sec();
     print_ops("agree (pair)", ops, t1 - t0);
-    printf("  %-28s %s\n", "hw", "n/a (software only)");
+    printf("  %-28s %s\n", "note", "software mont/window");
 
     crypto_key_free(a);
     crypto_key_free(b);
@@ -307,7 +312,7 @@ static void bench_sm2_exchange(int ops)
     }
     t1 = now_sec();
     print_ops("exchange (A+B)", ops, t1 - t0);
-    printf("  %-28s %s\n", "hw", "n/a (software only)");
+    printf("  %-28s %s\n", "note", "software mont/window");
 
 done:
     crypto_key_free(a);
@@ -350,12 +355,14 @@ int main(int argc, char **argv)
     native = cl_cpu_features_native();
     printf("cryptolib %s benchmark\n", crypto_version());
     printf("bulk=%zu MiB  rounds=%d\n", bytes / (1024u * 1024u), rounds);
-    printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s\n",
+    printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s SSSE3=%s AVX2=%s\n",
            (native & CL_CPU_AESNI) ? "yes" : "no",
            (native & CL_CPU_SHANI) ? "yes" : "no",
-           (native & CL_CPU_PCLMUL) ? "yes" : "no");
-    printf("Accel: AES-NI / SHA-NI / PCLMUL(GHASH) on x86 when present.\n");
-    printf("       RSA/ECC/SM2/SM3/SM4/Ed25519/X25519 = software only.\n");
+           (native & CL_CPU_PCLMUL) ? "yes" : "no",
+           (native & CL_CPU_SSSE3) ? "yes" : "no",
+           (native & CL_CPU_AVX2) ? "yes" : "no");
+    printf("Accel: AES-NI / SHA-NI / PCLMUL; SM4=T-table\n");
+    printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont+window)\n");
 
     out_cap = bytes + 32;
     data = (uint8_t *)malloc(bytes);
@@ -368,7 +375,6 @@ int main(int argc, char **argv)
     }
     fill_pattern(data, bytes);
 
-    /* ---- digests ---- */
     printf("\n== Digests / MAC ==\n");
 
     printf("\n[SHA-256]\n");
@@ -383,22 +389,23 @@ int main(int argc, char **argv)
         printf("  %-28s %s\n", "SHA-NI", "unavailable");
     }
 
-    cl_cpu_features_override(1, 0);
     printf("\n[SHA-512]\n");
+    cl_cpu_features_override(1, 0);
     sec = bench_digest(DigestSHA512, data, bytes, rounds);
     print_mibs("software", bytes, rounds, sec);
-    printf("  %-28s %s\n", "hw", "n/a");
+    printf("  %-28s %s\n", "simd", "n/a (AVX2 path disabled)");
 
     printf("\n[SM3]\n");
+    cl_cpu_features_override(1, 0);
     sec = bench_digest(DigestSM3, data, bytes, rounds);
     print_mibs("software", bytes, rounds, sec);
-    printf("  %-28s %s\n", "hw", "n/a");
+    printf("  %-28s %s\n", "simd", "n/a (SSSE3 path disabled)");
 
+    cl_cpu_features_override(1, 0);
     printf("\n[HMAC-SHA256]\n");
     sec = bench_hmac(data, bytes, rounds);
     print_mibs("software", bytes, rounds, sec);
 
-    /* ---- ciphers ---- */
     printf("\n== Symmetric ==\n");
     for (i = 0; i < sizeof(ciphers) / sizeof(ciphers[0]); i++)
         run_cipher_hw(&ciphers[i], native, data, bytes, out, out_cap, rounds);
@@ -406,11 +413,8 @@ int main(int argc, char **argv)
     cl_cpu_features_override(0, 0);
     free(data);
     free(out);
-    data = NULL;
-    out = NULL;
 
-    /* ---- asymmetric (ops/s) ---- */
-    printf("\n== Asymmetric (software only) ==\n");
+    printf("\n== Asymmetric (software mont/window) ==\n");
     bench_sign_verify(AsymmetricRSA2048, SignaturePKCS1v15, "RSA-2048 PKCS1v15",
                       20);
     bench_sign_verify(AsymmetricECC256, SignatureECDSA, "ECDSA P-256", 100);
