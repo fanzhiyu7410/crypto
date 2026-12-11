@@ -1,8 +1,8 @@
 # Superpowers 工作区（本地进程/计划，不入库）
 .superpowers/
 
-# 构建产物
-build/
+# 构建产物（含 build、build-clang、build-lto、build-native 等）
+build*/
 out/
 cmake-build-*/
 CMakeCache.txt
@@ -12,6 +12,9 @@ CTestTestfile.cmake
 Testing/
 compile_commands.json
 install_manifest.txt
+.ninja_deps
+.ninja_log
+build.ninja
 
 # 编译中间文件
 *.o
@@ -26,6 +29,21 @@ install_manifest.txt
 *.ilk
 *.exp
 *.map
+
+# 性能分析 / 覆盖率
+gmon.out
+*.gcda
+*.gcno
+*.gcov
+*.profraw
+*.profdata
+*.prof
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
 
 # 测试临时文件
 tests/tmp/
