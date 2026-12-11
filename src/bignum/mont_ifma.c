@@ -279,3 +279,144 @@ void cl_ifma_sqr52(uint64_t r[CL_IFMA_LIMBS], const uint64_t a[CL_IFMA_LIMBS],
 {
     cl_ifma_mul52(r, a, a, m, n0_52, almost);
 }
+
+/* ------------------------------------------------------------------------- */
+/* 双流内核：两条独立模乘交织，摊掉每轮的串行链                                 */
+/* ------------------------------------------------------------------------- */
+
+#if CL_HAVE_IFMA_INTRIN
+
+CL_IFMA_TGT
+static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
+                            const uint64_t a1[CL_IFMA_LIMBS],
+                            const uint64_t b1[CL_IFMA_LIMBS],
+                            const uint64_t m1[CL_IFMA_LIMBS], uint64_t n01,
+                            uint64_t r2[CL_IFMA_LIMBS],
+                            const uint64_t a2[CL_IFMA_LIMBS],
+                            const uint64_t b2[CL_IFMA_LIMBS],
+                            const uint64_t m2[CL_IFMA_LIMBS], uint64_t n02)
+{
+    const __m512i zero = _mm512_setzero_si512();
+    const __m512i a0 = _mm512_loadu_si512((const void *)a1);
+    const __m512i a1v = _mm512_loadu_si512((const void *)(a1 + 8));
+    const __m512i a2v = _mm512_maskz_loadu_epi64(0x0F, (const void *)(a1 + 16));
+    const __m512i b0 = _mm512_loadu_si512((const void *)a2);
+    const __m512i b1v = _mm512_loadu_si512((const void *)(a2 + 8));
+    const __m512i b2v = _mm512_maskz_loadu_epi64(0x0F, (const void *)(a2 + 16));
+    const __m512i p0 = _mm512_loadu_si512((const void *)m1);
+    const __m512i p1 = _mm512_loadu_si512((const void *)(m1 + 8));
+    const __m512i p2 = _mm512_maskz_loadu_epi64(0x0F, (const void *)(m1 + 16));
+    const __m512i q0 = _mm512_loadu_si512((const void *)m2);
+    const __m512i q1 = _mm512_loadu_si512((const void *)(m2 + 8));
+    const __m512i q2 = _mm512_maskz_loadu_epi64(0x0F, (const void *)(m2 + 16));
+    uint64_t t1[IFMA_NP];
+    uint64_t t2[IFMA_NP];
+    uint64_t mm1 = m1[0];
+    uint64_t mm2 = m2[0];
+    __m512i x0 = zero, x1 = zero, x2 = zero;
+    __m512i y0 = zero, y1 = zero, y2 = zero;
+    int i;
+
+    for (i = 0; i < IFMA_NL; i++) {
+        __m512i bv1 = _mm512_set1_epi64((long long)b1[i]);
+        __m512i bv2 = _mm512_set1_epi64((long long)b2[i]);
+        __m512i hx0 = zero, hx1 = zero, hx2 = zero;
+        __m512i hy0 = zero, hy1 = zero, hy2 = zero;
+        uint64_t low1, low2, u1, u2, qq1, qq2;
+        __m512i uv1, uv2, s0, s1, s2;
+
+        x0 = _mm512_madd52lo_epu64(x0, a0, bv1);
+        x1 = _mm512_madd52lo_epu64(x1, a1v, bv1);
+        x2 = _mm512_madd52lo_epu64(x2, a2v, bv1);
+        hx0 = _mm512_madd52hi_epu64(hx0, a0, bv1);
+        hx1 = _mm512_madd52hi_epu64(hx1, a1v, bv1);
+        hx2 = _mm512_madd52hi_epu64(hx2, a2v, bv1);
+
+        y0 = _mm512_madd52lo_epu64(y0, b0, bv2);
+        y1 = _mm512_madd52lo_epu64(y1, b1v, bv2);
+        y2 = _mm512_madd52lo_epu64(y2, b2v, bv2);
+        hy0 = _mm512_madd52hi_epu64(hy0, b0, bv2);
+        hy1 = _mm512_madd52hi_epu64(hy1, b1v, bv2);
+        hy2 = _mm512_madd52hi_epu64(hy2, b2v, bv2);
+
+        low1 = (uint64_t)_mm_cvtsi128_si64(_mm512_castsi512_si128(x0));
+        low2 = (uint64_t)_mm_cvtsi128_si64(_mm512_castsi512_si128(y0));
+        u1 = ((low1 & IFMA_MASK52) * n01) & IFMA_MASK52;
+        u2 = ((low2 & IFMA_MASK52) * n02) & IFMA_MASK52;
+        uv1 = _mm512_set1_epi64((long long)u1);
+        uv2 = _mm512_set1_epi64((long long)u2);
+
+        x0 = _mm512_madd52lo_epu64(x0, p0, uv1);
+        x1 = _mm512_madd52lo_epu64(x1, p1, uv1);
+        x2 = _mm512_madd52lo_epu64(x2, p2, uv1);
+        hx0 = _mm512_madd52hi_epu64(hx0, p0, uv1);
+        hx1 = _mm512_madd52hi_epu64(hx1, p1, uv1);
+        hx2 = _mm512_madd52hi_epu64(hx2, p2, uv1);
+
+        y0 = _mm512_madd52lo_epu64(y0, q0, uv2);
+        y1 = _mm512_madd52lo_epu64(y1, q1, uv2);
+        y2 = _mm512_madd52lo_epu64(y2, q2, uv2);
+        hy0 = _mm512_madd52hi_epu64(hy0, q0, uv2);
+        hy1 = _mm512_madd52hi_epu64(hy1, q1, uv2);
+        hy2 = _mm512_madd52hi_epu64(hy2, q2, uv2);
+
+        qq1 = (low1 + ((u1 * mm1) & IFMA_MASK52)) >> 52;
+        qq2 = (low2 + ((u2 * mm2) & IFMA_MASK52)) >> 52;
+
+        s0 = _mm512_alignr_epi64(x1, x0, 1);
+        s1 = _mm512_alignr_epi64(x2, x1, 1);
+        s2 = _mm512_alignr_epi64(zero, x2, 1);
+        x0 = _mm512_add_epi64(_mm512_add_epi64(s0, hx0),
+                              _mm512_maskz_set1_epi64(0x01, (long long)qq1));
+        x1 = _mm512_add_epi64(s1, hx1);
+        x2 = _mm512_add_epi64(s2, hx2);
+
+        s0 = _mm512_alignr_epi64(y1, y0, 1);
+        s1 = _mm512_alignr_epi64(y2, y1, 1);
+        s2 = _mm512_alignr_epi64(zero, y2, 1);
+        y0 = _mm512_add_epi64(_mm512_add_epi64(s0, hy0),
+                              _mm512_maskz_set1_epi64(0x01, (long long)qq2));
+        y1 = _mm512_add_epi64(s1, hy1);
+        y2 = _mm512_add_epi64(s2, hy2);
+    }
+    _mm512_storeu_si512((void *)t1, x0);
+    _mm512_storeu_si512((void *)(t1 + 8), x1);
+    _mm512_storeu_si512((void *)(t1 + 16), x2);
+    _mm512_storeu_si512((void *)t2, y0);
+    _mm512_storeu_si512((void *)(t2 + 8), y1);
+    _mm512_storeu_si512((void *)(t2 + 16), y2);
+
+    ifma_reduce52(r1, t1, m1);
+    ifma_reduce52(r2, t2, m2);
+}
+
+#endif /* CL_HAVE_IFMA_INTRIN */
+
+void cl_ifma_mul52x2(uint64_t r1[CL_IFMA_LIMBS],
+                     const uint64_t a1[CL_IFMA_LIMBS],
+                     const uint64_t b1[CL_IFMA_LIMBS],
+                     const uint64_t m1[CL_IFMA_LIMBS], uint64_t n01,
+                     uint64_t r2[CL_IFMA_LIMBS],
+                     const uint64_t a2[CL_IFMA_LIMBS],
+                     const uint64_t b2[CL_IFMA_LIMBS],
+                     const uint64_t m2[CL_IFMA_LIMBS], uint64_t n02)
+{
+#if CL_HAVE_IFMA_INTRIN
+    if (cl_mont_mul1024_ifma_available()) {
+        ifma_mul52_vec2(r1, a1, b1, m1, n01, r2, a2, b2, m2, n02);
+        return;
+    }
+#endif
+    cl_ifma_mul52_c(r1, a1, b1, m1, n01);
+    cl_ifma_mul52_c(r2, a2, b2, m2, n02);
+}
+
+void cl_ifma_sqr52x2(uint64_t r1[CL_IFMA_LIMBS],
+                     const uint64_t a1[CL_IFMA_LIMBS],
+                     const uint64_t m1[CL_IFMA_LIMBS], uint64_t n01,
+                     uint64_t r2[CL_IFMA_LIMBS],
+                     const uint64_t a2[CL_IFMA_LIMBS],
+                     const uint64_t m2[CL_IFMA_LIMBS], uint64_t n02)
+{
+    cl_ifma_mul52x2(r1, a1, a1, m1, n01, r2, a2, a2, m2, n02);
+}

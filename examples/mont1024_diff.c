@@ -246,6 +246,117 @@ static void test_modexp(void)
     }
 }
 
+static void test_ifma_x2(void)
+{
+    uint64_t rng = 0x1234ABCDULL;
+    int t, i;
+
+    for (t = 0; t < 1500; t++) {
+        uint64_t m1[16], m2[16], a1[16], b1[16], a2[16], b2[16];
+        uint64_t M1[CL_IFMA_LIMBS], M2[CL_IFMA_LIMBS];
+        uint64_t A1[CL_IFMA_LIMBS], B1[CL_IFMA_LIMBS];
+        uint64_t A2[CL_IFMA_LIMBS], B2[CL_IFMA_LIMBS];
+        uint64_t r1[CL_IFMA_LIMBS], r2[CL_IFMA_LIMBS];
+        uint64_t e1[CL_IFMA_LIMBS], e2[CL_IFMA_LIMBS];
+        uint64_t n01, n02;
+
+        rand_bits(m1, &rng, 1024);
+        m1[0] |= 1;
+        rand_bits(m2, &rng, 1024);
+        m2[0] |= 1;
+        rand_below(a1, m1, &rng);
+        rand_below(b1, m1, &rng);
+        rand_below(a2, m2, &rng);
+        rand_below(b2, m2, &rng);
+        if (t % 7 == 0) { /* 其中一条是平方 */
+            memcpy(b1, a1, sizeof(b1));
+            memcpy(b2, a2, sizeof(b2));
+        }
+
+        cl_ifma_to52(M1, m1);
+        cl_ifma_to52(M2, m2);
+        cl_ifma_to52(A1, a1);
+        cl_ifma_to52(B1, b1);
+        cl_ifma_to52(A2, a2);
+        cl_ifma_to52(B2, b2);
+        n01 = cl_ifma_n0_52(cl_mont_n0_u64(m1[0]));
+        n02 = cl_ifma_n0_52(cl_mont_n0_u64(m2[0]));
+
+        cl_ifma_mul52x2(r1, A1, B1, M1, n01, r2, A2, B2, M2, n02);
+        cl_ifma_mul52_c(e1, A1, B1, M1, n01);
+        cl_ifma_mul52_c(e2, A2, B2, M2, n02);
+        if (memcmp(r1, e1, sizeof(r1)) != 0)
+            fail("ifma52x2 stream1", t);
+        if (memcmp(r2, e2, sizeof(r2)) != 0)
+            fail("ifma52x2 stream2", t);
+        for (i = 0; i < CL_IFMA_LIMBS; i++)
+            if (r1[i] > 0xFFFFFFFFFFFFFULL || r2[i] > 0xFFFFFFFFFFFFFULL) {
+                fail("ifma52x2 limb range", t);
+                break;
+            }
+    }
+}
+
+static void test_crt2(void)
+{
+    uint64_t rng = 0xFEEDFACEULL;
+    int t, i;
+
+    for (t = 0; t < 16; t++) {
+        Bn m1, m2, b1, b2, e1, e2, r1, r2, c1, c2;
+        Mont ctx1, ctx2;
+        uint64_t raw[16];
+
+        rand_bits(raw, &rng, 1024);
+        raw[0] |= 1;
+        bn_init(&m1);
+        for (i = 0; i < 16; i++) {
+            m1.limb[2 * i] = (uint32_t)raw[i];
+            m1.limb[2 * i + 1] = (uint32_t)(raw[i] >> 32);
+        }
+        m1.n = 32;
+        /* 第二条模数取满 1024 位，且与第一条互素大概率成立（RSA 场景） */
+        rand_bits(raw, &rng, 1024);
+        raw[0] |= 1;
+        bn_init(&m2);
+        for (i = 0; i < 16; i++) {
+            m2.limb[2 * i] = (uint32_t)raw[i];
+            m2.limb[2 * i + 1] = (uint32_t)(raw[i] >> 32);
+        }
+        m2.n = 32;
+
+        if (mont_init(&ctx1, &m1) != CryptoOK ||
+            mont_init(&ctx2, &m2) != CryptoOK) {
+            fail("crt2 mont_init", t);
+            continue;
+        }
+        if (ctx1.mod_u64_n != 16 || ctx2.mod_u64_n != 16)
+            continue;
+
+        bn_random_below(&b1, &m1);
+        bn_random_below(&b2, &m2);
+        bn_random_below(&e1, &m1);
+        bn_random_below(&e2, &m2);
+
+        cl_cpu_features_override(1, 0); /* C 参考：两条独立模幂 */
+        bn_mod_exp_mont(&c1, &b1, &e1, &ctx1);
+        bn_mod_exp_mont(&c2, &b2, &e2, &ctx2);
+        cl_cpu_features_override(0, 0);
+
+        bn_init(&r1);
+        bn_init(&r2);
+        if (bn_mod_exp_mont_crt2(&r1, &r2, &b1, &b2, &e1, &e2, &ctx1, &ctx2) !=
+            CryptoOK) {
+            fail("crt2 call", t);
+            continue;
+        }
+        if (bn_cmp(&r1, &c1) != 0)
+            fail("crt2 p^dp", t);
+        if (bn_cmp(&r2, &c2) != 0)
+            fail("crt2 q^dq", t);
+    }
+}
+
 int main(void)
 {
     uint32_t f = cl_cpu_features_native();
@@ -255,8 +366,10 @@ int main(void)
 
     test_to52_roundtrip();
     test_ifma_vs_scalar();
+    test_ifma_x2();
     test_adx_vs_c();
     test_modexp();
+    test_crt2();
 
     if (g_fails == 0) {
         printf("OK to52 / ifma52 / adx / modexp 全部一致\n");

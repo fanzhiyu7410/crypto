@@ -1313,6 +1313,148 @@ static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
     return CryptoOK;
 }
 
+/*
+ * CRT 双流模幂：p/q 两条链同步推进，共用 IFMA 双流内核的轮循环。
+ *
+ * 单流内核的瓶颈是每轮 u 的串行链（取低肢→imul→广播→madd52），
+ * 两流交织后这条链被摊掉，代价是每轮多一倍向量工作量。
+ * 窗口固定 5 位（两条指数窗口边界对齐），平方全走双流，
+ * 两条窗口数字都非零时乘法也走双流。
+ */
+int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
+                         const Bn *ep, const Bn *eq, const Mont *ctxp,
+                         const Mont *ctxq)
+{
+    enum { WIN = 5, TABW = 1 << WIN };
+    uint64_t mp[CL_IFMA_LIMBS], mq[CL_IFMA_LIMBS];
+    uint64_t onep[CL_IFMA_LIMBS], oneq[CL_IFMA_LIMBS];
+    uint64_t rrp[CL_IFMA_LIMBS], rrq[CL_IFMA_LIMBS];
+    uint64_t tp[TABW][CL_IFMA_LIMBS], tq[TABW][CL_IFMA_LIMBS];
+    uint64_t ap[CL_IFMA_LIMBS], aq[CL_IFMA_LIMBS];
+    uint64_t one[CL_IFMA_LIMBS];
+    uint64_t buf[16];
+    uint64_t n0p, n0q;
+    Bn tmp;
+    int bits, i, lo, w, t;
+
+    if (rp == NULL || rq == NULL || bp == NULL || bq == NULL || ep == NULL ||
+        eq == NULL || ctxp == NULL || ctxq == NULL)
+        return CryptoErrParam;
+    if (ctxp->mod_u64_n != 16 || ctxq->mod_u64_n != 16 ||
+        ctxp->n0inv64 == 0 || ctxq->n0inv64 == 0)
+        return CryptoErrParam;
+
+    n0p = cl_ifma_n0_52(ctxp->n0inv64);
+    n0q = cl_ifma_n0_52(ctxq->n0inv64);
+
+    cl_ifma_to52(mp, ctxp->mod_u64);
+    cl_ifma_to52(mq, ctxq->mod_u64);
+
+    /* R' = 2^1040：one' = one·2^16、rr' = rr·2^32 */
+    bn_copy(&tmp, &ctxp->one);
+    for (i = 0; i < 16; i++)
+        mod_double(&tmp, &ctxp->mod);
+    bn_limbs_to_u64(buf, tmp.limb, 16);
+    cl_ifma_to52(onep, buf);
+
+    bn_copy(&tmp, &ctxq->one);
+    for (i = 0; i < 16; i++)
+        mod_double(&tmp, &ctxq->mod);
+    bn_limbs_to_u64(buf, tmp.limb, 16);
+    cl_ifma_to52(oneq, buf);
+
+    bn_copy(&tmp, &ctxp->rr);
+    for (i = 0; i < 32; i++)
+        mod_double(&tmp, &ctxp->mod);
+    bn_limbs_to_u64(buf, tmp.limb, 16);
+    cl_ifma_to52(rrp, buf);
+
+    bn_copy(&tmp, &ctxq->rr);
+    for (i = 0; i < 32; i++)
+        mod_double(&tmp, &ctxq->mod);
+    bn_limbs_to_u64(buf, tmp.limb, 16);
+    cl_ifma_to52(rrq, buf);
+
+    bn_limbs_to_u64(buf, bp->limb, 16);
+    cl_ifma_to52(ap, buf);
+    bn_limbs_to_u64(buf, bq->limb, 16);
+    cl_ifma_to52(aq, buf);
+    cl_ifma_mul52x2(ap, ap, rrp, mp, n0p, aq, aq, rrq, mq, n0q);
+
+    /* tab[k] = base'^k（Montgomery 形式），tab[0] = one' */
+    memcpy(tp[0], onep, sizeof(tp[0]));
+    memcpy(tq[0], oneq, sizeof(tq[0]));
+    for (t = 1; t < TABW; t++)
+        cl_ifma_mul52x2(tp[t], tp[t - 1], ap, mp, n0p,
+                        tq[t], tq[t - 1], aq, mq, n0q);
+
+    memcpy(ap, onep, sizeof(ap));
+    memcpy(aq, oneq, sizeof(aq));
+
+    bits = bn_bitlen(ep);
+    if (bn_bitlen(eq) > bits)
+        bits = bn_bitlen(eq);
+
+    i = bits - 1;
+    while (i >= 0) {
+        int dp = 0, dq = 0;
+
+        lo = i - WIN + 1;
+        if (lo < 0)
+            lo = 0;
+        /* 首个窗口 acc = 1，平方可省（1^2 = 1） */
+        if (i != bits - 1) {
+            for (w = lo; w <= i; w++)
+                cl_ifma_sqr52x2(ap, ap, mp, n0p, aq, aq, mq, n0q);
+        }
+        for (w = i; w >= lo; w--) {
+            dp = (dp << 1) | bn_get_bit(ep, w);
+            dq = (dq << 1) | bn_get_bit(eq, w);
+        }
+        if (dp != 0 && dq != 0)
+            cl_ifma_mul52x2(ap, ap, tp[dp], mp, n0p, aq, aq, tq[dq], mq, n0q);
+        else if (dp != 0)
+            cl_ifma_mul52(ap, ap, tp[dp], mp, n0p, 1);
+        else if (dq != 0)
+            cl_ifma_mul52(aq, aq, tq[dq], mq, n0q, 1);
+        i = lo - 1;
+    }
+
+    memset(one, 0, sizeof(one));
+    one[0] = 1;
+    cl_ifma_mul52x2(ap, ap, one, mp, n0p, aq, aq, one, mq, n0q);
+
+    cl_ifma_from52(buf, ap);
+    memset(tmp.limb, 0, sizeof(tmp.limb));
+    u64_to_bn_limbs(tmp.limb, buf, 16);
+    tmp.n = 32;
+    while (tmp.n > 0 && tmp.limb[tmp.n - 1] == 0)
+        tmp.n--;
+    bn_copy(rp, &tmp);
+
+    cl_ifma_from52(buf, aq);
+    memset(tmp.limb, 0, sizeof(tmp.limb));
+    u64_to_bn_limbs(tmp.limb, buf, 16);
+    tmp.n = 32;
+    while (tmp.n > 0 && tmp.limb[tmp.n - 1] == 0)
+        tmp.n--;
+    bn_copy(rq, &tmp);
+
+    cl_secure_zero(mp, sizeof(mp));
+    cl_secure_zero(mq, sizeof(mq));
+    cl_secure_zero(onep, sizeof(onep));
+    cl_secure_zero(oneq, sizeof(oneq));
+    cl_secure_zero(rrp, sizeof(rrp));
+    cl_secure_zero(rrq, sizeof(rrq));
+    cl_secure_zero(tp, sizeof(tp));
+    cl_secure_zero(tq, sizeof(tq));
+    cl_secure_zero(ap, sizeof(ap));
+    cl_secure_zero(aq, sizeof(aq));
+    cl_secure_zero(buf, sizeof(buf));
+    cl_secure_zero(&tmp, sizeof(tmp));
+    return CryptoOK;
+}
+
 int bn_mod_exp_mont(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx)
 {
     /* 7-bit 滑动窗口：预计算奇数倍 base^{1,3,...,127} */

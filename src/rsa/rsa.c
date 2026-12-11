@@ -1,5 +1,6 @@
 #include "rsa/rsa.h"
 
+#include "bignum/mont_ifma.h"
 #include "common/common.h"
 #include "common/mem.h"
 
@@ -371,12 +372,22 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
         goto done;
     }
 
-    rc = bn_mod_exp_mont(&m1, &cp, &key->dp, &key->mont_p);
-    if (rc != CryptoOK)
-        goto done;
-    rc = bn_mod_exp_mont(&m2, &cq, &key->dq, &key->mont_q);
-    if (rc != CryptoOK)
-        goto done;
+    if (cl_mont_mul1024_ifma_available() && key->mont_p.mod_u64_n == 16 &&
+        key->mont_q.mod_u64_n == 16 && key->mont_p.n0inv64 != 0 &&
+        key->mont_q.n0inv64 != 0) {
+        /* p/q 两条模幂交织，摊掉 IFMA 每轮的串行链 */
+        rc = bn_mod_exp_mont_crt2(&m1, &m2, &cp, &cq, &key->dp, &key->dq,
+                                  &key->mont_p, &key->mont_q);
+        if (rc != CryptoOK)
+            goto done;
+    } else {
+        rc = bn_mod_exp_mont(&m1, &cp, &key->dp, &key->mont_p);
+        if (rc != CryptoOK)
+            goto done;
+        rc = bn_mod_exp_mont(&m2, &cq, &key->dq, &key->mont_q);
+        if (rc != CryptoOK)
+            goto done;
+    }
 
     /* h = qinv * (m1 - m2) mod p；Mont 乘避免大整数 bn_mul+mod */
     bn_sub_mod(&t, &m1, &m2, &key->p);

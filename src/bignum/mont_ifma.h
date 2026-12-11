@@ -39,6 +39,27 @@ void cl_ifma_sqr52(uint64_t r[CL_IFMA_LIMBS],
                    const uint64_t m[CL_IFMA_LIMBS], uint64_t n0_52,
                    int almost);
 
+/*
+ * 双流：两条互不相关的 Montgomery 乘共用同一个轮循环。
+ * 单流的瓶颈是每轮 u 的串行链（取低肢→imul→广播→madd52），
+ * 两流并行可把这条链摊掉，端口才成为瓶颈（CRT 的 p/q 正好独立）。
+ */
+void cl_ifma_mul52x2(uint64_t r1[CL_IFMA_LIMBS],
+                     const uint64_t a1[CL_IFMA_LIMBS],
+                     const uint64_t b1[CL_IFMA_LIMBS],
+                     const uint64_t m1[CL_IFMA_LIMBS], uint64_t n01,
+                     uint64_t r2[CL_IFMA_LIMBS],
+                     const uint64_t a2[CL_IFMA_LIMBS],
+                     const uint64_t b2[CL_IFMA_LIMBS],
+                     const uint64_t m2[CL_IFMA_LIMBS], uint64_t n02);
+
+void cl_ifma_sqr52x2(uint64_t r1[CL_IFMA_LIMBS],
+                     const uint64_t a1[CL_IFMA_LIMBS],
+                     const uint64_t m1[CL_IFMA_LIMBS], uint64_t n01,
+                     uint64_t r2[CL_IFMA_LIMBS],
+                     const uint64_t a2[CL_IFMA_LIMBS],
+                     const uint64_t m2[CL_IFMA_LIMBS], uint64_t n02);
+
 /* 同一算法的标量参考实现（__int128 CIOS），供差分测试与无 IFMA 机器使用 */
 void cl_ifma_mul52_c(uint64_t r[CL_IFMA_LIMBS],
                      const uint64_t a[CL_IFMA_LIMBS],
