@@ -1,6 +1,9 @@
 #include "test_framework.h"
 #include "test_util.h"
 
+#include "common/cpu.h"
+
+#include <stdlib.h>
 #include <string.h>
 
 static int decode(const char *hex, uint8_t *buf, size_t cap, size_t *len)
@@ -809,4 +812,167 @@ TEST(symmetric, openssl_interop)
         CHECK_MSG(tu_files_equal(in_path, dec_path),
                   "openssl 无法正确解密本库密文");
     }
+}
+
+static void fill_pat(uint8_t *p, size_t n, uint8_t seed)
+{
+    size_t i;
+
+    for (i = 0; i < n; i++)
+        p[i] = (uint8_t)(i * 3u + seed);
+}
+
+/*
+ * 大块 CTR/GCM：强制软实现 vs 本机加速（VAES/AES-NI）密文与标签逐字节一致，
+ * 并交叉解密（软加密→硬解密、硬加密→软解密）。覆盖 256B/512B fuse 窗。
+ */
+TEST(symmetric, aes_hw_soft_large)
+{
+    static const size_t lens[] = { 256u, 512u, 4096u, 8192u, 65536u, 8192u + 17u };
+    static const SymmetricAlgorithm algos[] = { SymmetricAES128, SymmetricAES256 };
+    size_t ai, li;
+    uint8_t key[32], iv[16], aad[32];
+
+    fill_pat(key, sizeof(key), 0x11);
+    fill_pat(iv, sizeof(iv), 0x22);
+    fill_pat(aad, sizeof(aad), 0x33);
+
+    for (ai = 0; ai < sizeof(algos) / sizeof(algos[0]); ai++) {
+        size_t key_len = (algos[ai] == SymmetricAES256) ? 32u : 16u;
+
+        for (li = 0; li < sizeof(lens) / sizeof(lens[0]); li++) {
+            size_t n = lens[li];
+            uint8_t *plain = (uint8_t *)malloc(n);
+            uint8_t *ct_soft = (uint8_t *)malloc(n);
+            uint8_t *ct_hw = (uint8_t *)malloc(n);
+            uint8_t *rec = (uint8_t *)malloc(n);
+            uint8_t tag_soft[16], tag_hw[16];
+            size_t out_len = 0, tag_len = 0;
+            CipherParams params;
+            int rc;
+
+            CHECK(plain && ct_soft && ct_hw && rec);
+            fill_pat(plain, n, (uint8_t)(0x40 + (unsigned)li));
+
+            /* ---- CTR ---- */
+            crypto_cipher_params_init(&params);
+            params.mode = CipherModeCTR;
+            params.padding = PaddingNone;
+            params.iv = iv;
+            params.iv_len = 16;
+
+            cl_cpu_features_override(1, 0);
+            rc = crypto_cipher_encrypt(algos[ai], &params, key, key_len, plain,
+                                       n, ct_soft, n, &out_len, NULL, 0, NULL);
+            cl_cpu_features_override(0, 0);
+            CHECK_OK(rc);
+            CHECK_SIZE(out_len, n);
+
+            rc = crypto_cipher_encrypt(algos[ai], &params, key, key_len, plain,
+                                       n, ct_hw, n, &out_len, NULL, 0, NULL);
+            CHECK_OK(rc);
+            CHECK_BUF(ct_soft, ct_hw, n);
+
+            cl_cpu_features_override(1, 0);
+            rc = crypto_cipher_decrypt(algos[ai], &params, key, key_len, ct_hw,
+                                       n, rec, n, &out_len, NULL, 0);
+            cl_cpu_features_override(0, 0);
+            CHECK_OK(rc);
+            CHECK_BUF(plain, rec, n);
+
+            rc = crypto_cipher_decrypt(algos[ai], &params, key, key_len,
+                                       ct_soft, n, rec, n, &out_len, NULL, 0);
+            CHECK_OK(rc);
+            CHECK_BUF(plain, rec, n);
+
+            /* ---- GCM（含 AAD）---- */
+            crypto_cipher_params_init(&params);
+            params.mode = CipherModeGCM;
+            params.padding = PaddingNone;
+            params.iv = iv;
+            params.iv_len = 12;
+            params.aad = aad;
+            params.aad_len = sizeof(aad);
+
+            cl_cpu_features_override(1, 0);
+            rc = crypto_cipher_encrypt(algos[ai], &params, key, key_len, plain,
+                                       n, ct_soft, n, &out_len, tag_soft, 16,
+                                       &tag_len);
+            cl_cpu_features_override(0, 0);
+            CHECK_OK(rc);
+            CHECK_SIZE(out_len, n);
+            CHECK_SIZE(tag_len, 16);
+
+            rc = crypto_cipher_encrypt(algos[ai], &params, key, key_len, plain,
+                                       n, ct_hw, n, &out_len, tag_hw, 16,
+                                       &tag_len);
+            CHECK_OK(rc);
+            CHECK_BUF(ct_soft, ct_hw, n);
+            CHECK_BUF(tag_soft, tag_hw, 16);
+
+            cl_cpu_features_override(1, 0);
+            rc = crypto_cipher_decrypt(algos[ai], &params, key, key_len, ct_hw,
+                                       n, rec, n, &out_len, tag_hw, 16);
+            cl_cpu_features_override(0, 0);
+            CHECK_OK(rc);
+            CHECK_BUF(plain, rec, n);
+
+            rc = crypto_cipher_decrypt(algos[ai], &params, key, key_len,
+                                       ct_soft, n, rec, n, &out_len, tag_soft,
+                                       16);
+            CHECK_OK(rc);
+            CHECK_BUF(plain, rec, n);
+
+            tag_hw[0] ^= 1u;
+            CHECK_ERR(crypto_cipher_decrypt(algos[ai], &params, key, key_len,
+                                            ct_hw, n, rec, n, &out_len, tag_hw,
+                                            16),
+                      CryptoErrAuth);
+
+            free(plain);
+            free(ct_soft);
+            free(ct_hw);
+            free(rec);
+        }
+    }
+
+    /* CTR 低字节回绕：末字节接近 0xFF，强迫 VAES 快路径走回退加计数 */
+    {
+        size_t n = 512u;
+        uint8_t *plain = (uint8_t *)malloc(n);
+        uint8_t *ct_soft = (uint8_t *)malloc(n);
+        uint8_t *ct_hw = (uint8_t *)malloc(n);
+        uint8_t wrap_iv[16];
+        CipherParams params;
+        size_t out_len = 0;
+        int rc;
+
+        CHECK(plain && ct_soft && ct_hw);
+        fill_pat(plain, n, 0x9a);
+        fill_pat(wrap_iv, 16, 0x01);
+        wrap_iv[15] = 0xf0;
+
+        crypto_cipher_params_init(&params);
+        params.mode = CipherModeCTR;
+        params.padding = PaddingNone;
+        params.iv = wrap_iv;
+        params.iv_len = 16;
+
+        cl_cpu_features_override(1, 0);
+        rc = crypto_cipher_encrypt(SymmetricAES128, &params, key, 16, plain, n,
+                                   ct_soft, n, &out_len, NULL, 0, NULL);
+        cl_cpu_features_override(0, 0);
+        CHECK_OK(rc);
+
+        rc = crypto_cipher_encrypt(SymmetricAES128, &params, key, 16, plain, n,
+                                   ct_hw, n, &out_len, NULL, 0, NULL);
+        CHECK_OK(rc);
+        CHECK_BUF(ct_soft, ct_hw, n);
+
+        free(plain);
+        free(ct_soft);
+        free(ct_hw);
+    }
+
+    cl_cpu_features_override(0, 0);
 }
