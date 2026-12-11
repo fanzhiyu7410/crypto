@@ -1,5 +1,6 @@
 #include "test_framework.h"
 #include "test_util.h"
+#include "common/cpu.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -325,6 +326,103 @@ TEST(stream, gcm_auth_fail)
     CHECK_ERR(crypto_cipher_final(ctx, NULL, 0, &written, tag, tag_len, NULL),
               CryptoErrAuth);
     crypto_cipher_free(ctx);
+}
+
+TEST(stream, gcm_large_hw_soft)
+{
+    static const size_t lens[] = { 256u, 512u, 768u, 1024u, 4096u, 65536u,
+                                   8192u + 17u };
+    static const SymmetricAlgorithm algos[] = { SymmetricAES128,
+                                                SymmetricAES256 };
+    uint8_t key[32], nonce[12], aad[32];
+    size_t ai, li;
+
+    fill_pattern(key, sizeof(key));
+    fill_pattern(nonce, sizeof(nonce));
+    fill_pattern(aad, sizeof(aad));
+
+    for (ai = 0; ai < sizeof(algos) / sizeof(algos[0]); ai++) {
+        size_t key_len = (algos[ai] == SymmetricAES256) ? 32u : 16u;
+
+        for (li = 0; li < sizeof(lens) / sizeof(lens[0]); li++) {
+            size_t n = lens[li];
+            uint8_t *plain = (uint8_t *)malloc(n);
+            uint8_t *ct_soft = (uint8_t *)malloc(n);
+            uint8_t *ct_hw = (uint8_t *)malloc(n);
+            uint8_t *rec = (uint8_t *)malloc(n);
+            uint8_t tag_soft[16], tag_hw[16];
+            CipherParams params;
+            CryptoCipher *ctx;
+            size_t off, written, total, tag_len;
+            int rc;
+
+            CHECK(plain && ct_soft && ct_hw && rec);
+            fill_pattern(plain, n);
+
+            crypto_cipher_params_init(&params);
+            params.mode = CipherModeGCM;
+            params.padding = PaddingNone;
+            params.iv = nonce;
+            params.iv_len = sizeof(nonce);
+
+            /* 软实现：一次性 AAD + 一次性 update */
+            cl_cpu_features_override(1, 0);
+            CHECK_OK(crypto_cipher_init(&ctx, algos[ai], &params, key, key_len,
+                                        1));
+            CHECK_OK(crypto_cipher_update_aad(ctx, aad, sizeof(aad)));
+            CHECK_OK(crypto_cipher_update(ctx, plain, n, ct_soft, n, &written));
+            CHECK_SIZE(written, n);
+            tag_len = sizeof(tag_soft);
+            CHECK_OK(crypto_cipher_final(ctx, NULL, 0, &written, tag_soft,
+                                         tag_len, &tag_len));
+            crypto_cipher_free(ctx);
+            cl_cpu_features_override(0, 0);
+
+            /* HW：故意切成 333B 片段，覆盖跨窗 prev 与尾部小步 */
+            CHECK_OK(crypto_cipher_init(&ctx, algos[ai], &params, key, key_len,
+                                        1));
+            CHECK_OK(crypto_cipher_update_aad(ctx, aad, sizeof(aad)));
+            total = 0;
+            off = 0;
+            while (off < n) {
+                size_t take = n - off;
+                /* 奇数长度切 333B；偶数长度整段，覆盖多窗 prev 融合 */
+                if ((li & 1u) != 0 && take > 333u)
+                    take = 333u;
+                rc = crypto_cipher_update(ctx, plain + off, take,
+                                          ct_hw + off, n - off, &written);
+                CHECK_OK(rc);
+                CHECK_SIZE(written, take);
+                total += written;
+                off += take;
+            }
+            CHECK_SIZE(total, n);
+            tag_len = sizeof(tag_hw);
+            CHECK_OK(crypto_cipher_final(ctx, NULL, 0, &written, tag_hw,
+                                         tag_len, &tag_len));
+            crypto_cipher_free(ctx);
+
+            CHECK_BUF(ct_soft, ct_hw, n);
+            CHECK_BUF(tag_soft, tag_hw, 16);
+
+            /* HW 解密并验签 */
+            CHECK_OK(crypto_cipher_init(&ctx, algos[ai], &params, key, key_len,
+                                        0));
+            CHECK_OK(crypto_cipher_update_aad(ctx, aad, sizeof(aad)));
+            CHECK_OK(crypto_cipher_update(ctx, ct_hw, n, rec, n, &written));
+            CHECK_SIZE(written, n);
+            CHECK_OK(crypto_cipher_final(ctx, NULL, 0, &written, tag_hw, 16,
+                                         NULL));
+            crypto_cipher_free(ctx);
+            CHECK_BUF(plain, rec, n);
+
+            free(plain);
+            free(ct_soft);
+            free(ct_hw);
+            free(rec);
+        }
+    }
+    cl_cpu_features_override(0, 0);
 }
 
 TEST(stream, free_without_final)
