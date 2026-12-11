@@ -885,14 +885,22 @@ TEST(symmetric, aes_hw_soft_large)
             CHECK_OK(rc);
             CHECK_BUF(plain, rec, n);
 
-            /* ---- ECB（只取整块长度） ---- */
+            /* ---- ECB / CBC（只取整块长度） ---- */
             {
+                static const CipherMode bmodes[] = { CipherModeECB,
+                                                     CipherModeCBC };
+                size_t bmi;
                 size_t en = n - (n % 16u);
 
-                if (en > 0) {
+                for (bmi = 0; bmi < sizeof(bmodes) / sizeof(bmodes[0]) && en > 0;
+                     bmi++) {
                     crypto_cipher_params_init(&params);
-                    params.mode = CipherModeECB;
+                    params.mode = bmodes[bmi];
                     params.padding = PaddingNone;
+                    if (bmodes[bmi] == CipherModeCBC) {
+                        params.iv = iv;
+                        params.iv_len = 16;
+                    }
 
                     cl_cpu_features_override(1, 0);
                     rc = crypto_cipher_encrypt(algos[ai], &params, key, key_len,
