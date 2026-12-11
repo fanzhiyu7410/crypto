@@ -55,7 +55,7 @@ cmake --build build --target bench_hw
 ./build/examples/bench_hw
 ```
 
-同机 OpenSSL 对照见 [`docs/openssl本机基准.md`](docs/openssl本机基准.md)。
+同机 OpenSSL × cryptolib 对照见 [`docs/本机基准.md`](docs/本机基准.md)。
 
 Windows + MinGW / Linux + GCC 均已验证。需要 OpenSSL 命令行工具用于交叉验证测试
 （测试会自动跳过不可用的互通用例）。
