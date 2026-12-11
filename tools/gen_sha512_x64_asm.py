@@ -193,8 +193,9 @@ def emit_function(e, name: str, vec: bool) -> None:
         e("    xorq %r9, %rdx")
         e("    addq %rdx, %rcx")
         e(f"    addq %rax, %{rd}")
-        e("    addq %rcx, %rax")
-        e(f"    movq %rax, %{rh}")
+        # new_a = T1 + (Sigma0+Maj)：用三操作数 lea 直接写入状态寄存器，
+        # 省掉一条 add+mov 中的 mov。
+        e(f"    leaq (%rax,%rcx), %{rh}")
         ra, rb, rc, rd, re, rf, rg, rh = rh, ra, rb, rc, rd, re, rf, rg
 
     assert (ra, rb, rc, rd, re, rf, rg, rh) == (A, B, C, D, E, F, G, H)
