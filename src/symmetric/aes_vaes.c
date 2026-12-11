@@ -150,6 +150,74 @@ void vaes_enc8_xor(const __m128i *rk, int nr, __m512i b0, __m512i b1,
         _mm512_xor_si512(b7, _mm512_loadu_si512((const void *)(in + 448))));
 }
 
+/*
+ * ECB 32 块：8×ZMM 轮主序，每轮只广播一次轮密钥。
+ * dec 以常量传入，内联后加解密各自只保留一条 AES 指令链。
+ */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((always_inline, target("avx512f,vaes")))
+static inline
+#elif defined(_MSC_VER)
+static __forceinline
+#else
+static inline
+#endif
+void vaes_ecb32(const __m128i *rk, int nr, const uint8_t *in, uint8_t *out,
+                const int dec)
+{
+    __m512i z[8];
+    __m512i k;
+    int r, i;
+
+    for (i = 0; i < 8; i++)
+        z[i] = _mm512_loadu_si512((const void *)(in + (size_t)i * 64u));
+    k = _mm512_broadcast_i32x4(rk[0]);
+    for (i = 0; i < 8; i++)
+        z[i] = _mm512_xor_si512(z[i], k);
+
+    for (r = 1; r < nr; r++) {
+        k = _mm512_broadcast_i32x4(rk[r]);
+        if (dec) {
+            for (i = 0; i < 8; i++)
+                z[i] = _mm512_aesdec_epi128(z[i], k);
+        } else {
+            for (i = 0; i < 8; i++)
+                z[i] = _mm512_aesenc_epi128(z[i], k);
+        }
+    }
+    k = _mm512_broadcast_i32x4(rk[nr]);
+    if (dec) {
+        for (i = 0; i < 8; i++)
+            z[i] = _mm512_aesdeclast_epi128(z[i], k);
+    } else {
+        for (i = 0; i < 8; i++)
+            z[i] = _mm512_aesenclast_epi128(z[i], k);
+    }
+    for (i = 0; i < 8; i++)
+        _mm512_storeu_si512((void *)(out + (size_t)i * 64u), z[i]);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,vaes")))
+#endif
+size_t cl_aes_vaes_ecb_blocks(const AesCtx *ctx, const uint8_t *in,
+                              uint8_t *out, size_t nblocks, int decrypt)
+{
+    const __m128i *rk;
+    size_t i = 0;
+
+    if (!cl_aes_vaes_available() || ctx == NULL || !aes_is_ni(ctx))
+        return 0;
+    rk = (const __m128i *)(const void *)(decrypt ? ctx->rk_dec : ctx->rk);
+    while (i + 32u <= nblocks) {
+        vaes_ecb32(rk, ctx->rounds, in, out, decrypt ? 1 : 0);
+        in += 512;
+        out += 512;
+        i += 32u;
+    }
+    return i;
+}
+
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx512f")))
 #endif
@@ -506,12 +574,13 @@ __m128i zmm_hsum_xor(__m512i x)
 }
 
 /*
- * Schoolbook：4×vpclmulqdq 得到 lo/hi/mid，XOR 进 ZMM 累加器。
- * 移位与水平归约推迟到整窗结束（GF(2) 线性），每 16/32 块只约化一次。
- * vpternlog 0x96 = a^b^c，把 mid 的两半和累加器合成一条指令。
+ * Karatsuba：3×vpclmulqdq 得到 lo/hi/中项积 k。
+ * k = (xl^xh)(hl^hh) = lo ^ hi ^ cross，故 cross = k ^ lo ^ hi；
+ * 这里只累加 k，窗末约化前再统一 XOR 回 lo/hi（GF(2) 线性）。
+ * xp = x 的两个 64 位半子异或后复制到两半，hp 由调用方按 H 预计算。
  */
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((always_inline, target("avx512f,vpclmulqdq")))
+__attribute__((always_inline, target("avx512f,avx512vl,vpclmulqdq")))
 static inline
 #elif defined(_MSC_VER)
 static __forceinline
@@ -521,14 +590,15 @@ static inline
 void ghash4_vpclmul_acc(__m512i x, __m512i h, __m512i *lo, __m512i *mi,
                         __m512i *hi)
 {
+    __m512i xp = _mm512_xor_si512(x, _mm512_shuffle_epi32(x, 0x4e));
+    __m512i hp = _mm512_xor_si512(h, _mm512_shuffle_epi32(h, 0x4e));
     __m512i t0 = _mm512_clmulepi64_epi128(x, h, 0x00);
     __m512i t1 = _mm512_clmulepi64_epi128(x, h, 0x11);
-    __m512i t2 = _mm512_clmulepi64_epi128(x, h, 0x01);
-    __m512i t3 = _mm512_clmulepi64_epi128(x, h, 0x10);
+    __m512i t2 = _mm512_clmulepi64_epi128(xp, hp, 0x00);
 
     *lo = _mm512_xor_si512(*lo, t0);
     *hi = _mm512_xor_si512(*hi, t1);
-    *mi = _mm512_ternarylogic_epi64(*mi, t2, t3, 0x96);
+    *mi = _mm512_xor_si512(*mi, t2);
 }
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -545,6 +615,8 @@ __m128i ghash_acc_reduce(__m512i lo, __m512i mi, __m512i hi)
     __m128i m = zmm_hsum_xor(mi);
     __m128i h = zmm_hsum_xor(hi);
 
+    /* Karatsuba：k = lo ^ hi ^ cross，故 cross = k ^ lo ^ hi */
+    m = _mm_xor_si128(m, _mm_xor_si128(l, h));
     l = _mm_xor_si128(l, _mm_slli_si128(m, 8));
     h = _mm_xor_si128(h, _mm_srli_si128(m, 8));
     return ghash_reduce(l, h);
@@ -1041,6 +1113,17 @@ int cl_aes_vaes_ctr_available(void)
 
 int cl_aes_vaes_gcm_available(void)
 {
+    return 0;
+}
+
+size_t cl_aes_vaes_ecb_blocks(const AesCtx *ctx, const uint8_t *in,
+                              uint8_t *out, size_t nblocks, int decrypt)
+{
+    (void)ctx;
+    (void)in;
+    (void)out;
+    (void)nblocks;
+    (void)decrypt;
     return 0;
 }
 

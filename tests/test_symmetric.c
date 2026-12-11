@@ -885,6 +885,46 @@ TEST(symmetric, aes_hw_soft_large)
             CHECK_OK(rc);
             CHECK_BUF(plain, rec, n);
 
+            /* ---- ECB（只取整块长度） ---- */
+            {
+                size_t en = n - (n % 16u);
+
+                if (en > 0) {
+                    crypto_cipher_params_init(&params);
+                    params.mode = CipherModeECB;
+                    params.padding = PaddingNone;
+
+                    cl_cpu_features_override(1, 0);
+                    rc = crypto_cipher_encrypt(algos[ai], &params, key, key_len,
+                                               plain, en, ct_soft, n, &out_len,
+                                               NULL, 0, NULL);
+                    cl_cpu_features_override(0, 0);
+                    CHECK_OK(rc);
+                    CHECK_SIZE(out_len, en);
+
+                    rc = crypto_cipher_encrypt(algos[ai], &params, key, key_len,
+                                               plain, en, ct_hw, n, &out_len,
+                                               NULL, 0, NULL);
+                    CHECK_OK(rc);
+                    CHECK_SIZE(out_len, en);
+                    CHECK_BUF(ct_soft, ct_hw, en);
+
+                    cl_cpu_features_override(1, 0);
+                    rc = crypto_cipher_decrypt(algos[ai], &params, key, key_len,
+                                               ct_hw, en, rec, n, &out_len,
+                                               NULL, 0);
+                    cl_cpu_features_override(0, 0);
+                    CHECK_OK(rc);
+                    CHECK_BUF(plain, rec, en);
+
+                    rc = crypto_cipher_decrypt(algos[ai], &params, key, key_len,
+                                               ct_soft, en, rec, n, &out_len,
+                                               NULL, 0);
+                    CHECK_OK(rc);
+                    CHECK_BUF(plain, rec, en);
+                }
+            }
+
             /* ---- GCM（含 AAD）---- */
             crypto_cipher_params_init(&params);
             params.mode = CipherModeGCM;

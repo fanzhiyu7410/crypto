@@ -327,6 +327,13 @@ static void aes_encrypt_blocks_ni(const AesCtx *ctx, const uint8_t *in,
     int rounds = ctx->rounds;
     size_t i = 0;
 
+#if defined(__x86_64__) || defined(_M_X64)
+    if (nblocks >= 32u) {
+        i = cl_aes_vaes_ecb_blocks(ctx, in, out, nblocks, 0);
+        in += i * 16u;
+        out += i * 16u;
+    }
+#endif
 #if defined(CL_AESNI_ECB_CBC_ASM)
     while (i + 8u <= nblocks) {
         cl_aesni_ecb_encrypt8(ctx->rk, rounds, in, out);
@@ -433,6 +440,13 @@ static void aes_decrypt_blocks_ni(const AesCtx *ctx, const uint8_t *in,
     int rounds = ctx->rounds;
     size_t i = 0;
 
+#if defined(__x86_64__) || defined(_M_X64)
+    if (nblocks >= 32u) {
+        i = cl_aes_vaes_ecb_blocks(ctx, in, out, nblocks, 1);
+        in += i * 16u;
+        out += i * 16u;
+    }
+#endif
 #if defined(CL_AESNI_ECB_CBC_ASM)
     while (i + 8u <= nblocks) {
         cl_aesni_ecb_decrypt8(ctx->rk_dec, rounds, in, out);
