@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Generate cryptolib SHA-512 x86-64 assembly (self-authored, BMI2 RORX)."""
+"""Generate cryptolib SHA-512 x86-64 assembly.
+
+两个变体共用同一套 80 轮标量轮函数（BMI2 RORX）：
+  cl_sha512_blocks_asm     标量消息调度
+  cl_sha512_blocks_avx512  AVX512VL 向量化消息调度（vprorq + vpternlogq）
+"""
 from pathlib import Path
 
 K = [
@@ -26,7 +31,7 @@ K = [
     0x4CC5D4BECB3E42B6, 0x597F299CFC657E2A, 0x5FCB6FAB3AD6FAEC, 0x6C44198C4A475817,
 ]
 
-# a..h in callee-saved regs
+# a..h 放在被调用者保存寄存器中
 A, B, C, D, E, F, G, H = (
     "r12", "r13", "r14", "r15", "rbx", "rbp", "rsi", "rdi"
 )
@@ -38,25 +43,15 @@ LOC_N = W_BYTES + 16
 FRAME = W_BYTES + 32
 
 
-def main() -> None:
-    out: list[str] = []
+def emit_function(e, name: str, vec: bool) -> None:
+    blk = f".Lblk_{name}"
+    done = f".Ldone_{name}"
+    tag = name
 
-    def e(s: str = "") -> None:
-        out.append(s)
-
-    e("/*")
-    e(" * cryptolib SHA-512 x86-64 block transform (self-authored).")
-    e(" * BMI2 RORX. Win64 (rcx,rdx,r8) / SysV (rdi,rsi,rdx).")
-    e(" * void cl_sha512_blocks_asm(uint64_t state[8], const uint8_t *data, size_t n);")
-    e(" */")
-    e("#if defined(__x86_64__) || defined(_M_X64)")
-    e("#if defined(__GNUC__) || defined(__clang__)")
-    e(".text")
-    e(".p2align 5")
     e("#if defined(_WIN64) || defined(__CYGWIN__)")
-    e(".globl cl_sha512_blocks_asm")
-    e(".def cl_sha512_blocks_asm; .scl 2; .type 32; .endef")
-    e("cl_sha512_blocks_asm:")
+    e(f".globl {name}")
+    e(f".def {name}; .scl 2; .type 32; .endef")
+    e(f"{name}:")
     e("    pushq %rbx")
     e("    pushq %rbp")
     e("    pushq %rsi")
@@ -70,16 +65,15 @@ def main() -> None:
     e(f"    movq %rdx, {LOC_DATA}(%rsp)")
     e(f"    movq %r8, {LOC_N}(%rsp)")
     e("#else")
-    e(".globl cl_sha512_blocks_asm")
-    e(".type cl_sha512_blocks_asm, @function")
-    e("cl_sha512_blocks_asm:")
+    e(f".globl {name}")
+    e(f".type {name}, @function")
+    e(f"{name}:")
     e("    pushq %rbx")
     e("    pushq %rbp")
     e("    pushq %r12")
     e("    pushq %r13")
     e("    pushq %r14")
     e("    pushq %r15")
-    # SysV: also need rsi/rdi for a..h mapping — push them too
     e("    pushq %rsi")
     e("    pushq %rdi")
     e(f"    subq ${FRAME}, %rsp")
@@ -88,15 +82,17 @@ def main() -> None:
     e(f"    movq %rdx, {LOC_N}(%rsp)")
     e("#endif")
     e(f"    cmpq $0, {LOC_N}(%rsp)")
-    e("    je .Lsha512_done")
+    e(f"    je {done}")
 
-    e(".Lsha512_block:")
+    e(f"{blk}:")
     e(f"    movq {LOC_DATA}(%rsp), %r8")
     for i in range(16):
         e(f"    movq {i * 8}(%r8), %rax")
         e("    bswapq %rax")
         e(f"    movq %rax, {i * 8}(%rsp)")
-    for i in range(16, 80):
+
+    def emit_w(i: int) -> None:
+        e(f"    /* W[{i}]，提前 16 轮调度 */")
         e(f"    movq {(i - 15) * 8}(%rsp), %rax")
         e("    rorxq $1, %rax, %rcx")
         e("    rorxq $8, %rax, %rdx")
@@ -114,6 +110,42 @@ def main() -> None:
         e("    addq %rcx, %rax")
         e(f"    movq %rax, {i * 8}(%rsp)")
 
+    def emit_w4(j: int) -> None:
+        """一次算 W[j..j+3]，四车道。
+
+        W[j+k] = W[j+k-16] + s0(W[j+k-15]) + W[j+k-7] + s1(W[j+k-2])
+        前 2 条的 s1 入参 W[j-2], W[j-1] 属上一组；后 2 条要用同组刚算出的
+        W[j], W[j+1]，因此 s1 拆成两段 xmm，s0 与求和用满 4 车道。
+        """
+        e(f"    /* W[{j}..{j + 3}]，四车道路向量调度 */")
+        e(f"    vmovdqu {(j - 16) * 8}(%rsp), %ymm0")   # W[j-16..j-13]
+        e(f"    vmovdqu {(j - 15) * 8}(%rsp), %ymm1")   # W[j-15..j-12] -> s0 入参
+        e(f"    vmovdqu {(j - 7) * 8}(%rsp), %ymm2")    # W[j-7..j-4]
+        e(f"    vmovdqu {(j - 2) * 8}(%rsp), %xmm3")    # W[j-2], W[j-1] -> s1a 入参
+        # s0 = ROTR1 ^ ROTR8 ^ SHR7（四车道）
+        e("    vprorq $1, %ymm1, %ymm4")
+        e("    vprorq $8, %ymm1, %ymm5")
+        e("    vpsrlq $7, %ymm1, %ymm1")
+        e("    vpternlogq $0x96, %ymm1, %ymm5, %ymm4")
+        # T = W[j-16] + W[j-7] + s0（四车道）
+        e("    vpaddq %ymm2, %ymm0, %ymm0")
+        e("    vpaddq %ymm4, %ymm0, %ymm0")
+        # 第一段 s1：得 W[j], W[j+1]
+        e("    vprorq $19, %xmm3, %xmm4")
+        e("    vprorq $61, %xmm3, %xmm5")
+        e("    vpsrlq $6, %xmm3, %xmm3")
+        e("    vpternlogq $0x96, %xmm3, %xmm5, %xmm4")
+        e("    vpaddq %xmm4, %xmm0, %xmm1")
+        e(f"    vmovdqu %xmm1, {j * 8}(%rsp)")
+        # 第二段 s1：入参换成刚得到的 W[j], W[j+1]
+        e("    vprorq $19, %xmm1, %xmm4")
+        e("    vprorq $61, %xmm1, %xmm5")
+        e("    vpsrlq $6, %xmm1, %xmm1")
+        e("    vpternlogq $0x96, %xmm1, %xmm5, %xmm4")
+        e("    vextracti128 $1, %ymm0, %xmm2")
+        e("    vpaddq %xmm4, %xmm2, %xmm2")
+        e(f"    vmovdqu %xmm2, {(j + 2) * 8}(%rsp)")
+
     e(f"    movq {LOC_STATE}(%rsp), %r8")
     e(f"    movq 0(%r8), %{A}")
     e(f"    movq 8(%r8), %{B}")
@@ -126,6 +158,13 @@ def main() -> None:
 
     ra, rb, rc, rd, re, rf, rg, rh = A, B, C, D, E, F, G, H
     for i in range(80):
+        if vec:
+            if (i & 3) == 0 and i + 19 <= 79:
+                emit_w4(i + 16)
+        else:
+            wfuture = i + 16
+            if 16 <= wfuture < 80:
+                emit_w(wfuture)
         e(f"    /* round {i} */")
         e(f"    rorxq $14, %{re}, %rax")
         e(f"    rorxq $18, %{re}, %rcx")
@@ -134,28 +173,24 @@ def main() -> None:
         e("    xorq %rdx, %rax")
         e(f"    movq %{re}, %rcx")
         e(f"    andq %{rf}, %rcx")
-        e(f"    movq %{re}, %rdx")
-        e("    notq %rdx")
-        e(f"    andq %{rg}, %rdx")
+        e(f"    andnq %{rg}, %{re}, %rdx")
         e("    xorq %rdx, %rcx")
+        e(f"    movq %{rh}, %r10")
+        e(f"    addq .Lsha512_k + {i * 8}(%rip), %r10")
+        e(f"    addq {i * 8}(%rsp), %r10")
+        e("    addq %r10, %rcx")
         e("    addq %rcx, %rax")
-        e(f"    addq %{rh}, %rax")
-        e(f"    movabsq $0x{K[i]:016X}, %rcx")
-        e("    addq %rcx, %rax")
-        e(f"    addq {i * 8}(%rsp), %rax")
         e(f"    rorxq $28, %{ra}, %rcx")
         e(f"    rorxq $34, %{ra}, %rdx")
         e(f"    rorxq $39, %{ra}, %r9")
         e("    xorq %rdx, %rcx")
         e("    xorq %r9, %rcx")
         e(f"    movq %{ra}, %rdx")
-        e(f"    andq %{rb}, %rdx")
+        e(f"    xorq %{rb}, %rdx")
+        e(f"    andq %{rc}, %rdx")
         e(f"    movq %{ra}, %r9")
-        e(f"    andq %{rc}, %r9")
-        e(f"    movq %{rb}, %r10")
-        e(f"    andq %{rc}, %r10")
+        e(f"    andq %{rb}, %r9")
         e("    xorq %r9, %rdx")
-        e("    xorq %r10, %rdx")
         e("    addq %rdx, %rcx")
         e(f"    addq %rax, %{rd}")
         e("    addq %rcx, %rax")
@@ -175,9 +210,11 @@ def main() -> None:
     e(f"    addq %{H}, 56(%r8)")
     e(f"    addq $128, {LOC_DATA}(%rsp)")
     e(f"    decq {LOC_N}(%rsp)")
-    e("    jnz .Lsha512_block")
+    e(f"    jnz {blk}")
 
-    e(".Lsha512_done:")
+    e(f"{done}:")
+    if vec:
+        e("    vzeroupper")
     e("#if defined(_WIN64) || defined(__CYGWIN__)")
     e(f"    addq ${FRAME}, %rsp")
     e("    popq %r15")
@@ -201,6 +238,36 @@ def main() -> None:
     e("    popq %rbx")
     e("    ret")
     e("#endif")
+    e("")
+
+
+def main() -> None:
+    out = []
+
+    def e(s: str = "") -> None:
+        out.append(s)
+
+    e("/*")
+    e(" * cryptolib SHA-512 x86-64 block transform (self-authored).")
+    e(" * BMI2 RORX 轮函数；AVX512VL 变体把消息调度向量化。")
+    e(" * Win64 (rcx,rdx,r8) / SysV (rdi,rsi,rdx).")
+    e(" * void cl_sha512_blocks_asm(uint64_t state[8], const uint8_t *data, size_t n);")
+    e(" * void cl_sha512_blocks_avx512(uint64_t state[8], const uint8_t *data, size_t n);")
+    e(" */")
+    e("#if defined(__x86_64__) || defined(_M_X64)")
+    e("#if defined(__GNUC__) || defined(__clang__)")
+    e(".section .rodata")
+    e(".p2align 3")
+    e(".Lsha512_k:")
+    for k in K:
+        e(f"    .quad 0x{k:016X}")
+    e(".text")
+    e(".p2align 5")
+
+    emit_function(e, "cl_sha512_blocks_asm", False)
+    e(".p2align 5")
+    emit_function(e, "cl_sha512_blocks_avx512", True)
+
     e("#endif /* GNUC */")
     e("#endif /* x86_64 */")
 

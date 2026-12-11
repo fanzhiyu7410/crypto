@@ -18,7 +18,7 @@ int main(void)
 {
     uint64_t a[16], b[16], m[16], rc[16], ra[16];
     uint64_t n0, rng = 0xC0FFEEULL;
-    int t, i, fails = 0;
+    int t, i, almost, fails = 0;
     const int N = 4096;
 
     if (!cl_mont_mul1024_adx_available()) {
@@ -35,27 +35,32 @@ int main(void)
         m[0] |= 1ULL;
         n0 = cl_mont_n0_u64(m[0]);
 
-        memset(rc, 0, sizeof(rc));
-        memset(ra, 0, sizeof(ra));
-        cl_mont_mul_u64(rc, a, b, m, 16, n0, 0);
-        cl_mont_mul1024_adx(ra, a, b, m, n0);
+        for (almost = 0; almost <= 1; almost++) {
+            memset(rc, 0, sizeof(rc));
+            memset(ra, 0, sizeof(ra));
+            cl_mont_mul_u64(rc, a, b, m, 16, n0, almost);
+            cl_mont_mul1024_adx(ra, a, b, m, n0, almost);
 
-        if (memcmp(rc, ra, sizeof(rc)) != 0) {
-            fails++;
-            printf("FAIL trial %d n0=%016llx\n", t, (unsigned long long)n0);
-            for (i = 0; i < 16; i++) {
-                if (rc[i] != ra[i])
-                    printf("  [%2d] C=%016llx ASM=%016llx\n", i,
-                           (unsigned long long)rc[i],
-                           (unsigned long long)ra[i]);
+            if (memcmp(rc, ra, sizeof(rc)) != 0) {
+                fails++;
+                printf("FAIL trial %d almost=%d n0=%016llx\n", t, almost,
+                       (unsigned long long)n0);
+                for (i = 0; i < 16; i++) {
+                    if (rc[i] != ra[i])
+                        printf("  [%2d] C=%016llx ASM=%016llx\n", i,
+                               (unsigned long long)rc[i],
+                               (unsigned long long)ra[i]);
+                }
+                if (fails >= 3)
+                    break;
             }
-            if (fails >= 3)
-                break;
         }
+        if (fails >= 3)
+            break;
     }
 
     if (fails == 0) {
-        printf("OK %d trials ASM≡C\n", N);
+        printf("OK %d trials x almost=0/1 ASM≡C\n", N);
         return 0;
     }
     printf("%d failures\n", fails);

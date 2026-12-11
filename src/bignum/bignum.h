@@ -27,8 +27,20 @@ int bn_is_zero(const Bn *a);
 int bn_is_one(const Bn *a);
 int bn_cmp(const Bn *a, const Bn *b);
 int bn_bitlen(const Bn *a);
-int bn_get_bit(const Bn *a, int bit);
 size_t bn_byte_len(const Bn *a);
+
+/* 标量乘热循环：避免每次取位都跨翻译单元调用 */
+static inline int bn_get_bit(const Bn *a, int bit)
+{
+    int limb;
+
+    if (bit < 0)
+        return 0;
+    limb = bit / 32;
+    if (limb >= a->n)
+        return 0;
+    return (int)((a->limb[limb] >> (bit & 31)) & 1u);
+}
 
 int bn_from_bytes(Bn *a, const uint8_t *buf, size_t len);
 int bn_to_bytes(const Bn *a, uint8_t *buf, size_t len);

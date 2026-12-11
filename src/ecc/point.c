@@ -445,7 +445,7 @@ int ecc_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve)
         ecc_point_set_infinity(r);
         return CryptoOK;
     }
-    if (!curve->g_win_ready)
+    if (!curve->g_win_ready && ecc_build_g_window((EccCurve *)curve) != 0)
         return CryptoErrInternal;
 
     rc = scalar_mul_with_tab(&acc_m, k, curve->g_win, curve);

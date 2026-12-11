@@ -33,8 +33,7 @@ static int finish_curve(EccCurve *c)
     mont_to(&c->mont_a, &c->a, &c->field_mont);
     c->a_is_minus3 = curve_a_is_minus3(c);
     c->g_win_ready = 0;
-    if (ecc_build_g_window(c) != 0)
-        return -1;
+    /* 快速曲线的大 comb 在首次固定基点乘时惰性构建，避免拖慢 keygen。 */
     return 0;
 }
 

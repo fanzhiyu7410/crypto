@@ -92,11 +92,16 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
         if (bn_is_zero(&k))
             continue;
 
-        rc = ecc_point_mul_g(&R, &k, curve);
+        if (fe256_curve_ok(curve)) {
+            rc = fe256_point_mul_g_xy(&rx, &ry, &k, curve);
+        } else {
+            rc = ecc_point_mul_g(&R, &k, curve);
+            if (rc == CryptoOK &&
+                ecc_point_to_affine(&rx, &ry, &R, curve) != CryptoOK)
+                rc = CryptoErrInternal;
+        }
         if (rc != CryptoOK)
             return rc;
-        if (ecc_point_to_affine(&rx, &ry, &R, curve) != CryptoOK)
-            return CryptoErrInternal;
         if (fe256_curve_ok(curve)) {
             if (fe256_reduce_to_order(&r, &rx, curve) != 0)
                 return CryptoErrInternal;
@@ -195,7 +200,10 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
         order_from(&u2, &u2m, curve);
     }
 
-    {
+    if (fe256_curve_ok(curve)) {
+        if (fe256_mul2_g_key(&sum, &u1, &u2, key, curve) != CryptoOK)
+            return CryptoErrAuth;
+    } else {
         EccPoint g;
 
         bn_copy(&g.x, &curve->gx);
@@ -243,8 +251,8 @@ int ecc_agree(const EccKey *my_private, const EccKey *peer_public,
         return CryptoErrSize;
 
     if (fe256_curve_ok(my_private->curve)) {
-        rc = fe256_point_mul_x(&x, &my_private->d, &peer_public->pub,
-                               my_private->curve);
+        rc = fe256_point_mul_x_key(&x, &my_private->d, peer_public,
+                                   my_private->curve);
         if (rc != CryptoOK)
             return rc;
     } else {

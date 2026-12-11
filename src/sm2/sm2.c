@@ -205,11 +205,16 @@ int sm2_sign(const EccKey *key,
         if (bn_is_zero(&k))
             continue;
 
-        rc = ecc_point_mul_g(&R, &k, curve);
+        if (fe256_curve_ok(curve)) {
+            rc = fe256_point_mul_g_xy(&rx, &ry, &k, curve);
+        } else {
+            rc = ecc_point_mul_g(&R, &k, curve);
+            if (rc == CryptoOK &&
+                ecc_point_to_affine(&rx, &ry, &R, curve) != CryptoOK)
+                rc = CryptoErrInternal;
+        }
         if (rc != CryptoOK)
             return rc;
-        if (ecc_point_to_affine(&rx, &ry, &R, curve) != CryptoOK)
-            return CryptoErrInternal;
 
         bn_add_mod(&r, &e, &rx, &curve->n);
         if (bn_is_zero(&r))
@@ -282,7 +287,11 @@ int sm2_verify(const EccKey *key,
     if (bn_is_zero(&t))
         return CryptoErrAuth;
 
-    {
+    if (fe256_curve_ok(curve)) {
+        rc = fe256_mul2_g_key(&sum, &s, &t, key, curve);
+        if (rc != CryptoOK)
+            return rc;
+    } else {
         EccPoint g;
 
         bn_copy(&g.x, &curve->gx);

@@ -23,7 +23,18 @@ void cl_mont_mul256_adx(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
 
 void cl_mont_mul1024_adx(uint64_t r[16], const uint64_t a[16],
                          const uint64_t b[16], const uint64_t m[16],
-                         uint64_t n0)
+                         uint64_t n0, int almost)
+{
+    (void)r;
+    (void)a;
+    (void)b;
+    (void)m;
+    (void)n0;
+}
+
+void cl_mont_mul2048_adx(uint64_t r[32], const uint64_t a[32],
+                         const uint64_t b[32], const uint64_t m[32],
+                         uint64_t n0, int almost)
 {
     (void)r;
     (void)a;
@@ -45,6 +56,11 @@ int cl_mont_mul256_adx_available(void)
 }
 
 int cl_mont_mul1024_adx_available(void)
+{
+    return cl_mont_mul256_adx_available();
+}
+
+int cl_mont_mul2048_adx_available(void)
 {
     return cl_mont_mul256_adx_available();
 }
@@ -109,8 +125,8 @@ static void cond_sub_u64_4(uint64_t r[4], const uint64_t t[5],
         r[i] = diff[i];
 }
 
-static void mont_mul4(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
-                      const uint64_t m[4], uint64_t n0)
+void cl_mont_mul4_c(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
+                    const uint64_t m[4], uint64_t n0)
 {
     uint64_t t[6];
     int i, j;
@@ -155,14 +171,16 @@ void cl_mont_mul256_u64(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
     if (cl_mont_mul256_adx_available())
         cl_mont_mul256_adx(r, a, b, m, n0);
     else
-        mont_mul4(r, a, b, m, n0);
+        cl_mont_mul4_c(r, a, b, m, n0);
 }
 
+#if !defined(__GNUC__) && !defined(__clang__)
 void cl_mont_sqr256_u64(uint64_t r[4], const uint64_t a[4], const uint64_t m[4],
                         uint64_t n0)
 {
     cl_mont_mul256_u64(r, a, a, m, n0);
 }
+#endif
 
 void cl_mont_mul256(uint32_t r[8], const uint32_t a[8], const uint32_t b[8],
                     const uint32_t m[8], uint64_t n0)
@@ -277,8 +295,12 @@ void cl_mont_mul_u64(uint64_t *r, const uint64_t *a, const uint64_t *b,
     if (r == NULL || a == NULL || b == NULL || m == NULL || nw <= 0 ||
         nw > CL_MONT_U64_MAX)
         return;
-    if (nw == 16 && !almost && cl_mont_mul1024_adx_available()) {
-        cl_mont_mul1024_adx(r, a, b, m, n0);
+    if (nw == 16 && cl_mont_mul1024_adx_available()) {
+        cl_mont_mul1024_adx(r, a, b, m, n0, almost);
+        return;
+    }
+    if (nw == 32 && cl_mont_mul2048_adx_available()) {
+        cl_mont_mul2048_adx(r, a, b, m, n0, almost);
         return;
     }
     mont_mul_u64_n_ex(r, a, b, m, nw, n0, almost);
@@ -319,7 +341,7 @@ void cl_mont_mul_u32_via64_m64(uint32_t *r, const uint32_t *a,
         B[i] = load_u64_le32(b + 2 * i);
     }
     if (nw == 16 && cl_mont_mul1024_adx_available())
-        cl_mont_mul1024_adx(R, A, B, m64, n0);
+        cl_mont_mul1024_adx(R, A, B, m64, n0, 0);
     else
         mont_mul_u64_n(R, A, B, m64, nw, n0);
     for (i = 0; i < nw; i++)

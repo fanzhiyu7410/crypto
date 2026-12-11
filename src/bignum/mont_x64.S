@@ -58,115 +58,90 @@ cl_mont_mul256_adx:
     movq %r8, 0x50(%rsp)
 #endif
 
-    xorq %rax, %rax
-    movq %rax, 0x00(%rsp)
-    movq %rax, 0x08(%rsp)
-    movq %rax, 0x10(%rsp)
-    movq %rax, 0x18(%rsp)
-    movq %rax, 0x20(%rsp)
+    xorq %r8, %r8
+    xorq %r9, %r9
+    xorq %r10, %r10
+    xorq %r11, %r11
+    xorq %r12, %r12
 
-    xorl %ebp, %ebp
-.Louter:
+    /* 四轮 CIOS。T0..T4 在 r8..r12 中轮转，轮间无拷贝。
+     * 宏参数依次为当前 t0,t1,t2,t3,t4；结束后 t0 槽复用为新 t4。 */
+.macro MONT256_ROUND t0, t1, t2, t3, t4
     movq 0x40(%rsp), %rax
-    movq (%rax,%rbp,8), %rdx      /* bi */
+    movq (%rax,%rbp,8), %rdx      /* bi；rbp 同时是轮次索引 */
+    addq $1, %rbp
     movq 0x38(%rsp), %rsi          /* ap */
 
-    movq 0x00(%rsp), %r8
-    movq 0x08(%rsp), %r9
-    movq 0x10(%rsp), %r10
-    movq 0x18(%rsp), %r11
-    movq 0x20(%rsp), %r12
-
     xorl %r15d, %r15d              /* CF=OF=0 */
-
-    /* t += a * bi */
     mulxq 0(%rsi), %rax, %rbx
-    adcxq %rax, %r8
-    adoxq %rbx, %r9
-
+    adcxq %rax, \t0
+    adoxq %rbx, \t1
     mulxq 8(%rsi), %rax, %rbx
-    adcxq %rax, %r9
-    adoxq %rbx, %r10
-
+    adcxq %rax, \t1
+    adoxq %rbx, \t2
     mulxq 16(%rsi), %rax, %rbx
-    adcxq %rax, %r10
-    adoxq %rbx, %r11
-
+    adcxq %rax, \t2
+    adoxq %rbx, \t3
     mulxq 24(%rsi), %rax, %rbx
-    adcxq %rax, %r11
-    adoxq %rbx, %r12
-
-    /* 收 CF/OF 到 t4：adcx/adox 后再 adc 合并 */
-    adcxq %r15, %r12
+    adcxq %rax, \t3
+    adoxq %rbx, \t4
+    adcxq %r15, \t4
     adoxq %r15, %r15
-    adcq %r15, %r12
+    adcq %r15, \t4
 
-    /* u = t0 * n0 */
     movq 0x50(%rsp), %rax
-    imulq %r8, %rax
+    imulq \t0, %rax
     movq %rax, %rdx
-    movq 0x48(%rsp), %rsi          /* mp */
+    movq 0x48(%rsp), %rsi
     xorl %r15d, %r15d
 
-    /* t += u * m */
     mulxq 0(%rsi), %rax, %rbx
-    adcxq %rax, %r8
-    adoxq %rbx, %r9
-
+    adcxq %rax, \t0
+    adoxq %rbx, \t1
     mulxq 8(%rsi), %rax, %rbx
-    adcxq %rax, %r9
-    adoxq %rbx, %r10
-
+    adcxq %rax, \t1
+    adoxq %rbx, \t2
     mulxq 16(%rsi), %rax, %rbx
-    adcxq %rax, %r10
-    adoxq %rbx, %r11
-
+    adcxq %rax, \t2
+    adoxq %rbx, \t3
     mulxq 24(%rsi), %rax, %rbx
-    adcxq %rax, %r11
-    adoxq %rbx, %r12
-
-    adcxq %r15, %r12
+    adcxq %rax, \t3
+    adoxq %rbx, \t4
+    adcxq %r15, \t4
     adoxq %r15, %r15
-    /* 右移：新 t3=r12，新 t4 = CF+OF */
-    movq %r9, 0x00(%rsp)
-    movq %r10, 0x08(%rsp)
-    movq %r11, 0x10(%rsp)
-    movq %r12, 0x18(%rsp)
     movq %r15, %rax
     adcq $0, %rax
-    movq %rax, 0x20(%rsp)
+    movq %rax, \t0                /* 新 t4；新 t0..t3 = 旧 t1..t4 */
+.endm
 
-    incl %ebp
-    cmpl $4, %ebp
-    jb .Louter
+    xorl %ebp, %ebp
+    MONT256_ROUND %r8, %r9, %r10, %r11, %r12
+    MONT256_ROUND %r9, %r10, %r11, %r12, %r8
+    MONT256_ROUND %r10, %r11, %r12, %r8, %r9
+    MONT256_ROUND %r11, %r12, %r8, %r9, %r10
 
     movq 0x48(%rsp), %rsi
-    movq 0x00(%rsp), %r8
-    movq 0x08(%rsp), %r9
-    movq 0x10(%rsp), %r10
-    movq 0x18(%rsp), %r11
-    movq 0x20(%rsp), %r12         /* t4：非 0 则必减 */
     movq 0x30(%rsp), %rdi
-    testq %r12, %r12
+    testq %r11, %r11
     jnz .Lforce_sub
-    movq %r8, %rax
+    movq %r12, %rax
     subq 0(%rsi), %rax
-    movq %r9, %rbx
+    movq %r8, %rbx
     sbbq 8(%rsi), %rbx
-    movq %r10, %rcx
+    movq %r9, %rcx
     sbbq 16(%rsi), %rcx
-    movq %r11, %rdx
+    movq %r10, %rdx
     sbbq 24(%rsi), %rdx
     jc .Lstore_raw                 /* CF=1 → T < m */
     jmp .Lstore_diff
 .Lforce_sub:
-    movq %r8, %rax
+    movq %r12, %rax
     subq 0(%rsi), %rax
-    movq %r9, %rbx
+    movq %r8, %rbx
     sbbq 8(%rsi), %rbx
-    movq %r10, %rcx
+    movq %r9, %rcx
     sbbq 16(%rsi), %rcx
-    movq %r11, %rdx
+    movq %r10, %rdx
     sbbq 24(%rsi), %rdx
 .Lstore_diff:
     movq %rax, 0(%rdi)
@@ -175,10 +150,10 @@ cl_mont_mul256_adx:
     movq %rdx, 24(%rdi)
     jmp .Lret
 .Lstore_raw:
-    movq %r8, 0(%rdi)
-    movq %r9, 8(%rdi)
-    movq %r10, 16(%rdi)
-    movq %r11, 24(%rdi)
+    movq %r12, 0(%rdi)
+    movq %r8, 8(%rdi)
+    movq %r9, 16(%rdi)
+    movq %r10, 24(%rdi)
 
 .Lret:
 #if defined(_WIN64) || defined(__CYGWIN__)

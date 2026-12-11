@@ -234,6 +234,8 @@ void crypto_key_free(CryptoKey *key)
 {
     if (key == NULL)
         return;
+    if (key->kind == KeyKindEcc)
+        ecc_key_clear(&key->u.ecc);
     cl_secure_zero(key, sizeof(*key));
     free(key);
 }

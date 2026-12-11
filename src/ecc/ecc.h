@@ -33,6 +33,8 @@ typedef struct {
     Bn d;
     EccPoint pub;
     int has_private;
+    /* fe256 公钥的不可变 comb 表；由 fe256.c 管理，其他曲线为 NULL */
+    void *fe_comb;
 } EccKey;
 
 const EccCurve *ecc_curve_by_algorithm(AsymmetricAlgorithm algorithm);

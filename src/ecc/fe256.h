@@ -13,9 +13,17 @@ int fe256_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
 int fe256_point_mul_x(Bn *x_out, const Bn *k, const EccPoint *p,
                       const EccCurve *curve);
 int fe256_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve);
+/* 直接完成 fe256 仿射化，避免退回通用 32 位域求逆 */
+int fe256_point_mul_g_xy(Bn *x, Bn *y, const Bn *k, const EccCurve *curve);
 int fe256_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
                      const Bn *k2, const EccPoint *p2, const EccCurve *curve);
 int fe256_build_g_window(const EccCurve *curve);
+void fe256_key_clear(EccKey *key);
+/* 复用 peer 公钥 comb 的 ECDH/验签热路径 */
+int fe256_point_mul_x_key(Bn *x_out, const Bn *k, const EccKey *peer,
+                          const EccCurve *curve);
+int fe256_mul2_g_key(EccPoint *r, const Bn *k1, const Bn *k2,
+                     const EccKey *peer, const EccCurve *curve);
 
 /* 阶 n 上：r = a^{-1} mod n（普通域）；失败返回 -1 */
 int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve);
