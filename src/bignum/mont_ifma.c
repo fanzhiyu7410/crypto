@@ -296,6 +296,14 @@ static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
                             const uint64_t b2[CL_IFMA_LIMBS],
                             const uint64_t m2[CL_IFMA_LIMBS], uint64_t n02)
 {
+    /*
+     * 双流 IFMA 模乘（radix 2^52, 20 肢）—— u 提前一轮计算优化。
+     *
+     * 每轮末尾用上一轮处理后的 new_x0[0] 直接算出下一轮的 u：
+     *   new_x0[0] = (x0_prev[1] + hx0_prev[0] + q) & MASK52  ← 已经在 valign+add 后就位
+     *   u_{i+1}   = ((new_x0[0] + a[0]*b_{i+1} & MASK52) & MASK52) * n0 & MASK52
+     * 省掉每轮串行链里的 "取 low → imul → broadcast" 9 拍。
+     */
     const __m512i zero = _mm512_setzero_si512();
     const __m512i a0 = _mm512_loadu_si512((const void *)a1);
     const __m512i a1v = _mm512_loadu_si512((const void *)(a1 + 8));
@@ -311,38 +319,40 @@ static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
     const __m512i q2 = _mm512_maskz_loadu_epi64(0x0F, (const void *)(m2 + 16));
     uint64_t t1[IFMA_NP];
     uint64_t t2[IFMA_NP];
-    uint64_t mm1 = m1[0];
-    uint64_t mm2 = m2[0];
+    const uint64_t mm1 = m1[0];
+    const uint64_t mm2 = m2[0];
+    const uint64_t a0_p = a1[0];
+    const uint64_t a0_q = a2[0];
     __m512i x0 = zero, x1 = zero, x2 = zero;
     __m512i y0 = zero, y1 = zero, y2 = zero;
-    int i;
+    __m512i uv1_next, uv2_next;
 
-    for (i = 0; i < IFMA_NL; i++) {
-        __m512i bv1 = _mm512_set1_epi64((long long)b1[i]);
-        __m512i bv2 = _mm512_set1_epi64((long long)b2[i]);
-        __m512i hx0 = zero, hx1 = zero, hx2 = zero;
-        __m512i hy0 = zero, hy1 = zero, hy2 = zero;
+    /* ---------- 第一轮 (i=0)：正常现算 u_0，末尾提前算 u_1 ---------- */
+    {
+        __m512i bv1 = _mm512_set1_epi64((long long)b1[0]);
+        __m512i bv2 = _mm512_set1_epi64((long long)b2[0]);
+        __m512i hx0, hx1, hx2, hy0, hy1, hy2;
         uint64_t low1, low2, u1, u2, qq1, qq2;
         __m512i uv1, uv2, s0, s1, s2;
 
+        hx0 = _mm512_madd52hi_epu64(zero, a0, bv1);
+        hx1 = _mm512_madd52hi_epu64(zero, a1v, bv1);
+        hx2 = _mm512_madd52hi_epu64(zero, a2v, bv1);
         x0 = _mm512_madd52lo_epu64(x0, a0, bv1);
         x1 = _mm512_madd52lo_epu64(x1, a1v, bv1);
         x2 = _mm512_madd52lo_epu64(x2, a2v, bv1);
-        hx0 = _mm512_madd52hi_epu64(hx0, a0, bv1);
-        hx1 = _mm512_madd52hi_epu64(hx1, a1v, bv1);
-        hx2 = _mm512_madd52hi_epu64(hx2, a2v, bv1);
 
+        hy0 = _mm512_madd52hi_epu64(zero, b0, bv2);
+        hy1 = _mm512_madd52hi_epu64(zero, b1v, bv2);
+        hy2 = _mm512_madd52hi_epu64(zero, b2v, bv2);
         y0 = _mm512_madd52lo_epu64(y0, b0, bv2);
         y1 = _mm512_madd52lo_epu64(y1, b1v, bv2);
         y2 = _mm512_madd52lo_epu64(y2, b2v, bv2);
-        hy0 = _mm512_madd52hi_epu64(hy0, b0, bv2);
-        hy1 = _mm512_madd52hi_epu64(hy1, b1v, bv2);
-        hy2 = _mm512_madd52hi_epu64(hy2, b2v, bv2);
 
         low1 = (uint64_t)_mm_cvtsi128_si64(_mm512_castsi512_si128(x0));
         low2 = (uint64_t)_mm_cvtsi128_si64(_mm512_castsi512_si128(y0));
-        u1 = ((low1 & IFMA_MASK52) * n01) & IFMA_MASK52;
-        u2 = ((low2 & IFMA_MASK52) * n02) & IFMA_MASK52;
+        u1 = (low1 & IFMA_MASK52) * n01 & IFMA_MASK52;
+        u2 = (low2 & IFMA_MASK52) * n02 & IFMA_MASK52;
         uv1 = _mm512_set1_epi64((long long)u1);
         uv2 = _mm512_set1_epi64((long long)u2);
 
@@ -378,6 +388,115 @@ static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
                               _mm512_maskz_set1_epi64(0x01, (long long)qq2));
         y1 = _mm512_add_epi64(s1, hy1);
         y2 = _mm512_add_epi64(s2, hy2);
+
+        /* ★ 提前算 u_1：本轮处理后的 x0[0] 就是 next_T[0] 减去 a[0]*b[1] */
+        {
+            uint64_t next_T0_p = ((uint64_t)_mm_cvtsi128_si64(
+                                     _mm512_castsi512_si128(x0)) +
+                                  ((a0_p * b1[1]) & IFMA_MASK52)) &
+                                 IFMA_MASK52;
+            uv1_next = _mm512_set1_epi64(
+                (long long)(next_T0_p * n01 & IFMA_MASK52));
+
+            uint64_t next_T0_q = ((uint64_t)_mm_cvtsi128_si64(
+                                     _mm512_castsi512_si128(y0)) +
+                                  ((a0_q * b2[1]) & IFMA_MASK52)) &
+                                 IFMA_MASK52;
+            uv2_next = _mm512_set1_epi64(
+                (long long)(next_T0_q * n02 & IFMA_MASK52));
+        }
+    }
+
+    /* ---------- 后续轮 i = 1..19：用预存的 u_i，末尾提前算 u_{i+1} ---------- */
+    {
+        int i;
+        for (i = 1; i < IFMA_NL; i++) {
+            __m512i bv1 = _mm512_set1_epi64((long long)b1[i]);
+            __m512i bv2 = _mm512_set1_epi64((long long)b2[i]);
+            __m512i hx0, hx1, hx2, hy0, hy1, hy2;
+            uint64_t low1, low2, u1, u2, qq1, qq2;
+            uint64_t a0b_next_p, a0b_next_q;
+            __m512i s0, s1, s2;
+
+            u1 = (uint64_t)_mm_cvtsi128_si64(
+                _mm512_castsi512_si128(uv1_next));
+            u2 = (uint64_t)_mm_cvtsi128_si64(
+                _mm512_castsi512_si128(uv2_next));
+
+            /* ★ 提前算 a0*b_{i+1} —— load+imul 可以和前面的 IFMA 链并行 */
+            a0b_next_p = (i + 1 < IFMA_NL)
+                          ? (a0_p * b1[i + 1]) & IFMA_MASK52 : 0;
+            a0b_next_q = (i + 1 < IFMA_NL)
+                          ? (a0_q * b2[i + 1]) & IFMA_MASK52 : 0;
+
+            hx0 = _mm512_madd52hi_epu64(zero, a0, bv1);
+            hx1 = _mm512_madd52hi_epu64(zero, a1v, bv1);
+            hx2 = _mm512_madd52hi_epu64(zero, a2v, bv1);
+            x0 = _mm512_madd52lo_epu64(x0, a0, bv1);
+            x1 = _mm512_madd52lo_epu64(x1, a1v, bv1);
+            x2 = _mm512_madd52lo_epu64(x2, a2v, bv1);
+
+            hy0 = _mm512_madd52hi_epu64(zero, b0, bv2);
+            hy1 = _mm512_madd52hi_epu64(zero, b1v, bv2);
+            hy2 = _mm512_madd52hi_epu64(zero, b2v, bv2);
+            y0 = _mm512_madd52lo_epu64(y0, b0, bv2);
+            y1 = _mm512_madd52lo_epu64(y1, b1v, bv2);
+            y2 = _mm512_madd52lo_epu64(y2, b2v, bv2);
+
+            low1 = (uint64_t)_mm_cvtsi128_si64(_mm512_castsi512_si128(x0));
+            low2 = (uint64_t)_mm_cvtsi128_si64(_mm512_castsi512_si128(y0));
+
+            x0 = _mm512_madd52lo_epu64(x0, p0, uv1_next);
+            x1 = _mm512_madd52lo_epu64(x1, p1, uv1_next);
+            x2 = _mm512_madd52lo_epu64(x2, p2, uv1_next);
+            hx0 = _mm512_madd52hi_epu64(hx0, p0, uv1_next);
+            hx1 = _mm512_madd52hi_epu64(hx1, p1, uv1_next);
+            hx2 = _mm512_madd52hi_epu64(hx2, p2, uv1_next);
+
+            y0 = _mm512_madd52lo_epu64(y0, q0, uv2_next);
+            y1 = _mm512_madd52lo_epu64(y1, q1, uv2_next);
+            y2 = _mm512_madd52lo_epu64(y2, q2, uv2_next);
+            hy0 = _mm512_madd52hi_epu64(hy0, q0, uv2_next);
+            hy1 = _mm512_madd52hi_epu64(hy1, q1, uv2_next);
+            hy2 = _mm512_madd52hi_epu64(hy2, q2, uv2_next);
+
+            qq1 = (low1 + ((u1 * mm1) & IFMA_MASK52)) >> 52;
+            qq2 = (low2 + ((u2 * mm2) & IFMA_MASK52)) >> 52;
+
+            s0 = _mm512_alignr_epi64(x1, x0, 1);
+            s1 = _mm512_alignr_epi64(x2, x1, 1);
+            s2 = _mm512_alignr_epi64(zero, x2, 1);
+            x0 = _mm512_add_epi64(_mm512_add_epi64(s0, hx0),
+                                  _mm512_maskz_set1_epi64(
+                                      0x01, (long long)qq1));
+            x1 = _mm512_add_epi64(s1, hx1);
+            x2 = _mm512_add_epi64(s2, hx2);
+
+            s0 = _mm512_alignr_epi64(y1, y0, 1);
+            s1 = _mm512_alignr_epi64(y2, y1, 1);
+            s2 = _mm512_alignr_epi64(zero, y2, 1);
+            y0 = _mm512_add_epi64(_mm512_add_epi64(s0, hy0),
+                                  _mm512_maskz_set1_epi64(
+                                      0x01, (long long)qq2));
+            y1 = _mm512_add_epi64(s1, hy1);
+            y2 = _mm512_add_epi64(s2, hy2);
+
+            if (i + 1 < IFMA_NL) {
+                uint64_t next_T0_p = ((uint64_t)_mm_cvtsi128_si64(
+                                         _mm512_castsi512_si128(x0)) +
+                                      a0b_next_p) &
+                                     IFMA_MASK52;
+                uv1_next = _mm512_set1_epi64(
+                    (long long)(next_T0_p * n01 & IFMA_MASK52));
+
+                uint64_t next_T0_q = ((uint64_t)_mm_cvtsi128_si64(
+                                         _mm512_castsi512_si128(y0)) +
+                                      a0b_next_q) &
+                                     IFMA_MASK52;
+                uv2_next = _mm512_set1_epi64(
+                    (long long)(next_T0_q * n02 & IFMA_MASK52));
+            }
+        }
     }
     _mm512_storeu_si512((void *)t1, x0);
     _mm512_storeu_si512((void *)(t1 + 8), x1);
