@@ -49,6 +49,11 @@ if(CRYPTOLIB_ASM_SOURCES)
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_adx.c"
         PROPERTIES COMPILE_OPTIONS "-mbmi2;-madx")
+    # fe51 模乘/平方走 MULX；fe64 的 121665 乘也走 MULX
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/curve25519.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/x25519_fe64.c"
+        PROPERTIES COMPILE_OPTIONS "-mbmi2;-madx")
 endif()
 
 add_library(cryptolib::cryptolib ALIAS cryptolib)

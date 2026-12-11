@@ -2,8 +2,7 @@
 
 与 cryptolib **同一测量口径**：固定 **块大小**，计时圈内连续加密/摘要/签名，直到墙钟 **≥ min_sec**（默认 3s）。  
 对齐 `openssl speed -elapsed -seconds`；**勿**与未加 `-elapsed` 的 CPU-time 口径混比。  
-非对称：双方均按 `min_sec` 墙钟循环（旧版固定 20 ops 会放大 OpenSSL 短时睿频，且易被整机负载污染）。  
-SM2 KAP 仅 cryptolib（上游 OpenSSL 无 GM/T KAP API）。
+非对称：双方均按 `min_sec` 墙钟循环。SM2 KAP 仅 cryptolib。
 
 ## 环境
 
@@ -11,12 +10,12 @@ SM2 KAP 仅 cryptolib（上游 OpenSSL 无 GM/T KAP API）。
 | --- | --- |
 | 日期 | 2026-12-11 |
 | OpenSSL | 3.5.9（`bench_openssl`） |
-| cryptolib | **Release**，`bench_hw`（含 IFMA 提前算优化） |
+| cryptolib | **Release**，`bench_hw` |
 | 口径 | **bulk=64 MiB，min_sec=3.0**（同次成对；非对称同 min_sec） |
 | CPU 特征 | AES-NI / SHA-NI / PCLMUL / VAES / AVX512 / VPCLMUL / BMI2 / ADX / IFMA |
 | OS | Windows 10（win32 10.0.26300） |
 | 原始输出 | `build/bench_openssl_out.txt`、`build/bench_out.txt` |
-| cryptolib 加速要点 | AES VAES+VPCLMUL；SM3/SM4 asm；RSA 1024 IFMA（u/q 提前算）；Fe256；fe51 |
+| cryptolib 加速要点 | AES VAES+VPCLMUL（GCM H^32 + 512B fuse）；SHA-512 BMI2+AVX512 调度；SM3/SM4 asm；RSA IFMA；Ed25519 32×8 comb；X25519 fe64 加法链求逆 + 阶梯汇编 |
 
 ## 对照方法
 
@@ -24,14 +23,11 @@ SM2 KAP 仅 cryptolib（上游 OpenSSL 无 GM/T KAP API）。
 | --- | --- | --- |
 | 工具 | `bench_openssl.exe` | `bench_hw.exe` |
 | 参数 | `67108864 3` | 同左 |
-| 对称 / 摘要 | 连续 Update ≥min_sec | 同 |
-| 非对称 | sign/verify/agree ≥min_sec | 同 |
 
 ```powershell
-# 务必空载（勿与 HandBrake 等抢 CPU）；AVX512-IFMA 路径对争用更敏感
+# 务必空载
 Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 .\tools\bench_pair.ps1
-# 跑完后务必更新本文件
 ```
 
 ---
@@ -39,8 +35,8 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 ## 抖动说明（必读）
 
 1. **只信同次成对倍数**；绝对值随睿频/温度波动。
-2. **必须空载**：整机半速时 cryptolib IFMA 可被拖到 ~2000 ops/s，而 OpenSSL 标量路径掉得少，比值可虚高到 ~2×。
-3. **禁止短 burst**：固定 20 次 RSA 会让 OpenSSL 吃短时睿频（约 +10%），cryptolib 几乎不变。现双方均 ≥min_sec。
+2. **必须空载**：IFMA 对 CPU 争用敏感，短 burst 也会偏向 OpenSSL。
+3. 非对称与摘要/对称一样按 `min_sec` 墙钟计时。
 
 ---
 
@@ -50,28 +46,28 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | 墙钟 | MiB/s | iters |
 | --- | ---: | ---: | ---: |
-| SHA-256 | 3.014s | **1614.0** | 76 |
-| SHA-512 | 3.079s | **790.0** | 38 |
-| SM3 | 3.219s | **198.8** | 10 |
-| HMAC-SHA256 | 3.016s | **1655.1** | 78 |
-| AES-128-ECB | 3.001s | **5864.7** | 275 |
-| AES-128-CBC | 3.001s | **1941.0** | 91 |
-| AES-128-CTR | 3.005s | **6899.5** | 324 |
-| AES-128-GCM | 3.004s | **7541.7** | 354 |
-| AES-256-GCM | 3.004s | **7990.6** | 375 |
-| SM4-CBC | 3.247s | **118.2** | 6 |
-| SM4-CTR | 3.025s | **126.9** | 6 |
+| SHA-256 | 3.009s | **1489.0** | 70 |
+| SHA-512 | 3.032s | **696.5** | 33 |
+| SM3 | 3.331s | **172.9** | 9 |
+| HMAC-SHA256 | 3.036s | **1538.7** | 73 |
+| AES-128-ECB | 3.008s | **5233.7** | 246 |
+| AES-128-CBC | 3.028s | **1838.6** | 87 |
+| AES-128-CTR | 3.012s | **4994.1** | 235 |
+| AES-128-GCM | 3.006s | **5513.9** | 259 |
+| AES-256-GCM | 3.001s | **5503.0** | 258 |
+| SM4-CBC | 3.401s | **112.9** | 6 |
+| SM4-CTR | 3.300s | **116.4** | 6 |
 
-### 非对称（ops/s，≥3s 墙钟）
+### 非对称（ops/s）
 
 | 项目 | keygen | sign / agree | verify |
 | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 16.3 | sign **4065.3** | **56993.1** |
-| ECDSA P-256 | 5211.0 | sign **44223.2** | **16858.5** |
-| SM2 sign | 2066.5 | sign **2816.2** | **3237.2** |
-| Ed25519 | 12062.7 | sign **30298.2** | **10321.5** |
-| ECDH P-256 | — | agree **10091.7** | — |
-| X25519 | — | agree **17206.5** | — |
+| RSA-2048 PKCS1v15 | 18.9 | sign **3167.6** | **48838.4** |
+| ECDSA P-256 | 4478.3 | sign **35039.9** | **13787.3** |
+| SM2 sign | 1740.0 | sign **2448.2** | **2606.8** |
+| Ed25519 | 6502.0 | sign **24721.1** | **9164.6** |
+| ECDH P-256 | — | agree **8750.2** | — |
+| X25519 | — | agree **15536.8** | — |
 | SM2 KAP | — | unavailable | — |
 
 ---
@@ -82,30 +78,30 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | 路径 | 墙钟 | MiB/s | iters |
 | --- | --- | ---: | ---: | ---: |
-| SHA-256 | SHA-NI | 3.040s | **1663.3** | 79 |
-| SHA-512 | BMI2 | 3.049s | **545.7** | 26 |
-| SM3 | BMI2 | 3.003s | **277.0** | 13 |
-| HMAC-SHA256 | SHA-NI | 3.023s | **1651.3** | 78 |
-| AES-128-ECB | AES-NI | 3.001s | **6654.4** | 312 |
-| AES-128-CBC | AES-NI | 3.020s | **1886.0** | 89 |
-| AES-128-CTR | VAES | 3.003s | **5094.1** | 239 |
-| AES-128-GCM | VAES+VPCLMUL | 3.011s | **4888.6** | 230 |
-| AES-256-GCM | VAES+VPCLMUL | 3.003s | **4177.7** | 196 |
-| SM4-CBC | x64 T | 3.261s | **157.0** | 8 |
-| SM4-CTR | x64 T | 3.176s | **342.6** | 17 |
-| SM4-GCM | x64 T | 3.034s | **316.4** | 15 |
+| SHA-256 | SHA-NI | 3.024s | **1502.5** | 71 |
+| SHA-512 | BMI2 | 3.073s | **604.0** | 29 |
+| SM3 | BMI2 | 3.013s | **254.9** | 12 |
+| HMAC-SHA256 | SHA-NI | 3.016s | **1548.9** | 73 |
+| AES-128-ECB | AES-NI | 3.010s | **4868.8** | 229 |
+| AES-128-CBC | AES-NI | 3.014s | **1762.3** | 83 |
+| AES-128-CTR | VAES | 3.001s | **3689.0** | 173 |
+| AES-128-GCM | VAES+VPCLMUL | 3.003s | **4113.6** | 193 |
+| AES-256-GCM | VAES+VPCLMUL | 3.004s | **3579.8** | 168 |
+| SM4-CBC | x64 T | 3.034s | **147.6** | 7 |
+| SM4-CTR | x64 T | 3.221s | **278.1** | 14 |
+| SM4-GCM | x64 T | 3.102s | **288.9** | 14 |
 
-### 非对称（ops/s，≥3s 墙钟）
+### 非对称（ops/s）
 
 | 项目 | keygen | sign / agree | verify |
 | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 38.5 | sign **3877.1** | **57734.0** |
-| ECDSA P-256 | 342.1 | sign **37231.2** | **29763.3** |
-| SM2 sign | 435.8 | sign **22558.0** | **33191.9** |
-| Ed25519 | 15337.4 | sign **19128.0** | **9641.7** |
-| ECDH P-256 | — | agree **27480.1** | — |
-| X25519 | — | agree **12472.1** | — |
-| SM2 KAP | — | exchange **1429.9** | — |
+| RSA-2048 PKCS1v15 | 42.6 | sign **3340.1** | **54772.6** |
+| ECDSA P-256 | 296.7 | sign **31815.1** | **25821.7** |
+| SM2 sign | 343.6 | sign **19931.5** | **27939.0** |
+| Ed25519 | 6485.1 | sign **42386.5** | **12110.8** |
+| ECDH P-256 | — | agree **23231.1** | — |
+| X25519 | — | agree **13869.4** | — |
+| SM2 KAP | — | exchange **1290.8** | — |
 
 ---
 
@@ -113,10 +109,10 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | OpenSSL | cryptolib software | cryptolib 加速 |
 | --- | ---: | ---: | ---: |
-| SHA-256 | 1614.0 | 283.5 | SHA-NI **1663.3** |
-| SHA-512 | **790.0** | 471.0 | BMI2 545.7 |
-| SM3 | 198.8 | 189.5 | BMI2 **277.0** |
-| HMAC-SHA256 | **1655.1** | 281.8 | SHA-NI 1651.3 |
+| SHA-256 | 1489.0 | 263.6 | SHA-NI **1502.5** |
+| SHA-512 | **696.5** | 421.9 | BMI2 604.0 |
+| SM3 | 172.9 | 178.4 | BMI2 **254.9** |
+| HMAC-SHA256 | 1538.7 | 266.0 | SHA-NI **1548.9** |
 
 ---
 
@@ -124,13 +120,13 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | OpenSSL | cryptolib 加速 | 约差 |
 | --- | ---: | ---: | --- |
-| AES-128-ECB | 5864.7 | **6654.4** | 超 OpenSSL |
-| AES-128-CBC | **1941.0** | 1886.0 | ~1.03× |
-| AES-128-CTR | **6899.5** | 5094.1 | ~1.35× |
-| AES-128-GCM | **7541.7** | 4888.6 | ~1.54× |
-| AES-256-GCM | **7990.6** | 4177.7 | ~1.91× |
-| SM4-CBC | 118.2 | **157.0** | 超 OpenSSL |
-| SM4-CTR | 126.9 | **342.6** | 超 OpenSSL |
+| AES-128-ECB | **5233.7** | 4868.8 | ~1.07× |
+| AES-128-CBC | **1838.6** | 1762.3 | ~1.04× |
+| AES-128-CTR | **4994.1** | 3689.0 | ~1.35× |
+| AES-128-GCM | **5513.9** | 4113.6 | ~1.34× |
+| AES-256-GCM | **5503.0** | 3579.8 | ~1.54× |
+| SM4-CBC | 112.9 | **147.6** | 超 OpenSSL |
+| SM4-CTR | 116.4 | **278.1** | 超 OpenSSL |
 
 ---
 
@@ -138,23 +134,25 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | 指标 | OpenSSL | cryptolib | 约差 |
 | --- | --- | ---: | ---: | --- |
-| RSA-2048 | sign | **4065.3** | 3877.1 | ~1.05× |
-| RSA-2048 | verify | 56993.1 | **57734.0** | 超 OpenSSL |
-| ECDSA P-256 | sign | **44223.2** | 37231.2 | ~1.19× |
-| ECDSA P-256 | verify | 16858.5 | **29763.3** | 超 OpenSSL ~1.77× |
-| SM2 | sign | 2816.2 | **22558.0** | 超 OpenSSL |
-| SM2 | verify | 3237.2 | **33191.9** | 超 OpenSSL |
-| Ed25519 | sign | **30298.2** | 19128.0 | ~1.58× |
-| Ed25519 | verify | **10321.5** | 9641.7 | ~1.07× |
-| ECDH P-256 | agree | 10091.7 | **27480.1** | 超 OpenSSL ~2.72× |
-| X25519 | agree | **17206.5** | 12472.1 | ~1.38× |
-| SM2 KAP | exchange | — | **1429.9** | 仅 cryptolib |
+| RSA-2048 | sign | 3167.6 | **3340.1** | 超 OpenSSL |
+| RSA-2048 | verify | 48838.4 | **54772.6** | 超 OpenSSL |
+| ECDSA P-256 | sign | **35039.9** | 31815.1 | ~1.10× |
+| ECDSA P-256 | verify | 13787.3 | **25821.7** | 超 OpenSSL |
+| SM2 | sign | 2448.2 | **19931.5** | 超 OpenSSL |
+| SM2 | verify | 2606.8 | **27939.0** | 超 OpenSSL |
+| Ed25519 | sign | 24721.1 | **42386.5** | 超 OpenSSL ~1.71× |
+| Ed25519 | verify | 9164.6 | **12110.8** | 超 OpenSSL ~1.32× |
+| ECDH P-256 | agree | 8750.2 | **23231.1** | 超 OpenSSL |
+| X25519 | agree | **15536.8** | 13869.4 | ~1.12× |
+| SM2 KAP | exchange | — | **1290.8** | 仅 cryptolib |
 
 ---
 
 ## 解读要点
 
-1. **RSA sign ~1.05×**（3877 vs 4065）：空载 + ≥3s 墙钟下与 OpenSSL 基本持平；旧文档 ~2.1× 为争用/短 burst 伪影。
-2. **RSA verify、ECDSA verify、ECDH、SM2、SM4、AES-128-ECB** 本趟超过或接近 OpenSSL。
-3. 方法：`bench_hw` / `bench_openssl` 非对称与摘要/对称一样按 `min_sec` 跑。
-4. 每次成对跑完后用两份 `build/bench_*_out.txt` **整表重填本文**。
+1. **SHA-512**：Maj 复用 + 有 AVX512 时走向量消息调度；同次差距约 **1.15×**（此前约 1.37×）。
+2. **X25519**：加法链求逆 + 阶梯汇编后约 **1.12×**（此前约 1.37×）。
+3. **AES-GCM**：H^32 + 512B fuse 已接线；本趟 AES-128 ~1.34×、AES-256 ~1.54×（绝对值受睿频影响大，以倍数为准）。
+4. **Ed25519 / SM2 / ECDH / RSA** 多数量级仍超或持平 OpenSSL。
+5. **仍明显落后**：AES-256-GCM、AES-128-CTR、AES-128-GCM。
+6. 每次成对跑完后用两份 `build/bench_*_out.txt` **整表重填本文**。

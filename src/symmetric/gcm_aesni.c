@@ -10,8 +10,9 @@
 static size_t gcm_aesni_bulk128(const AesCtx *ctx, uint8_t counter[16],
                                 const uint8_t *in, uint8_t *out, size_t len,
                                 uint64_t *y_hi, uint64_t *y_lo,
-                                const uint64_t h_pow_hi[16],
-                                const uint64_t h_pow_lo[16], int encrypt)
+                                const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                                const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                                int encrypt)
 {
     size_t n = len - (len % 128u);
 
@@ -53,8 +54,9 @@ static size_t gcm_aesni_bulk128(const AesCtx *ctx, uint8_t counter[16],
 size_t cl_gcm_aesni_crypt(const AesCtx *ctx, uint8_t counter[16],
                           const uint8_t *in, uint8_t *out, size_t len,
                           uint64_t *y_hi, uint64_t *y_lo,
-                          const uint64_t h_pow_hi[16],
-                          const uint64_t h_pow_lo[16], int encrypt)
+                          const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                          const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                          int encrypt)
 {
     size_t off = 0;
 

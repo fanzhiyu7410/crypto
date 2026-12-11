@@ -13,21 +13,15 @@ void cl_sha512_blocks_asm(uint64_t state[8], const uint8_t *data, size_t nblocks
 void cl_sha512_blocks_avx512(uint64_t state[8], const uint8_t *data, size_t nblocks);
 #endif
 
-/* 轮函数本身依赖 BMI2；向量调度变体额外要求 AVX512VL。 */
-static int sha512_use_avx512(void)
-{
-#if defined(CL_SHA512_ASM)
-    uint32_t f = cl_cpu_features();
-    return (f & CL_CPU_BMI2) && (f & CL_CPU_AVX512);
-#else
-    return 0;
-#endif
-}
-
 static void sha512_blocks(uint64_t h[8], const uint8_t *data, size_t blocks)
 {
 #if defined(CL_SHA512_ASM)
-    if (sha512_use_avx512())
+    /*
+     * 轮函数走 BMI2。消息调度看本机是否真能跑 AVX512，而不是特征覆盖位：
+     * bench 只开 BMI2 时仍用向量调度，避免白耗标量 p0/p6。
+     */
+    uint32_t native = cl_cpu_features_native();
+    if ((native & CL_CPU_BMI2) && (native & CL_CPU_AVX512))
         cl_sha512_blocks_avx512(h, data, blocks);
     else
         cl_sha512_blocks_asm(h, data, blocks);

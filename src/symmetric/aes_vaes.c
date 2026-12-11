@@ -3,6 +3,7 @@
  * 每 ZMM 并行 4 个 AES 块；每轮 4×ZMM = 16 块（256B）。
  */
 #include "symmetric/aes_vaes.h"
+#include "symmetric/gcm_hw.h"
 #include "common/cpu.h"
 #include "common/common.h"
 
@@ -354,10 +355,10 @@ static __m512i load_bswap4(const uint8_t *p)
 #if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx512f,avx512vl")))
 #endif
-static __m512i load_h4(const uint64_t h_pow_hi[16], const uint64_t h_pow_lo[16],
-                       int idx0)
+static __m512i load_h4(const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                       const uint64_t h_pow_lo[CL_GCM_H_POWERS], int idx0)
 {
-    /* idx0 = 幂次下标（15=H^16 ... 0=H^1），连续 4 个递减 */
+    /* idx0 = 幂次下标（N-1=H^N ... 0=H^1），连续 4 个递减 */
     __m128i h0 = _mm_set_epi64x((long long)h_pow_hi[idx0],
                                 (long long)h_pow_lo[idx0]);
     __m128i h1 = _mm_set_epi64x((long long)h_pow_hi[idx0 - 1],
@@ -383,8 +384,8 @@ static void vaes_gcm16_fuse_vpclmul(const AesCtx *ctx, uint8_t counter[16],
                                     const uint8_t *in, uint8_t *out,
                                     const uint8_t *prev, uint64_t *y_hi,
                                     uint64_t *y_lo,
-                                    const uint64_t h_pow_hi[16],
-                                    const uint64_t h_pow_lo[16])
+                                    const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                                    const uint64_t h_pow_lo[CL_GCM_H_POWERS])
 {
     const __m128i *rk = (const __m128i *)(const void *)ctx->rk;
     uint32_t ctr = cl_load_be32(counter + 12);
@@ -393,6 +394,7 @@ static void vaes_gcm16_fuse_vpclmul(const AesCtx *ctx, uint8_t counter[16],
     __m128i hi = _mm_setzero_si128();
     int r, nr = ctx->rounds;
     int gdone = 0; /* 已完成的 GHASH 块组（每组 4） */
+    const int htop = 15; /* 用 H^16..H^1 */
 
     z0 = make_ctr32_4(counter, ctr + 1u);
     z1 = make_ctr32_4(counter, ctr + 5u);
@@ -411,7 +413,7 @@ static void vaes_gcm16_fuse_vpclmul(const AesCtx *ctx, uint8_t counter[16],
         __m512i x = load_bswap4(prev);
         x = _mm512_mask_xor_epi64(x, (__mmask8)0x3,
                                   x, _mm512_castsi128_si512(y));
-        ghash4_vpclmul_acc(x, load_h4(h_pow_hi, h_pow_lo, 15), &lo, &hi);
+        ghash4_vpclmul_acc(x, load_h4(h_pow_hi, h_pow_lo, htop), &lo, &hi);
         gdone = 1;
     }
 
@@ -432,7 +434,7 @@ static void vaes_gcm16_fuse_vpclmul(const AesCtx *ctx, uint8_t counter[16],
             while (want-- > 0 && gdone < 4) {
                 int bi = gdone * 4;
                 ghash4_vpclmul_acc(load_bswap4(prev + (size_t)bi * 16),
-                                   load_h4(h_pow_hi, h_pow_lo, 15 - bi), &lo,
+                                   load_h4(h_pow_hi, h_pow_lo, htop - bi), &lo,
                                    &hi);
                 gdone++;
             }
@@ -461,7 +463,96 @@ static void vaes_gcm16_fuse_vpclmul(const AesCtx *ctx, uint8_t counter[16],
         while (gdone < 4) {
             int bi = gdone * 4;
             ghash4_vpclmul_acc(load_bswap4(prev + (size_t)bi * 16),
-                               load_h4(h_pow_hi, h_pow_lo, 15 - bi), &lo, &hi);
+                               load_h4(h_pow_hi, h_pow_lo, htop - bi), &lo,
+                               &hi);
+            gdone++;
+        }
+        {
+            __m128i y = ghash_reduce(lo, hi);
+            *y_lo = (uint64_t)_mm_cvtsi128_si64(y);
+            *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
+        }
+    }
+}
+
+/*
+ * AES-256：512B（32 块）窗 —— 8×ghash4 对 13 轮中间 AES，吃掉多余轮次。
+ */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl,avx512bw,vaes,vpclmulqdq,pclmul,ssse3")))
+#endif
+static void vaes_gcm32_fuse_vpclmul(const AesCtx *ctx, uint8_t counter[16],
+                                    const uint8_t *in, uint8_t *out,
+                                    const uint8_t *prev, uint64_t *y_hi,
+                                    uint64_t *y_lo,
+                                    const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                                    const uint64_t h_pow_lo[CL_GCM_H_POWERS])
+{
+    const __m128i *rk = (const __m128i *)(const void *)ctx->rk;
+    uint32_t ctr = cl_load_be32(counter + 12);
+    __m512i z[8];
+    __m512i k;
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
+    int r, nr = ctx->rounds;
+    int gdone = 0;
+    int i;
+    const int htop = 31;
+
+    for (i = 0; i < 8; i++)
+        z[i] = make_ctr32_4(counter, ctr + 1u + (uint32_t)i * 4u);
+    cl_store_be32(counter + 12, ctr + 32u);
+
+    k = _mm512_broadcast_i32x4(rk[0]);
+    for (i = 0; i < 8; i++)
+        z[i] = _mm512_xor_si512(z[i], k);
+
+    if (prev != NULL) {
+        __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
+        __m512i x = load_bswap4(prev);
+        x = _mm512_mask_xor_epi64(x, (__mmask8)0x3,
+                                  x, _mm512_castsi128_si512(y));
+        ghash4_vpclmul_acc(x, load_h4(h_pow_hi, h_pow_lo, htop), &lo, &hi);
+        gdone = 1;
+    }
+
+    for (r = 1; r < nr; r++) {
+        int rem = nr - 1 - r;
+        int want;
+
+        k = _mm512_broadcast_i32x4(rk[r]);
+        for (i = 0; i < 8; i++)
+            z[i] = _mm512_aesenc_epi128(z[i], k);
+
+        if (prev != NULL && gdone < 8) {
+            want = (8 - gdone + rem) / (rem + 1);
+            if (want < 1)
+                want = 1;
+            while (want-- > 0 && gdone < 8) {
+                int bi = gdone * 4;
+                ghash4_vpclmul_acc(load_bswap4(prev + (size_t)bi * 16),
+                                   load_h4(h_pow_hi, h_pow_lo, htop - bi), &lo,
+                                   &hi);
+                gdone++;
+            }
+        }
+    }
+
+    k = _mm512_broadcast_i32x4(rk[nr]);
+    for (i = 0; i < 8; i++) {
+        z[i] = _mm512_aesenclast_epi128(z[i], k);
+        _mm512_storeu_si512(
+            (__m512i *)(void *)(out + (size_t)i * 64u),
+            _mm512_xor_si512(
+                z[i], _mm512_loadu_si512((const void *)(in + (size_t)i * 64u))));
+    }
+
+    if (prev != NULL) {
+        while (gdone < 8) {
+            int bi = gdone * 4;
+            ghash4_vpclmul_acc(load_bswap4(prev + (size_t)bi * 16),
+                               load_h4(h_pow_hi, h_pow_lo, htop - bi), &lo,
+                               &hi);
             gdone++;
         }
         {
@@ -479,8 +570,9 @@ __attribute__((target("avx512f,avx,vaes,pclmul,ssse3")))
 static void vaes_gcm16_fuse_vex(const AesCtx *ctx, uint8_t counter[16],
                                 const uint8_t *in, uint8_t *out,
                                 const uint8_t *prev, uint64_t *y_hi,
-                                uint64_t *y_lo, const uint64_t h_pow_hi[16],
-                                const uint64_t h_pow_lo[16])
+                                uint64_t *y_lo,
+                                const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                                const uint64_t h_pow_lo[CL_GCM_H_POWERS])
 {
     const __m128i bswap =
         _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
@@ -583,8 +675,9 @@ static void vaes_gcm16_fuse_vex(const AesCtx *ctx, uint8_t counter[16],
 __attribute__((target("avx512f,avx512vl,avx512bw,vpclmulqdq,pclmul,ssse3")))
 #endif
 static void ghash16_vpclmul(uint64_t *y_hi, uint64_t *y_lo,
-                            const uint64_t h_pow_hi[16],
-                            const uint64_t h_pow_lo[16], const uint8_t *data)
+                            const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                            const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                            const uint8_t *data)
 {
     __m128i lo = _mm_setzero_si128();
     __m128i hi = _mm_setzero_si128();
@@ -605,11 +698,38 @@ static void ghash16_vpclmul(uint64_t *y_hi, uint64_t *y_lo,
 }
 
 #if defined(__GNUC__) || defined(__clang__)
+__attribute__((target("avx512f,avx512vl,avx512bw,vpclmulqdq,pclmul,ssse3")))
+#endif
+static void ghash32_vpclmul(uint64_t *y_hi, uint64_t *y_lo,
+                            const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                            const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                            const uint8_t *data)
+{
+    __m128i lo = _mm_setzero_si128();
+    __m128i hi = _mm_setzero_si128();
+    __m128i y = _mm_set_epi64x((long long)*y_hi, (long long)*y_lo);
+    __m512i x = load_bswap4(data);
+    int g;
+
+    x = _mm512_mask_xor_epi64(x, (__mmask8)0x3, x, _mm512_castsi128_si512(y));
+    ghash4_vpclmul_acc(x, load_h4(h_pow_hi, h_pow_lo, 31), &lo, &hi);
+    for (g = 1; g < 8; g++) {
+        int bi = g * 4;
+        ghash4_vpclmul_acc(load_bswap4(data + (size_t)bi * 16),
+                           load_h4(h_pow_hi, h_pow_lo, 31 - bi), &lo, &hi);
+    }
+    y = ghash_reduce(lo, hi);
+    *y_lo = (uint64_t)_mm_cvtsi128_si64(y);
+    *y_hi = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(y, 8));
+}
+
+#if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("avx,pclmul,ssse3")))
 #endif
 static void ghash16_vex(uint64_t *y_hi, uint64_t *y_lo,
-                        const uint64_t h_pow_hi[16],
-                        const uint64_t h_pow_lo[16], const uint8_t *data)
+                        const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                        const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                        const uint8_t *data)
 {
     const __m128i bswap =
         _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
@@ -645,16 +765,39 @@ __attribute__((target("avx512f,avx512vl,avx512bw,avx,vaes,vpclmulqdq,pclmul,ssse
 size_t cl_aes_vaes_gcm_crypt(const AesCtx *ctx, uint8_t counter[16],
                              const uint8_t *in, uint8_t *out, size_t len,
                              uint64_t *y_hi, uint64_t *y_lo,
-                             const uint64_t h_pow_hi[16],
-                             const uint64_t h_pow_lo[16], int encrypt)
+                             const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                             const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                             int encrypt)
 {
     size_t off = 0;
     size_t n = len - (len % 256u);
     const uint8_t *prev = NULL;
     int use_vp = vaes_gcm_has_vpclmul();
+    int use32 = 0;
+    size_t prev_span = 256u;
 
     if (!cl_aes_vaes_gcm_available() || ctx == NULL || !aes_is_ni(ctx) || n == 0)
         return 0;
+
+    /* 512B 窗：8×ghash4 与 VAES 叠算；AES-256 轮次更多收益更大 */
+    use32 = use_vp && (n >= 512u);
+
+    if (use32) {
+        size_t n32 = n - (n % 512u);
+        while (off + 512u <= n32) {
+            vaes_gcm32_fuse_vpclmul(ctx, counter, in + off, out + off, prev,
+                                    y_hi, y_lo, h_pow_hi, h_pow_lo);
+            prev = encrypt ? (out + off) : (in + off);
+            prev_span = 512u;
+            off += 512u;
+        }
+        /* 512B prev 不能交给 16 块 fuse（htop=15）；先独立 GHASH 再切窗 */
+        if (prev != NULL && off + 256u <= n) {
+            ghash32_vpclmul(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
+            prev = NULL;
+            prev_span = 256u;
+        }
+    }
 
     while (off + 256u <= n) {
         if (use_vp)
@@ -664,10 +807,13 @@ size_t cl_aes_vaes_gcm_crypt(const AesCtx *ctx, uint8_t counter[16],
             vaes_gcm16_fuse_vex(ctx, counter, in + off, out + off, prev, y_hi,
                                 y_lo, h_pow_hi, h_pow_lo);
         prev = encrypt ? (out + off) : (in + off);
+        prev_span = 256u;
         off += 256u;
     }
     if (prev != NULL) {
-        if (use_vp)
+        if (use_vp && prev_span == 512u)
+            ghash32_vpclmul(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
+        else if (use_vp)
             ghash16_vpclmul(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
         else
             ghash16_vex(y_hi, y_lo, h_pow_hi, h_pow_lo, prev);
@@ -702,8 +848,9 @@ void cl_aes_vaes_ctr_xor(const AesCtx *ctx, uint8_t counter[16],
 size_t cl_aes_vaes_gcm_crypt(const AesCtx *ctx, uint8_t counter[16],
                              const uint8_t *in, uint8_t *out, size_t len,
                              uint64_t *y_hi, uint64_t *y_lo,
-                             const uint64_t h_pow_hi[16],
-                             const uint64_t h_pow_lo[16], int encrypt)
+                             const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                             const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                             int encrypt)
 {
     (void)ctx;
     (void)counter;

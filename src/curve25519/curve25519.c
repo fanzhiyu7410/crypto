@@ -4,6 +4,7 @@
  * 规范: RFC 7748 (X25519), RFC 8032 (Ed25519)。
  */
 #include "curve25519/curve25519.h"
+#include "curve25519/x25519_fe64.h"
 
 #include "common/mem.h"
 #include "digest/digest_internal.h"
@@ -434,18 +435,44 @@ static void S(gf o, const gf a)
     o[4] = t4;
 }
 
+/* n 次平方。n >= 1；r 与 a 可以是同一元素。 */
+static void fe_sqn(gf r, const gf a, int n)
+{
+    S(r, a);
+    while (--n > 0)
+        S(r, r);
+}
+
+/*
+ * z^(p-2) = z^(2^255-21)。254 次平方 + 11 次乘法。
+ * 旧的逐位费马链每次平方都乘一次，求逆大约占整次标量乘的两成。
+ */
 static void inv25519(gf o, const gf i)
 {
-    gf c;
-    int a;
+    gf a, b, c, t;
 
-    set25519(c, i);
-    for (a = 253; a >= 0; a--) {
-        S(c, c);
-        if (a != 2 && a != 4)
-            M(c, c, i);
-    }
-    set25519(o, c);
+    fe_sqn(a, i, 1);   /* 2^1 */
+    fe_sqn(t, a, 2);   /* 2^3 */
+    M(b, t, i);        /* 2^3 + 2^0 */
+    M(a, b, a);        /* 2^3 + 2^1 + 2^0 = 11 */
+    fe_sqn(t, a, 1);
+    M(b, t, b);        /* 2^5 - 1 */
+    fe_sqn(t, b, 5);
+    M(b, t, b);        /* 2^10 - 1 */
+    fe_sqn(t, b, 10);
+    M(c, t, b);        /* 2^20 - 1 */
+    fe_sqn(t, c, 20);
+    M(t, t, c);        /* 2^40 - 1 */
+    fe_sqn(t, t, 10);
+    M(b, t, b);        /* 2^50 - 1 */
+    fe_sqn(t, b, 50);
+    M(c, t, b);        /* 2^100 - 1 */
+    fe_sqn(t, c, 100);
+    M(t, t, c);        /* 2^200 - 1 */
+    fe_sqn(t, t, 50);
+    M(t, t, b);        /* 2^250 - 1 */
+    fe_sqn(t, t, 5);   /* 2^255 - 2^5 */
+    M(o, t, a);        /* 2^255 - 21 */
 }
 
 static void pow2523(gf o, const gf i)
@@ -508,11 +535,11 @@ static void ge_pack(uint8_t *out, Ge *p)
 
 static void ge_scalarmult(Ge *p, Ge *q, const uint8_t *s)
 {
-    /* 4-bit 窗口：预计算 1Q..15Q，减少可变基加点 */
-    enum { WIN = 4, TAB = 1 << WIN };
+    /* 5-bit 窗口：预计算 1Q..31Q */
+    enum { WIN = 5, TAB = 1 << WIN };
     Ge tab[TAB];
     Ge t;
-    int ni;
+    int bit;
     int k;
 
     fe_const_init();
@@ -531,77 +558,149 @@ static void ge_scalarmult(Ge *p, Ge *q, const uint8_t *s)
     set25519(p->z, gf1);
     set25519(p->t, gf0);
 
-    for (ni = 63; ni >= 0; --ni) {
-        uint8_t byte = s[ni >> 1];
-        int nibble = (ni & 1) ? (byte >> 4) : (byte & 0x0f);
+    /* 256 bit → 52 个 5-bit 窗（最高窗不足 5 bit） */
+    for (bit = 255; bit >= 0;) {
+        int win_bits = bit + 1 < WIN ? (bit + 1) : WIN;
+        int val = 0;
+        int i;
 
-        for (k = 0; k < WIN; k++) {
+        for (i = 0; i < win_bits; i++) {
             ge_add(&t, p, p);
             *p = t;
         }
-        if (nibble != 0) {
-            ge_add(&t, p, &tab[nibble]);
+        for (i = 0; i < win_bits; i++) {
+            int b = bit - i;
+            int byte = b >> 3;
+            int boff = b & 7;
+            val |= ((s[byte] >> boff) & 1) << (win_bits - 1 - i);
+        }
+        if (val != 0) {
+            ge_add(&t, p, &tab[val]);
             *p = t;
         }
+        bit -= win_bits;
     }
 }
 
-/* 固定基 4-bit 窗口表：i*B, i=0..15（懒初始化一次） */
-static Ge g_base_tab[16];
-static int g_base_tab_ready;
+/*
+ * 固定基预计算：base[i][j] = (j+1) · 256^i · B（donna/ref10 风格）。
+ * 签名热路径：64 次加点 + 仅 4 次倍点（旧实现约 256 次倍点）。
+ */
+static Ge g_base_pre[32][8];
+static int g_base_pre_ready;
 
-static void ge_base_tab_init(void)
+static void ge_neg(Ge *r, const Ge *p)
 {
-    Ge b, t;
+    Z(r->x, gf0, p->x);
+    set25519(r->y, p->y);
+    set25519(r->z, p->z);
+    Z(r->t, gf0, p->t);
+}
+
+static void ge_cmov(Ge *r, const Ge *p, int b)
+{
+    uint64_t c = (uint64_t)(-(int64_t)b);
     int i;
 
-    if (g_base_tab_ready)
+    for (i = 0; i < 5; i++) {
+        r->x[i] ^= c & (r->x[i] ^ p->x[i]);
+        r->y[i] ^= c & (r->y[i] ^ p->y[i]);
+        r->z[i] ^= c & (r->z[i] ^ p->z[i]);
+        r->t[i] ^= c & (r->t[i] ^ p->t[i]);
+    }
+}
+
+/* 常时选取 base[pos][|b|-1]，b∈[-8,8]；b=0 则恒等元 */
+static void ge_select_base(Ge *t, int pos, int b)
+{
+    Ge minust;
+    int babs = b;
+    int i;
+
+    if (babs < 0)
+        babs = -babs;
+
+    set25519(t->x, gf0);
+    set25519(t->y, gf1);
+    set25519(t->z, gf1);
+    set25519(t->t, gf0);
+    for (i = 0; i < 8; i++)
+        ge_cmov(t, &g_base_pre[pos][i], babs == (i + 1));
+
+    ge_neg(&minust, t);
+    ge_cmov(t, &minust, b < 0);
+}
+
+static void ge_base_pre_init(void)
+{
+    Ge b, t;
+    int i, j, k;
+
+    if (g_base_pre_ready)
         return;
     fe_const_init();
-
-    set25519(g_base_tab[0].x, gf0);
-    set25519(g_base_tab[0].y, gf1);
-    set25519(g_base_tab[0].z, gf1);
-    set25519(g_base_tab[0].t, gf0);
 
     set25519(b.x, X);
     set25519(b.y, Y);
     set25519(b.z, gf1);
     M(b.t, X, Y);
-    g_base_tab[1] = b;
-    for (i = 2; i < 16; i++) {
-        ge_add(&t, &g_base_tab[i - 1], &b);
-        g_base_tab[i] = t;
+
+    for (i = 0; i < 32; i++) {
+        g_base_pre[i][0] = b;
+        for (j = 1; j < 8; j++) {
+            ge_add(&t, &g_base_pre[i][j - 1], &b);
+            g_base_pre[i][j] = t;
+        }
+        /* b ← 256·b */
+        for (k = 0; k < 8; k++) {
+            ge_add(&t, &b, &b);
+            b = t;
+        }
     }
-    g_base_tab_ready = 1;
+    g_base_pre_ready = 1;
 }
 
 static void ge_scalarbase(Ge *p, const uint8_t *s)
 {
-    int ni;
-    int k;
+    int8_t e[64];
+    int8_t carry;
+    Ge t, u;
+    int i;
 
-    ge_base_tab_init();
+    ge_base_pre_init();
+
+    for (i = 0; i < 32; i++) {
+        e[2 * i + 0] = (int8_t)(s[i] & 15);
+        e[2 * i + 1] = (int8_t)((s[i] >> 4) & 15);
+    }
+    /* 有符号 nibble：-8..8 */
+    carry = 0;
+    for (i = 0; i < 63; i++) {
+        e[i] = (int8_t)(e[i] + carry);
+        carry = (int8_t)((e[i] + 8) >> 4);
+        e[i] = (int8_t)(e[i] - (carry << 4));
+    }
+    e[63] = (int8_t)(e[63] + carry);
 
     set25519(p->x, gf0);
     set25519(p->y, gf1);
     set25519(p->z, gf1);
     set25519(p->t, gf0);
 
-    /* 64 个 nibble，从高到低；每窗 4 次倍点 + 查表加点 */
-    for (ni = 63; ni >= 0; --ni) {
-        uint8_t byte = s[ni >> 1];
-        int nibble = (ni & 1) ? (byte >> 4) : (byte & 0x0f);
-        Ge t;
-
-        for (k = 0; k < 4; k++) {
-            ge_add(&t, p, p);
-            *p = t;
-        }
-        if (nibble != 0) {
-            ge_add(&t, p, &g_base_tab[nibble]);
-            *p = t;
-        }
+    /* 先加奇 nibble（高），再 ×16，再加偶 nibble（低） */
+    for (i = 1; i < 64; i += 2) {
+        ge_select_base(&t, i / 2, e[i]);
+        ge_add(&u, p, &t);
+        *p = u;
+    }
+    for (i = 0; i < 4; i++) {
+        ge_add(&u, p, p);
+        *p = u;
+    }
+    for (i = 0; i < 64; i += 2) {
+        ge_select_base(&t, i / 2, e[i]);
+        ge_add(&u, p, &t);
+        *p = u;
     }
 }
 
@@ -736,6 +835,12 @@ static int ed25519_derive_pub(uint8_t pub[32], const uint8_t seed[32],
 static void x25519_scalarmult(uint8_t *q, const uint8_t *n, const uint8_t *p)
 {
     uint8_t z[32];
+
+    /* Broadwell 及以后：4×64 MULX+ADX。没有 ADX 时仍走下面的 fe51。 */
+    if (x25519_fe64_available()) {
+        x25519_scalarmult_fe64(q, n, p);
+        return;
+    }
     int64_t r;
     int i;
     gf x, a, b, c, d, e, f;

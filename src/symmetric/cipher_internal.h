@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "cryptolib.h"
+#include "symmetric/gcm_hw.h"
 
 #define AES_MAX_ROUND_KEYS 60
 #define AES_BLOCK_SIZE 16
@@ -79,8 +80,9 @@ void cl_aesni_ctr_xor_n(const uint8_t *rk, int rounds, uint8_t counter[16],
 size_t cl_gcm_aesni_crypt(const AesCtx *ctx, uint8_t counter[16],
                           const uint8_t *in, uint8_t *out, size_t len,
                           uint64_t *y_hi, uint64_t *y_lo,
-                          const uint64_t h_pow_hi[16],
-                          const uint64_t h_pow_lo[16], int encrypt);
+                          const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                          const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                          int encrypt);
 
 void cipher_ecb_encrypt(const BlockCipherVTable *vt, const void *ctx,
                         uint8_t *buf, size_t len);
@@ -124,8 +126,8 @@ typedef struct {
     size_t stream_len;
     uint64_t y_hi, y_lo;
     uint64_t h_hi, h_lo;
-    uint64_t h_pow_hi[16];
-    uint64_t h_pow_lo[16];
+    uint64_t h_pow_hi[CL_GCM_H_POWERS];
+    uint64_t h_pow_lo[CL_GCM_H_POWERS];
     /* 软 GHASH：32×16 nibble 预表（无 PCLMUL 时） */
     uint64_t h_nib_hi[32][16];
     uint64_t h_nib_lo[32][16];

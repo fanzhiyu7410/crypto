@@ -22,12 +22,14 @@ int cl_aes_vaes_gcm_available(void);
 
 /*
  * GCM：VAES CTR∥上一窗 GHASH（Karatsuba/schoolbook PCLMUL）。
+ * AES-128：256B 窗；AES-256：优先 512B 窗以叠满多余 AES 轮。
  * 返回已处理字节数（256 对齐；尾部由调用方 AES-NI 补）。
  */
 size_t cl_aes_vaes_gcm_crypt(const AesCtx *ctx, uint8_t counter[16],
                              const uint8_t *in, uint8_t *out, size_t len,
                              uint64_t *y_hi, uint64_t *y_lo,
-                             const uint64_t h_pow_hi[16],
-                             const uint64_t h_pow_lo[16], int encrypt);
+                             const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                             const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                             int encrypt);
 
 #endif /* CRYPTOLIB_AES_VAES_H */

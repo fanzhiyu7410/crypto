@@ -5,6 +5,8 @@
 两个变体共用同一套 80 轮标量轮函数（BMI2 RORX）：
   cl_sha512_blocks_asm     标量消息调度
   cl_sha512_blocks_avx512  AVX512VL 向量化消息调度（vprorq + vpternlogq）
+
+Maj(a,b,c) = ((b^c)&(a^b))^b，b^c 用上一轮的 a^b，少一次加载和一次与。
 """
 from pathlib import Path
 
@@ -155,6 +157,9 @@ def emit_function(e, name: str, vec: bool) -> None:
     e(f"    movq 40(%r8), %{F}")
     e(f"    movq 48(%r8), %{G}")
     e(f"    movq 56(%r8), %{H}")
+    # r8 = b^c，供下一轮 Maj 复用，少两条与运算。
+    e(f"    movq %{B}, %r8")
+    e(f"    xorq %{C}, %r8")
 
     ra, rb, rc, rd, re, rf, rg, rh = A, B, C, D, E, F, G, H
     for i in range(80):
@@ -185,13 +190,13 @@ def emit_function(e, name: str, vec: bool) -> None:
         e(f"    rorxq $39, %{ra}, %r9")
         e("    xorq %rdx, %rcx")
         e("    xorq %r9, %rcx")
+        # Maj(a,b,c) = ((b^c) & (a^b)) ^ b，b^c 来自上一轮留下的 a^b。
         e(f"    movq %{ra}, %rdx")
         e(f"    xorq %{rb}, %rdx")
-        e(f"    andq %{rc}, %rdx")
-        e(f"    movq %{ra}, %r9")
-        e(f"    andq %{rb}, %r9")
-        e("    xorq %r9, %rdx")
-        e("    addq %rdx, %rcx")
+        e("    andq %rdx, %r8")
+        e(f"    xorq %{rb}, %r8")
+        e("    addq %r8, %rcx")
+        e("    movq %rdx, %r8")
         e(f"    addq %rax, %{rd}")
         # new_a = T1 + (Sigma0+Maj)：用三操作数 lea 直接写入状态寄存器，
         # 省掉一条 add+mov 中的 mov。
@@ -250,7 +255,8 @@ def main() -> None:
 
     e("/*")
     e(" * cryptolib SHA-512 x86-64 block transform (self-authored).")
-    e(" * BMI2 RORX 轮函数；AVX512VL 变体把消息调度向量化。")
+    e(" * BMI2 RORX 轮函数。Maj 复用上一轮 a^b 作为 b^c。")
+    e(" * AVX512VL 变体把消息调度向量化。")
     e(" * Win64 (rcx,rdx,r8) / SysV (rdi,rsi,rdx).")
     e(" * void cl_sha512_blocks_asm(uint64_t state[8], const uint8_t *data, size_t n);")
     e(" * void cl_sha512_blocks_avx512(uint64_t state[8], const uint8_t *data, size_t n);")

@@ -4,8 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* H^1 .. H^16 预计算表（byte-swap 域；AES-NI 用前 8，VAES-GCM 用满 16） */
-#define CL_GCM_H_POWERS 16
+/* H^1 .. H^N 预计算表（byte-swap 域；AES-128 VAES 用 16，AES-256 512B 窗用 32） */
+#define CL_GCM_H_POWERS 32
 
 /* 若支持 PCLMULQDQ 返回 1 */
 int cl_gcm_clmul_available(void);
