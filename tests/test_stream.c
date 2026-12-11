@@ -386,7 +386,7 @@ TEST(stream, gcm_large_hw_soft)
             off = 0;
             while (off < n) {
                 size_t take = n - off;
-                /* 奇数长度切 333B；偶数长度整段，覆盖多窗 prev 融合 */
+                /* 奇数下标用 333B 分片；偶数下标整段，覆盖多窗 prev 融合 */
                 if ((li & 1u) != 0 && take > 333u)
                     take = 333u;
                 rc = crypto_cipher_update(ctx, plain + off, take,
