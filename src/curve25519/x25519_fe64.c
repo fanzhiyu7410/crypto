@@ -1,7 +1,8 @@
 /*
  * X25519 Montgomery 阶梯，域用 4×64 位。
- * 乘/平方是 MULX+ADX（2^256 ≡ 38）。加减与冻结在阶梯同一段 asm 里，
- * 避免每个域运算都把通用寄存器和整段内存标脏（那会把一轮阶梯撑到约 6KB）。
+ * 乘/平方是 MULX+ADX（2^256 ≡ 38）。乘法把 b[2]/b[3] 留在 r14/r15，
+ * 只有 a[3]*b[2] 才从栈上取 b[2]。平方先把四肢装进寄存器。
+ * 阶梯和求逆共用一帧栈，乘/平方不再每次 push/pop。
  * 求逆是 z^(2^255-21)：254 次平方 + 11 次乘法。
  * 不变量：每步之后元素 < 2^256，且与数学值模 (2^255-19) 同余。
  */
@@ -16,26 +17,31 @@
     (defined(__GNUC__) || defined(__clang__))
 
 /*
- * 域元素基址在 rbp。进入乘/平方前把 rbp/rbx/r13/rcx 压栈，
- * 这样阶梯计数器、标量指针和求逆的平方计数都能活过这一次运算。
- * 临时区（相对进入后的 rsp）：0/8 = b2/b3，16 = 结果指针，32 = 保存的 rbp。
- * 不碰 r12 以外的被调用者保存寄存器的“净效果”由外层保存；这里会改 rbp/rbx，
- * 但离开宏时恢复进入时的值。
+ * 进入阶梯/求逆时压一次 rbx/rbp，再留 48 字节：
+ *   0  b[2] 临时（乘法中途才写）
+ *   8  结果指针
+ *   16 域基址（乘法里 rbp 被 b[0] 占用，平方里被 a[2] 占用，做完再装回来）
+ *   24 标量指针（阶梯）
+ *   32 位下标（阶梯）或平方计数（求逆）
+ *   40 运行位 swap（阶梯，0 或 1）
+ * 平方占用 rcx，求逆的平方计数放在 32(%rsp)。
  */
-#define FE_ENTER()                                                             \
-    "pushq %%rcx\n\t"                                                          \
-    "pushq %%r13\n\t"                                                          \
+#define FE_FRAME_ENTER()                                                       \
     "pushq %%rbx\n\t"                                                          \
     "pushq %%rbp\n\t"                                                          \
-    "subq $32, %%rsp\n\t"                                                      \
-    "movq 32(%%rsp), %%rax\n\t"
+    "subq $48, %%rsp\n\t"
 
-#define FE_LEAVE()                                                             \
-    "addq $32, %%rsp\n\t"                                                      \
+#define FE_FRAME_LEAVE()                                                       \
+    "addq $48, %%rsp\n\t"                                                      \
     "popq %%rbp\n\t"                                                           \
-    "popq %%rbx\n\t"                                                           \
-    "popq %%r13\n\t"                                                           \
-    "popq %%rcx\n\t"
+    "popq %%rbx\n\t"
+
+#define FE_SET_BASE_FROM_RSI()                                                 \
+    "movq %%rsi, %%rbp\n\t"                                                    \
+    "movq %%rbp, 16(%%rsp)\n\t"
+
+#define FE_RESTORE_BASE()                                                      \
+    "movq 16(%%rsp), %%rbp\n\t"
 
 #define FE_REDUCE()                                                            \
     "movl $38, %%edx\n\t"                                                      \
@@ -66,63 +72,66 @@
     "adcq $0, %%r11\n\t"
 
 #define FE_STORE()                                                             \
-    "movq 16(%%rsp), %%rdi\n\t"                                                \
+    "movq 8(%%rsp), %%rdi\n\t"                                                 \
     "movq %%r8, 0(%%rdi)\n\t"                                                  \
     "movq %%r9, 8(%%rdi)\n\t"                                                  \
     "movq %%r10, 16(%%rdi)\n\t"                                                \
     "movq %%r11, 24(%%rdi)\n\t"
 
-/* dst = aa * bb。三者按 rbp 偏移给出，允许 dst 与 aa 或 bb 重叠。 */
+/* dst = aa * bb。三者按 rbp 偏移给出，允许 dst 与 aa 或 bb 重叠。
+ * b[0]、b[1]、b[2]、b[3] 分别在 rbp、rcx、r14、r15。
+ * a[2]*b[3] 要用 r14 当高位累加器，所以提前把 b[2] 放到 0(%rsp)，
+ * 只有 a[3]*b[2] 这一次 mulx 读内存。
+ */
 #define FE_MUL(dst, aa, bb)                                                    \
-    FE_ENTER()                                                                 \
-    "leaq " #aa "(%%rax), %%rsi\n\t"                                           \
+    "movq %%rbp, %%rax\n\t"                                                    \
     "leaq " #dst "(%%rax), %%r8\n\t"                                           \
-    "movq %%r8, 16(%%rsp)\n\t"                                                 \
+    "movq %%r8, 8(%%rsp)\n\t"                                                  \
+    "leaq " #aa "(%%rax), %%rsi\n\t"                                           \
     "movq " #bb "+0(%%rax), %%rbp\n\t"                                         \
     "movq " #bb "+8(%%rax), %%rcx\n\t"                                         \
-    "movq " #bb "+16(%%rax), %%r8\n\t"                                         \
-    "movq %%r8, 0(%%rsp)\n\t"                                                  \
-    "movq " #bb "+24(%%rax), %%r8\n\t"                                         \
-    "movq %%r8, 8(%%rsp)\n\t"                                                  \
+    "movq " #bb "+16(%%rax), %%r14\n\t"                                        \
+    "movq " #bb "+24(%%rax), %%r15\n\t"                                        \
     "movq 0(%%rsi), %%rdx\n\t"                                                 \
     "mulxq %%rbp, %%r8, %%rax\n\t"                                             \
     "xorl %%edi, %%edi\n\t"                                                    \
     "mulxq %%rcx, %%r9, %%rbx\n\t"                                             \
     "adcxq %%rax, %%r9\n\t"                                                    \
-    "mulxq 0(%%rsp), %%r10, %%rax\n\t"                                         \
+    "mulxq %%r14, %%r10, %%rax\n\t"                                            \
     "adcxq %%rbx, %%r10\n\t"                                                   \
-    "mulxq 8(%%rsp), %%r11, %%r12\n\t"                                         \
-    "adcxq %%rax, %%r11\n\t"                                                   \
-    "adcxq %%rdi, %%r12\n\t"                                                   \
+    "mulxq %%r15, %%r11, %%r12\n\t"                                            \
     "movq 8(%%rsi), %%rdx\n\t"                                                 \
+    "adcxq %%rax, %%r11\n\t"                                                   \
+    "movq %%r14, 0(%%rsp)\n\t"                                                 \
+    "adcxq %%rdi, %%r12\n\t"                                                   \
     "mulxq %%rbp, %%rax, %%rbx\n\t"                                            \
     "adoxq %%rax, %%r9\n\t"                                                    \
     "adcxq %%rbx, %%r10\n\t"                                                   \
     "mulxq %%rcx, %%rax, %%rbx\n\t"                                            \
     "adoxq %%rax, %%r10\n\t"                                                   \
     "adcxq %%rbx, %%r11\n\t"                                                   \
-    "mulxq 0(%%rsp), %%rax, %%rbx\n\t"                                         \
+    "mulxq %%r14, %%rax, %%rbx\n\t"                                            \
     "adoxq %%rax, %%r11\n\t"                                                   \
     "adcxq %%rbx, %%r12\n\t"                                                   \
-    "mulxq 8(%%rsp), %%rax, %%r13\n\t"                                         \
+    "mulxq %%r15, %%rax, %%r13\n\t"                                            \
+    "movq 16(%%rsi), %%rdx\n\t"                                                \
     "adoxq %%rax, %%r12\n\t"                                                   \
     "adcxq %%rdi, %%r13\n\t"                                                   \
     "adoxq %%rdi, %%r13\n\t"                                                   \
-    "movq 16(%%rsi), %%rdx\n\t"                                                \
     "mulxq %%rbp, %%rax, %%rbx\n\t"                                            \
     "adcxq %%rax, %%r10\n\t"                                                   \
     "adoxq %%rbx, %%r11\n\t"                                                   \
     "mulxq %%rcx, %%rax, %%rbx\n\t"                                            \
     "adcxq %%rax, %%r11\n\t"                                                   \
     "adoxq %%rbx, %%r12\n\t"                                                   \
-    "mulxq 0(%%rsp), %%rax, %%rbx\n\t"                                         \
+    "mulxq %%r14, %%rax, %%rbx\n\t"                                            \
     "adcxq %%rax, %%r12\n\t"                                                   \
     "adoxq %%rbx, %%r13\n\t"                                                   \
-    "mulxq 8(%%rsp), %%rax, %%r14\n\t"                                         \
+    "mulxq %%r15, %%rax, %%r14\n\t"                                            \
+    "movq 24(%%rsi), %%rdx\n\t"                                                \
     "adcxq %%rax, %%r13\n\t"                                                   \
     "adoxq %%rdi, %%r14\n\t"                                                   \
     "adcxq %%rdi, %%r14\n\t"                                                   \
-    "movq 24(%%rsi), %%rdx\n\t"                                                \
     "mulxq %%rbp, %%rax, %%rbx\n\t"                                            \
     "adoxq %%rax, %%r11\n\t"                                                   \
     "adcxq %%rbx, %%r12\n\t"                                                   \
@@ -132,120 +141,114 @@
     "mulxq 0(%%rsp), %%rax, %%rbx\n\t"                                         \
     "adoxq %%rax, %%r13\n\t"                                                   \
     "adcxq %%rbx, %%r14\n\t"                                                   \
-    "mulxq 8(%%rsp), %%rax, %%r15\n\t"                                         \
+    "mulxq %%r15, %%rax, %%r15\n\t"                                            \
+    "movl $38, %%edx\n\t"                                                      \
     "adoxq %%rax, %%r14\n\t"                                                   \
     "adcxq %%rdi, %%r15\n\t"                                                   \
-    "adoxq %%rdi, %%r15\n\t" FE_REDUCE() FE_STORE() FE_LEAVE()
+    "adoxq %%rdi, %%r15\n\t" FE_REDUCE() FE_STORE() FE_RESTORE_BASE()
 
+/* 四肢先装进 rdx/rcx/rbp/rsi，后面的 mulx 不再读内存。rbp 让给 a[2]，结束时装回基址。 */
 #define FE_SQR(dst, src)                                                       \
-    FE_ENTER()                                                                 \
-    "leaq " #src "(%%rax), %%rsi\n\t"                                          \
-    "leaq " #dst "(%%rax), %%r8\n\t"                                           \
-    "movq %%r8, 16(%%rsp)\n\t"                                                 \
+    "leaq " #src "(%%rbp), %%rsi\n\t"                                          \
+    "leaq " #dst "(%%rbp), %%r8\n\t"                                           \
+    "movq %%r8, 8(%%rsp)\n\t"                                                  \
     "movq 0(%%rsi), %%rdx\n\t"                                                 \
-    "mulxq 0(%%rsi), %%r8, %%r15\n\t"                                          \
-    "mulxq 8(%%rsi), %%r9, %%rax\n\t"                                          \
+    "movq 8(%%rsi), %%rcx\n\t"                                                 \
+    "movq 16(%%rsi), %%rbp\n\t"                                                \
+    "movq 24(%%rsi), %%rsi\n\t"                                                \
+    "mulxq %%rdx, %%r8, %%r15\n\t"                                             \
+    "mulxq %%rcx, %%r9, %%rax\n\t"                                             \
     "xorl %%edi, %%edi\n\t"                                                    \
-    "mulxq 16(%%rsi), %%r10, %%rbx\n\t"                                        \
+    "mulxq %%rbp, %%r10, %%rbx\n\t"                                            \
     "adcxq %%rax, %%r10\n\t"                                                   \
-    "mulxq 24(%%rsi), %%r11, %%r12\n\t"                                        \
+    "mulxq %%rsi, %%r11, %%r12\n\t"                                            \
+    "movq %%rcx, %%rdx\n\t"                                                    \
     "adcxq %%rbx, %%r11\n\t"                                                   \
     "adcxq %%rdi, %%r12\n\t"                                                   \
-    "movq 8(%%rsi), %%rdx\n\t"                                                 \
-    "mulxq 16(%%rsi), %%rax, %%rbx\n\t"                                        \
+    "mulxq %%rbp, %%rax, %%rbx\n\t"                                            \
     "adoxq %%rax, %%r11\n\t"                                                   \
     "adcxq %%rbx, %%r12\n\t"                                                   \
-    "mulxq 24(%%rsi), %%rax, %%r13\n\t"                                        \
+    "mulxq %%rsi, %%rax, %%r13\n\t"                                            \
+    "movq %%rbp, %%rdx\n\t"                                                    \
     "adoxq %%rax, %%r12\n\t"                                                   \
     "adcxq %%rdi, %%r13\n\t"                                                   \
-    "adoxq %%rdi, %%r13\n\t"                                                   \
-    "movq 16(%%rsi), %%rdx\n\t"                                                \
-    "mulxq 24(%%rsi), %%rax, %%r14\n\t"                                        \
+    "mulxq %%rsi, %%rax, %%r14\n\t"                                            \
+    "movq %%rcx, %%rdx\n\t"                                                    \
     "adoxq %%rax, %%r13\n\t"                                                   \
     "adcxq %%rdi, %%r14\n\t"                                                   \
     "adoxq %%rdi, %%r14\n\t"                                                   \
     "adcxq %%r9, %%r9\n\t"                                                     \
     "adoxq %%r15, %%r9\n\t"                                                    \
     "adcxq %%r10, %%r10\n\t"                                                   \
-    "movq 8(%%rsi), %%rdx\n\t"                                                 \
-    "mulxq 8(%%rsi), %%rax, %%r15\n\t"                                         \
-    "adoxq %%rax, %%r10\n\t"                                                   \
+    "mulxq %%rdx, %%rax, %%rbx\n\t"                                            \
+    "movq %%rbp, %%rdx\n\t"                                                    \
     "adcxq %%r11, %%r11\n\t"                                                   \
-    "adoxq %%r15, %%r11\n\t"                                                   \
+    "adoxq %%rax, %%r10\n\t"                                                   \
     "adcxq %%r12, %%r12\n\t"                                                   \
-    "movq 16(%%rsi), %%rdx\n\t"                                                \
-    "mulxq 16(%%rsi), %%rax, %%r15\n\t"                                        \
-    "adoxq %%rax, %%r12\n\t"                                                   \
+    "adoxq %%rbx, %%r11\n\t"                                                   \
+    "mulxq %%rdx, %%rax, %%rbx\n\t"                                            \
+    "movq %%rsi, %%rdx\n\t"                                                    \
     "adcxq %%r13, %%r13\n\t"                                                   \
-    "adoxq %%r15, %%r13\n\t"                                                   \
+    "adoxq %%rax, %%r12\n\t"                                                   \
     "adcxq %%r14, %%r14\n\t"                                                   \
-    "movq 24(%%rsi), %%rdx\n\t"                                                \
-    "mulxq 24(%%rsi), %%rax, %%r15\n\t"                                        \
+    "adoxq %%rbx, %%r13\n\t"                                                   \
+    "mulxq %%rdx, %%rax, %%r15\n\t"                                            \
+    "movl $38, %%edx\n\t"                                                      \
     "adoxq %%rax, %%r14\n\t"                                                   \
-    "adcxq %%rdi, %%rdi\n\t"                                                   \
-    "adoxq %%r15, %%rdi\n\t"                                                   \
-    "movq %%rdi, %%r15\n\t"                                                    \
-    "xorl %%edi, %%edi\n\t" FE_REDUCE() FE_STORE() FE_LEAVE()
+    "adcxq %%rdi, %%r15\n\t"                                                   \
+    "adoxq %%rdi, %%r15\n\t" FE_REDUCE() FE_STORE() FE_RESTORE_BASE()
 
+/* 两数都 < 2^256，和 < 2^257。进位就加 38（2^256 ≡ 38）。
+ * 这 38 若再进位出去，高三肢已经是 0、最低肢 < 38，第二次只加在最低肢。
+ */
 #define FE_ADD(dst, p, q)                                                      \
     "movq " #p "+0(%%rbp), %%r8\n\t"                                           \
-    "addq " #q "+0(%%rbp), %%r8\n\t"                                           \
     "movq " #p "+8(%%rbp), %%r9\n\t"                                           \
-    "adcq " #q "+8(%%rbp), %%r9\n\t"                                           \
     "movq " #p "+16(%%rbp), %%r10\n\t"                                         \
-    "adcq " #q "+16(%%rbp), %%r10\n\t"                                         \
     "movq " #p "+24(%%rbp), %%r11\n\t"                                         \
+    "addq " #q "+0(%%rbp), %%r8\n\t"                                           \
+    "adcq " #q "+8(%%rbp), %%r9\n\t"                                           \
+    "adcq " #q "+16(%%rbp), %%r10\n\t"                                         \
     "adcq " #q "+24(%%rbp), %%r11\n\t"                                         \
     "sbbq %%rax, %%rax\n\t"                                                    \
     "andq $38, %%rax\n\t"                                                      \
     "addq %%rax, %%r8\n\t"                                                     \
     "adcq $0, %%r9\n\t"                                                        \
     "adcq $0, %%r10\n\t"                                                       \
+    "movq %%r9, " #dst "+8(%%rbp)\n\t"                                         \
     "adcq $0, %%r11\n\t"                                                       \
+    "movq %%r10, " #dst "+16(%%rbp)\n\t"                                       \
     "sbbq %%rax, %%rax\n\t"                                                    \
+    "movq %%r11, " #dst "+24(%%rbp)\n\t"                                       \
     "andq $38, %%rax\n\t"                                                      \
     "addq %%rax, %%r8\n\t"                                                     \
-    "adcq $0, %%r9\n\t"                                                        \
-    "adcq $0, %%r10\n\t"                                                       \
-    "adcq $0, %%r11\n\t"                                                       \
-    "movq %%r8, " #dst "+0(%%rbp)\n\t"                                         \
-    "movq %%r9, " #dst "+8(%%rbp)\n\t"                                         \
-    "movq %%r10, " #dst "+16(%%rbp)\n\t"                                       \
-    "movq %%r11, " #dst "+24(%%rbp)\n\t"
+    "movq %%r8, " #dst "+0(%%rbp)\n\t"
 
-/* r = p - q + 4p，4p = 2^257 - 76，再按 2^256 ≡ 38 折回。 */
+/* 直接减。借位说明差是负的，从回绕值里减 38（2^256 ≡ 38）。
+ * 再借位时最低肢靠近 2^64，减 38 不会再往上借，只改最低肢。
+ */
 #define FE_SUB(dst, p, q)                                                      \
     "movq " #p "+0(%%rbp), %%r8\n\t"                                           \
-    "subq $76, %%r8\n\t"                                                       \
     "movq " #p "+8(%%rbp), %%r9\n\t"                                           \
-    "sbbq $0, %%r9\n\t"                                                        \
     "movq " #p "+16(%%rbp), %%r10\n\t"                                         \
-    "sbbq $0, %%r10\n\t"                                                       \
     "movq " #p "+24(%%rbp), %%r11\n\t"                                         \
-    "sbbq $0, %%r11\n\t"                                                       \
-    "sbbq %%rax, %%rax\n\t"                                                    \
-    "addq $2, %%rax\n\t"                                                       \
     "subq " #q "+0(%%rbp), %%r8\n\t"                                           \
     "sbbq " #q "+8(%%rbp), %%r9\n\t"                                           \
     "sbbq " #q "+16(%%rbp), %%r10\n\t"                                         \
     "sbbq " #q "+24(%%rbp), %%r11\n\t"                                         \
-    "sbbq %%rcx, %%rcx\n\t"                                                    \
-    "addq %%rcx, %%rax\n\t"                                                    \
-    "imulq $38, %%rax, %%rax\n\t"                                              \
-    "addq %%rax, %%r8\n\t"                                                     \
-    "adcq $0, %%r9\n\t"                                                        \
-    "adcq $0, %%r10\n\t"                                                       \
-    "adcq $0, %%r11\n\t"                                                       \
     "sbbq %%rax, %%rax\n\t"                                                    \
     "andq $38, %%rax\n\t"                                                      \
-    "addq %%rax, %%r8\n\t"                                                     \
-    "adcq $0, %%r9\n\t"                                                        \
-    "adcq $0, %%r10\n\t"                                                       \
-    "adcq $0, %%r11\n\t"                                                       \
-    "movq %%r8, " #dst "+0(%%rbp)\n\t"                                         \
+    "subq %%rax, %%r8\n\t"                                                     \
+    "sbbq $0, %%r9\n\t"                                                        \
+    "sbbq $0, %%r10\n\t"                                                       \
     "movq %%r9, " #dst "+8(%%rbp)\n\t"                                         \
+    "sbbq $0, %%r11\n\t"                                                       \
     "movq %%r10, " #dst "+16(%%rbp)\n\t"                                       \
-    "movq %%r11, " #dst "+24(%%rbp)\n\t"
+    "sbbq %%rax, %%rax\n\t"                                                    \
+    "movq %%r11, " #dst "+24(%%rbp)\n\t"                                       \
+    "andq $38, %%rax\n\t"                                                      \
+    "subq %%rax, %%r8\n\t"                                                     \
+    "movq %%r8, " #dst "+0(%%rbp)\n\t"
 
 #define FE_MUL121665(dst, src)                                                 \
     "movq $121665, %%rdx\n\t"                                                  \
@@ -297,17 +300,28 @@
     "xorq %%rax, " #p "+24(%%rbp)\n\t"                                         \
     "xorq %%rax, " #q "+24(%%rbp)\n\t"
 
-/* 从标量字节取出 r13 指向的那一位，掩码放进 rdx。 */
-#define FE_MASK()                                                              \
-    "movl %%r13d, %%ecx\n\t"                                                   \
-    "shrl $3, %%ecx\n\t"                                                       \
-    "movzbl (%%rbx,%%rcx), %%eax\n\t"                                          \
-    "movl %%r13d, %%ecx\n\t"                                                   \
+/* 读出 32(%rsp) 指向的那一位。swap ^= bit，掩码放进 rdx，然后 swap = bit。 */
+#define FE_MASK_SWAP()                                                         \
+    "movl 32(%%rsp), %%ecx\n\t"                                                \
+    "movl %%ecx, %%eax\n\t"                                                    \
+    "shrl $3, %%eax\n\t"                                                       \
+    "movq 24(%%rsp), %%rbx\n\t"                                                \
+    "movzbl (%%rbx,%%rax), %%eax\n\t"                                          \
     "andl $7, %%ecx\n\t"                                                       \
     "shrl %%cl, %%eax\n\t"                                                     \
     "andl $1, %%eax\n\t"                                                       \
+    "movl 40(%%rsp), %%edx\n\t"                                                \
+    "xorl %%eax, %%edx\n\t"                                                    \
+    "movl %%eax, 40(%%rsp)\n\t"                                                \
+    "negq %%rdx\n\t"
+
+/* 循环结束后按最终 swap 再交换一次。钳位后 bit0 = 0，这次是空操作。 */
+#define FE_FINAL_CSWAP()                                                       \
+    "movl 40(%%rsp), %%eax\n\t"                                                \
     "negq %%rax\n\t"                                                           \
-    "movq %%rax, %%rdx\n\t"
+    "movq %%rax, %%rdx\n\t"                                                    \
+    FE_CSWAP(0, 32)                                                            \
+    FE_CSWAP(64, 96)
 
 #define FE_CLOBBER                                                             \
     "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", \
@@ -388,10 +402,11 @@ static void fe64_inv(uint64_t o[4], const uint64_t in[4])
     memcpy(w.z, in, 32);
     __asm__ volatile(
         "movq %0, %%rsi\n\t"
-        "pushq %%rbx\n\t"
-        "pushq %%rbp\n\t"
-        "movq %%rsi, %%rbp\n\t"
-        /* 偏移：z=0 a=32 b=64 c=96 t=128 r=160。指数链见 donna crecip。 */
+        FE_FRAME_ENTER()
+        FE_SET_BASE_FROM_RSI()
+        /* 偏移：z=0 a=32 b=64 c=96 t=128 r=160。指数链见 donna crecip。
+         * 平方要占用 rcx，计数放在 32(%rsp)。
+         */
         FE_SQR(32, 0)             /* a = z^2 */
         FE_SQR(128, 32)           /* t = z^4 */
         FE_SQR(128, 128)          /* t = z^8 */
@@ -400,44 +415,43 @@ static void fe64_inv(uint64_t o[4], const uint64_t in[4])
         FE_SQR(128, 32)           /* t = z^22 */
         FE_MUL(64, 128, 64)       /* b = z^31 */
         FE_SQR(128, 64)           /* 5 次平方，得到 2^10-1 的底 */
-        "movl $4, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $4, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(64, 128, 64)       /* b = 2^10-1 */
         FE_SQR(128, 64)
-        "movl $9, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $9, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(96, 128, 64)       /* c = 2^20-1 */
         FE_SQR(128, 96)
-        "movl $19, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $19, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(128, 128, 96)      /* t = 2^40-1 */
-        "movl $10, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $10, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(64, 128, 64)       /* b = 2^50-1 */
         FE_SQR(128, 64)
-        "movl $49, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $49, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(96, 128, 64)       /* c = 2^100-1 */
         FE_SQR(128, 96)
-        "movl $99, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $99, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(128, 128, 96)      /* t = 2^200-1 */
-        "movl $50, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $50, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(128, 128, 64)      /* t = 2^250-1 */
-        "movl $5, %%ecx\n\t"
-        "1:\n\t" FE_SQR(128, 128) "decl %%ecx\n\t"
+        "movl $5, 32(%%rsp)\n\t"
+        "1:\n\t" FE_SQR(128, 128) "decl 32(%%rsp)\n\t"
         "jnz 1b\n\t"
         FE_MUL(160, 128, 32)      /* r = z^(2^255-21) */
-        "popq %%rbp\n\t"
-        "popq %%rbx\n\t"
+        FE_FRAME_LEAVE()
         :
         : "r"(&w)
         : FE_CLOBBER);
@@ -474,15 +488,17 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
     __asm__ volatile(
         "movq %0, %%rsi\n\t"
         "movq %1, %%rdi\n\t"
-        "pushq %%rbx\n\t"
-        "pushq %%rbp\n\t"
-        "movq %%rsi, %%rbp\n\t"
-        "movq %%rdi, %%rbx\n\t"
-        "movl $254, %%r13d\n\t"
+        FE_FRAME_ENTER()
+        FE_SET_BASE_FROM_RSI()
+        "movq %%rdi, 24(%%rsp)\n\t"
+        "movl $254, 32(%%rsp)\n\t"
+        "movl $0, 40(%%rsp)\n\t"
         ".p2align 4\n\t"
-        /* 偏移：a=0 b=32 c=64 d=96 e=128 f=160 x=192 */
+        /* 偏移：a=0 b=32 c=64 d=96 e=128 f=160 x=192。
+         * 每轮只按 swap ^= bit 交换一次 (a,b) 和 (c,d)。
+         */
         "1:\n\t"
-        FE_MASK()
+        FE_MASK_SWAP()
         FE_CSWAP(0, 32)
         FE_CSWAP(64, 96)
         FE_ADD(128, 0, 64)        /* e = a+c */
@@ -503,13 +519,10 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
         FE_MUL(0, 96, 160)        /* a = d*f */
         FE_MUL(96, 32, 192)       /* d = b*x */
         FE_SQR(32, 128)           /* b = e^2 */
-        FE_MASK()
-        FE_CSWAP(0, 32)
-        FE_CSWAP(64, 96)
-        "decl %%r13d\n\t"
+        "decl 32(%%rsp)\n\t"
         "jns 1b\n\t"
-        "popq %%rbp\n\t"
-        "popq %%rbx\n\t"
+        FE_FINAL_CSWAP()
+        FE_FRAME_LEAVE()
         :
         : "r"(&w), "r"(z)
         : FE_CLOBBER);
@@ -517,12 +530,10 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
     fe64_inv(w.c, w.c);
     __asm__ volatile(
         "movq %0, %%rsi\n\t"
-        "pushq %%rbx\n\t"
-        "pushq %%rbp\n\t"
-        "movq %%rsi, %%rbp\n\t"
+        FE_FRAME_ENTER()
+        FE_SET_BASE_FROM_RSI()
         FE_MUL(0, 0, 64)          /* a *= c */
-        "popq %%rbp\n\t"
-        "popq %%rbx\n\t"
+        FE_FRAME_LEAVE()
         :
         : "r"(&w)
         : FE_CLOBBER);
