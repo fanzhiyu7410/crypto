@@ -415,7 +415,7 @@ static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
             __m512i bv2 = _mm512_set1_epi64((long long)b2[i]);
             __m512i hx0, hx1, hx2, hy0, hy1, hy2;
             uint64_t low1, low2, u1, u2, qq1, qq2;
-            uint64_t a0b_next_p, a0b_next_q;
+            uint64_t a0b_next_p, a0b_next_q, um0_p, um0_q;
             __m512i s0, s1, s2;
 
             u1 = (uint64_t)_mm_cvtsi128_si64(
@@ -423,7 +423,11 @@ static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
             u2 = (uint64_t)_mm_cvtsi128_si64(
                 _mm512_castsi512_si128(uv2_next));
 
-            /* ★ 提前算 a0*b_{i+1} —— load+imul 可以和前面的 IFMA 链并行 */
+            /* ★ 提前算 u*m0 —— 和下面的 a0*b_{i+1} + broadcast 并行 */
+            um0_p = (u1 * mm1) & IFMA_MASK52;
+            um0_q = (u2 * mm2) & IFMA_MASK52;
+
+            /* ★ 提前算 a0*b_{i+1} —— load+imul 可以和 IFMA 链并行 */
             a0b_next_p = (i + 1 < IFMA_NL)
                           ? (a0_p * b1[i + 1]) & IFMA_MASK52 : 0;
             a0b_next_q = (i + 1 < IFMA_NL)
@@ -460,8 +464,9 @@ static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
             hy1 = _mm512_madd52hi_epu64(hy1, q1, uv2_next);
             hy2 = _mm512_madd52hi_epu64(hy2, q2, uv2_next);
 
-            qq1 = (low1 + ((u1 * mm1) & IFMA_MASK52)) >> 52;
-            qq2 = (low2 + ((u2 * mm2) & IFMA_MASK52)) >> 52;
+            /* ★ q 计算直接用提前算好的 u*m0，省 3 拍 imul */
+            qq1 = (low1 + um0_p) >> 52;
+            qq2 = (low2 + um0_q) >> 52;
 
             s0 = _mm512_alignr_epi64(x1, x0, 1);
             s1 = _mm512_alignr_epi64(x2, x1, 1);
