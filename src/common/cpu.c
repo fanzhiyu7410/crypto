@@ -81,6 +81,8 @@ static uint32_t detect_x86(void)
                 feats |= CL_CPU_VAES;
             if (c & (1u << 10)) /* VPCLMULQDQ */
                 feats |= CL_CPU_VPCLMUL;
+            if (b & (1u << 21)) /* AVX512_IFMA */
+                feats |= CL_CPU_AVX512IFMA;
         }
     }
     return feats;

@@ -13,6 +13,7 @@
 #define CL_CPU_AVX512 (1u << 7)
 #define CL_CPU_VAES   (1u << 8)
 #define CL_CPU_VPCLMUL (1u << 9)
+#define CL_CPU_AVX512IFMA (1u << 10)
 
 /* 惰性探测并缓存；非 x86 恒为 0。可被 override 覆盖。 */
 uint32_t cl_cpu_features(void);

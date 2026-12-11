@@ -1,4 +1,5 @@
 #include "bignum/bignum.h"
+#include "bignum/mont_ifma.h"
 #include "common/common.h"
 #include "common/mem.h"
 #include "common/random.h"
@@ -1209,6 +1210,109 @@ static int bn_mod_exp_mont_u64(Bn *r, const Bn *base, const Bn *exp,
     return CryptoOK;
 }
 
+/*
+ * RSA 半模（1024 位）AVX512-IFMA 路径：全程 radix 2^52 表示。
+ *
+ * radix 2^52 的 Montgomery 基是 R' = 2^1040（20×52），与 64 位肢的
+ * R = 2^1024 不同，所以只在模幂边界换基：one' = one·2^16、
+ * rr' = rr·2^32，中间所有平方/乘法都留在 52 位肢表示里，
+ * 避免每次模乘做 3 次 64↔52 转换。
+ */
+static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
+                                  const Mont *ctx)
+{
+    enum { WIN = 6, TAB = 1 << (WIN - 1) };
+    uint64_t m52[CL_IFMA_LIMBS];
+    uint64_t one52[CL_IFMA_LIMBS];
+    uint64_t rr52[CL_IFMA_LIMBS];
+    uint64_t tab[TAB][CL_IFMA_LIMBS];
+    uint64_t acc[CL_IFMA_LIMBS];
+    uint64_t b52[CL_IFMA_LIMBS];
+    uint64_t b2[CL_IFMA_LIMBS];
+    uint64_t out52[CL_IFMA_LIMBS];
+    uint64_t buf[16];
+    uint64_t n0 = cl_ifma_n0_52(ctx->n0inv64);
+    Bn tmp;
+    int bits, i, t;
+
+    cl_ifma_to52(m52, ctx->mod_u64);
+
+    bn_copy(&tmp, &ctx->one);
+    for (i = 0; i < 16; i++)
+        mod_double(&tmp, &ctx->mod);
+    bn_limbs_to_u64(buf, tmp.limb, 16);
+    cl_ifma_to52(one52, buf);
+
+    bn_copy(&tmp, &ctx->rr);
+    for (i = 0; i < 32; i++)
+        mod_double(&tmp, &ctx->mod);
+    bn_limbs_to_u64(buf, tmp.limb, 16);
+    cl_ifma_to52(rr52, buf);
+
+    bn_limbs_to_u64(buf, base->limb, 16);
+    cl_ifma_to52(b52, buf);
+    cl_ifma_mul52(b52, b52, rr52, m52, n0, 1);
+
+    memcpy(tab[0], b52, sizeof(b52));
+    cl_ifma_sqr52(b2, b52, m52, n0, 1);
+    for (t = 1; t < TAB; t++)
+        cl_ifma_mul52(tab[t], tab[t - 1], b2, m52, n0, 1);
+
+    memcpy(acc, one52, sizeof(acc));
+    bits = bn_bitlen(exp);
+    i = bits - 1;
+    while (i >= 0) {
+        if (!bn_get_bit(exp, i)) {
+            cl_ifma_sqr52(acc, acc, m52, n0, 1);
+            i--;
+            continue;
+        }
+        {
+            int l = i - WIN + 1;
+            int val = 0;
+            int s;
+
+            if (l < 0)
+                l = 0;
+            while (!bn_get_bit(exp, l))
+                l++;
+            for (s = i; s >= l; s--) {
+                cl_ifma_sqr52(acc, acc, m52, n0, 1);
+                val = (val << 1) | bn_get_bit(exp, s);
+            }
+            cl_ifma_mul52(acc, acc, tab[val >> 1], m52, n0, 1);
+            i = l - 1;
+        }
+    }
+
+    { /* mont_from：×1，同时把结果收到 [0,m) */
+        uint64_t onept[CL_IFMA_LIMBS];
+
+        memset(onept, 0, sizeof(onept));
+        onept[0] = 1;
+        cl_ifma_mul52(out52, acc, onept, m52, n0, 0);
+    }
+    cl_ifma_from52(buf, out52);
+    memset(tmp.limb, 0, sizeof(tmp.limb));
+    u64_to_bn_limbs(tmp.limb, buf, 16);
+    tmp.n = 32;
+    while (tmp.n > 0 && tmp.limb[tmp.n - 1] == 0)
+        tmp.n--;
+    bn_copy(r, &tmp);
+
+    cl_secure_zero(m52, sizeof(m52));
+    cl_secure_zero(one52, sizeof(one52));
+    cl_secure_zero(rr52, sizeof(rr52));
+    cl_secure_zero(tab, sizeof(tab));
+    cl_secure_zero(acc, sizeof(acc));
+    cl_secure_zero(b52, sizeof(b52));
+    cl_secure_zero(b2, sizeof(b2));
+    cl_secure_zero(out52, sizeof(out52));
+    cl_secure_zero(buf, sizeof(buf));
+    cl_secure_zero(&tmp, sizeof(tmp));
+    return CryptoOK;
+}
+
 int bn_mod_exp_mont(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx)
 {
     /* 7-bit 滑动窗口：预计算奇数倍 base^{1,3,...,127} */
@@ -1231,8 +1335,11 @@ int bn_mod_exp_mont(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx)
 
     if (ctx->mod_u64_n > 0 && ctx->n0inv64 != 0 &&
         (ctx->mod_u64_n == 8 || ctx->mod_u64_n == 16 ||
-         ctx->mod_u64_n == 32))
+         ctx->mod_u64_n == 32)) {
+        if (ctx->mod_u64_n == 16 && cl_mont_mul1024_ifma_available())
+            return bn_mod_exp_mont_ifma52(r, base, exp, ctx);
         return bn_mod_exp_mont_u64(r, base, exp, ctx);
+    }
 
     mont_to(&base_m, base, ctx);
     bn_copy(&tab[0], &base_m);
