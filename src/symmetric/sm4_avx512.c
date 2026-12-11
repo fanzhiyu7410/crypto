@@ -9,7 +9,7 @@
 
 #include <immintrin.h>
 
-#pragma GCC target("avx512f,avx512bw,gfni,avx2,ssse3")
+#pragma GCC target("avx512f,avx512bw,avx512vl,gfni,avx2,ssse3")
 
 static const uint8_t SM4_BSWAP32[16] = {
     0x03, 0x02, 0x01, 0x00, 0x07, 0x06, 0x05, 0x04,
@@ -127,6 +127,83 @@ void cl_sm4_crypt16_gfni512(const uint32_t rk[32], const uint8_t *in, uint8_t *o
         x3 = t;
     }
     cl_store16(x3, x2, x1, x0, bswap, out);
+}
+
+/*
+ * 单块 GFNI。S 盒输入提前折进 prk，线性层用 vprold。
+ * 最后两轮不再读 rk[32]/rk[33]（那两次只喂给丢弃的下一轮输入）。
+ */
+__attribute__((noinline))
+void cl_sm4_crypt1_gfni512(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
+{
+    static const uint8_t pre_b[16] = {
+        0x52, 0xbc, 0x2d, 0x02, 0x9e, 0x25, 0xac, 0x34,
+        0x52, 0xbc, 0x2d, 0x02, 0x9e, 0x25, 0xac, 0x34};
+    static const uint8_t post_b[16] = {
+        0x19, 0x8b, 0x6c, 0x1e, 0x51, 0x8e, 0x2d, 0xd7,
+        0x19, 0x8b, 0x6c, 0x1e, 0x51, 0x8e, 0x2d, 0xd7};
+    static const uint8_t bswap[16] = {
+        3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12};
+    const uint32_t *rkp = rk;
+
+    __asm__ volatile(
+        "vmovdqu %3, %%xmm14\n\t"
+        "vmovdqu %4, %%xmm15\n\t"
+        "vmovdqu (%1), %%xmm0\n\t"
+        "vpshufb %5, %%xmm0, %%xmm0\n\t"
+        "vpsrldq $4, %%xmm0, %%xmm3\n\t"
+        "vpsrldq $8, %%xmm0, %%xmm4\n\t"
+        "vpsrldq $12, %%xmm0, %%xmm5\n\t"
+        "vmovdqa %%xmm0, %%xmm2\n\t"
+        "vmovd (%0), %%xmm1\n\t"
+        "vpxor %%xmm3, %%xmm1, %%xmm1\n\t"
+        "vpxor %%xmm4, %%xmm1, %%xmm1\n\t"
+        "vpxor %%xmm5, %%xmm1, %%xmm1\n\t"
+        "vmovd 4(%0), %%xmm11\n\t"
+        "vpxor %%xmm4, %%xmm11, %%xmm11\n\t"
+        "vpxor %%xmm5, %%xmm11, %%xmm11\n\t"
+        ".macro sm4rd ld\n\t"
+        ".if \\ld\n\t"
+        "vmovd 8(%0), %%xmm6\n\t"
+        "vpxor %%xmm5, %%xmm6, %%xmm6\n\t"
+        ".else\n\t"
+        "vpxor %%xmm6, %%xmm6, %%xmm6\n\t"
+        ".endif\n\t"
+        "vgf2p8affineqb $0x65, %%xmm14, %%xmm1, %%xmm0\n\t"
+        "vgf2p8affineinvqb $0xD3, %%xmm15, %%xmm0, %%xmm0\n\t"
+        "vprold $2, %%xmm0, %%xmm7\n\t"
+        "vprold $10, %%xmm0, %%xmm8\n\t"
+        "vprold $18, %%xmm0, %%xmm9\n\t"
+        "vprold $24, %%xmm0, %%xmm10\n\t"
+        "vpxor %%xmm8, %%xmm7, %%xmm7\n\t"
+        "vpxor %%xmm10, %%xmm9, %%xmm9\n\t"
+        "vpxor %%xmm2, %%xmm0, %%xmm0\n\t"
+        "vpxor %%xmm9, %%xmm7, %%xmm7\n\t"
+        "vpxor %%xmm7, %%xmm0, %%xmm0\n\t"
+        "vpxor %%xmm0, %%xmm11, %%xmm1\n\t"
+        "vpxor %%xmm0, %%xmm6, %%xmm11\n\t"
+        "vmovdqa %%xmm3, %%xmm2\n\t"
+        "vmovdqa %%xmm4, %%xmm3\n\t"
+        "vmovdqa %%xmm5, %%xmm4\n\t"
+        "vmovdqa %%xmm0, %%xmm5\n\t"
+        "addq $4, %0\n\t"
+        ".endm\n\t"
+        ".rept 30\n\t"
+        "sm4rd 1\n\t"
+        ".endr\n\t"
+        "sm4rd 0\n\t"
+        "sm4rd 0\n\t"
+        ".purgem sm4rd\n\t"
+        "vpunpckldq %%xmm4, %%xmm5, %%xmm0\n\t"
+        "vpunpckldq %%xmm2, %%xmm3, %%xmm1\n\t"
+        "vpunpcklqdq %%xmm1, %%xmm0, %%xmm0\n\t"
+        "vpshufb %5, %%xmm0, %%xmm0\n\t"
+        "vmovdqu %%xmm0, (%2)\n\t"
+        : "+r"(rkp)
+        : "r"(in), "r"(out), "m"(pre_b), "m"(post_b), "m"(bswap)
+        : "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+          "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
+          "memory", "cc");
 }
 
 #endif

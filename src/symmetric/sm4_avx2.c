@@ -3,7 +3,7 @@
  * 每轮把 8 或 16 个块的同一字放进 YMM，S 盒按字节并行：
  *   - GFNI：仿射 + AES 域求逆（vgf2p8affineqb / affineinvqb）
  *   - 否则 AVX2+AES-NI：半字节 vpshufb 仿射，AESENCLAST 做 SubBytes
- * 线性层 L 用字节旋转和 32 位移位。单块与不足 8 块仍走 T 表。
+ * 线性层 L 用字节旋转和 32 位移位。单块另有 XMM GFNI / AES-NI。
  * 常量表已对全部 256 个 S 盒值核对。无 SM4-NI。
  */
 #include "symmetric/sm4_hw.h"
@@ -386,6 +386,112 @@ void cl_sm4_crypt16_aesni(const uint32_t rk[32], const uint8_t *in, uint8_t *out
     }
     cl_store8(a3, a2, a1, a0, bswap, out);
     cl_store8(b3, b2, b1, b0, bswap, out + 128);
+}
+
+/* 单块：四个字留在 xmm 低 dword。下一轮的 S 盒输入在本轮线性层之后用一条 xor 接上。 */
+CL_AINLINE void cl_sm4_crypt1_step(__m128i t, __m128i *x0, __m128i *x1,
+                                   __m128i *x2, __m128i *x3, __m128i *s,
+                                   __m128i *prk, uint32_t rk2, __m128i r8,
+                                   __m128i r16, __m128i r24)
+{
+    __m128i u = _mm_xor_si128(t, _mm_shuffle_epi8(t, r8));
+    __m128i x4, x3rk;
+    u = _mm_xor_si128(u, _mm_shuffle_epi8(t, r16));
+    u = _mm_or_si128(_mm_slli_epi32(u, 2), _mm_srli_epi32(u, 30));
+    x4 = _mm_xor_si128(*x0, _mm_xor_si128(t, _mm_xor_si128(u, _mm_shuffle_epi8(t, r24))));
+    x3rk = _mm_xor_si128(*x3, _mm_cvtsi32_si128((int)rk2));
+    *s = _mm_xor_si128(*prk, x4);
+    *prk = _mm_xor_si128(x3rk, x4);
+    *x0 = *x1;
+    *x1 = *x2;
+    *x2 = *x3;
+    *x3 = x4;
+}
+
+CL_AINLINE void cl_sm4_crypt1_store(__m128i x0, __m128i x1, __m128i x2,
+                                    __m128i x3, __m128i bswap, uint8_t *out)
+{
+    __m128i lo = _mm_unpacklo_epi32(x3, x2);
+    __m128i hi = _mm_unpacklo_epi32(x1, x0);
+    _mm_storeu_si128((__m128i *)(void *)out,
+                     _mm_shuffle_epi8(_mm_unpacklo_epi64(lo, hi), bswap));
+}
+
+CL_AINLINE __m128i cl_sm4_sbox_aesni128(__m128i x, __m128i m1l, __m128i m1h,
+                                        __m128i m2l, __m128i m2h, __m128i isr,
+                                        __m128i m0f)
+{
+    __m128i y = _mm_and_si128(x, m0f);
+    y = _mm_shuffle_epi8(m1l, y);
+    x = _mm_and_si128(_mm_srli_epi64(x, 4), m0f);
+    x = _mm_xor_si128(_mm_shuffle_epi8(m1h, x), y);
+    x = _mm_shuffle_epi8(x, isr);
+    x = _mm_aesenclast_si128(x, m0f);
+    y = _mm_andnot_si128(x, m0f);
+    y = _mm_shuffle_epi8(m2l, y);
+    x = _mm_and_si128(_mm_srli_epi64(x, 4), m0f);
+    return _mm_xor_si128(_mm_shuffle_epi8(m2h, x), y);
+}
+
+__attribute__((noinline))
+void cl_sm4_crypt1_gfni(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
+{
+    const __m128i pre = _mm_set1_epi64x((long long)0x34ac259e022dbc52ULL);
+    const __m128i post = _mm_set1_epi64x((long long)0xd72d8e511e6c8b19ULL);
+    const __m128i bswap = cl_b128(SM4_BSWAP32);
+    const __m128i r8 = cl_b128(SM4_ROL8);
+    const __m128i r16 = cl_b128(SM4_ROL16);
+    const __m128i r24 = cl_b128(SM4_ROL24);
+    __m128i x = _mm_shuffle_epi8(cl_load_si128(in), bswap);
+    __m128i x0 = x;
+    __m128i x1 = _mm_srli_si128(x, 4);
+    __m128i x2 = _mm_srli_si128(x, 8);
+    __m128i x3 = _mm_srli_si128(x, 12);
+    __m128i prk = _mm_xor_si128(_mm_xor_si128(x2, x3), _mm_cvtsi32_si128((int)rk[1]));
+    __m128i s = _mm_xor_si128(_mm_xor_si128(_mm_xor_si128(x1, x2), x3),
+                              _mm_cvtsi32_si128((int)rk[0]));
+    int i;
+
+#pragma GCC unroll 8
+    for (i = 0; i < 32; i++) {
+        __m128i t = _mm_gf2p8affine_epi64_epi8(s, pre, 0x65);
+        uint32_t rk2 = (i + 2 < 32) ? rk[i + 2] : 0;
+        t = _mm_gf2p8affineinv_epi64_epi8(t, post, 0xD3);
+        cl_sm4_crypt1_step(t, &x0, &x1, &x2, &x3, &s, &prk, rk2, r8, r16, r24);
+    }
+    cl_sm4_crypt1_store(x0, x1, x2, x3, bswap, out);
+}
+
+__attribute__((noinline))
+void cl_sm4_crypt1_aesni(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
+{
+    const __m128i bswap = cl_b128(SM4_BSWAP32);
+    const __m128i r8 = cl_b128(SM4_ROL8);
+    const __m128i r16 = cl_b128(SM4_ROL16);
+    const __m128i r24 = cl_b128(SM4_ROL24);
+    const __m128i m1l = cl_b128(SM4_M1L);
+    const __m128i m1h = cl_b128(SM4_M1H);
+    const __m128i m2l = cl_b128(SM4_M2L);
+    const __m128i m2h = cl_b128(SM4_M2H);
+    const __m128i isr = cl_b128(SM4_INV_SR);
+    const __m128i m0f = _mm_set1_epi8(0x0f);
+    __m128i x = _mm_shuffle_epi8(cl_load_si128(in), bswap);
+    __m128i x0 = x;
+    __m128i x1 = _mm_srli_si128(x, 4);
+    __m128i x2 = _mm_srli_si128(x, 8);
+    __m128i x3 = _mm_srli_si128(x, 12);
+    __m128i prk = _mm_xor_si128(_mm_xor_si128(x2, x3), _mm_cvtsi32_si128((int)rk[1]));
+    __m128i s = _mm_xor_si128(_mm_xor_si128(_mm_xor_si128(x1, x2), x3),
+                              _mm_cvtsi32_si128((int)rk[0]));
+    int i;
+
+#pragma GCC unroll 4
+    for (i = 0; i < 32; i++) {
+        __m128i t = cl_sm4_sbox_aesni128(s, m1l, m1h, m2l, m2h, isr, m0f);
+        uint32_t rk2 = (i + 2 < 32) ? rk[i + 2] : 0;
+        cl_sm4_crypt1_step(t, &x0, &x1, &x2, &x3, &s, &prk, rk2, r8, r16, r24);
+    }
+    cl_sm4_crypt1_store(x0, x1, x2, x3, bswap, out);
 }
 
 #endif

@@ -27,6 +27,10 @@ void cl_sm4_crypt16_gfni(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
 void cl_sm4_crypt16_gfni512(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 void cl_sm4_crypt8_aesni(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 void cl_sm4_crypt16_aesni(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
+/* 单块：XMM GFNI（无 AVX-512 时半字节仿射线性层）/ AES-NI 仿射。 */
+void cl_sm4_crypt1_gfni(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
+void cl_sm4_crypt1_gfni512(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
+void cl_sm4_crypt1_aesni(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 #endif
 
 #endif /* CRYPTOLIB_SM4_HW_H */

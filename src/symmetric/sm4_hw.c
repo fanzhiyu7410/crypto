@@ -1,14 +1,21 @@
 /*
  * SM4：标量 S 盒（真·软）。加速路径：
- *   AVX2+GFNI 或 AVX2+AES-NI 半字节仿射 S 盒（8/16 块），
- *   其余块 x64 T 表汇编，非 x64 则 C T 表。无 SM4-NI。
- * bench 在 soft_forced 下走标量。
+ *   8/16 块：AVX2/AVX512 GFNI 或 AVX2+AES-NI 向量 S 盒；
+ *   单块 / CBC 加密：x64 T 表（本机快于 XMM GFNI）；
+ *   CBC 解密：批量向量解密后再按密文链异或。
+ * 无 SM4-NI。soft_forced 走标量。
  */
 #include "symmetric/sm4_hw.h"
+#include "symmetric/cipher_internal.h"
 #include "common/common.h"
 #include "common/cpu.h"
+#include "common/mem.h"
 
 #include <string.h>
+
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#endif
 
 static const uint8_t SM4_SBOX[256] = {
     0xd6, 0x90, 0xe9, 0xfe, 0xcc, 0xe1, 0x3d, 0xb7, 0x16, 0xb6, 0x14, 0xc2,
@@ -239,6 +246,23 @@ const char *cl_sm4_accel_name(void)
 #endif
 }
 
+/*
+ * 单块：本机实测 T 表快于 XMM GFNI/AES-NI（S 盒两条 affine 延迟压过 L1 查表）。
+ * CBC 加密与 n=1/尾块走 T 表；8/16 块并行仍用向量 S 盒。
+ */
+#if defined(__x86_64__) || defined(_M_X64)
+static void sm4_crypt1_fast(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
+{
+    cl_sm4_crypt1_asm(rk, in, out);
+}
+#else
+static void sm4_crypt1_fast(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
+{
+    sm4_init_tables();
+    sm4_crypt1_ttable(rk, in, out);
+}
+#endif
+
 void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
                          size_t nblocks)
 {
@@ -247,6 +271,10 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
     if (cl_cpu_soft_forced()) {
         for (; i < nblocks; i++)
             sm4_crypt1_scalar(rk, in + i * 16, out + i * 16);
+        return;
+    }
+    if (nblocks == 1) {
+        sm4_crypt1_fast(rk, in, out);
         return;
     }
 
@@ -290,7 +318,7 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
         i += 4u;
     }
     while (i < nblocks) {
-        cl_sm4_crypt1_asm(rk, in + i * 16, out + i * 16);
+        sm4_crypt1_fast(rk, in + i * 16, out + i * 16);
         i++;
     }
 #else
@@ -308,4 +336,105 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
     for (; i < nblocks; i++)
         sm4_crypt1_ttable(rk, in + i * 16, out + i * 16);
 #endif
+}
+
+static void sm4_xor16(uint8_t *d, const uint8_t *s)
+{
+    size_t i;
+    for (i = 0; i < 16; i++)
+        d[i] = (uint8_t)(d[i] ^ s[i]);
+}
+
+void sm4_cbc_encrypt_blocks(const Sm4Ctx *ctx, uint8_t iv[16],
+                            const uint8_t *in, uint8_t *out, size_t nblocks)
+{
+    const uint32_t *rk = ctx->rk;
+    size_t i;
+
+    if (nblocks == 0)
+        return;
+
+    /*
+     * 软路径仍逐块进 crypt_blocks（标量 S 盒）。
+     * x64 上 CBC 用 T 表单块：S 盒和线性层合成一次查表，短于
+     * XMM GFNI（两条仿射约 6 拍，再加 vprold 线性层）。
+     * 链接值留在 xmm，省掉每块虚函数和 CPU 特性判断。
+     */
+    if (cl_cpu_soft_forced()) {
+        for (i = 0; i < nblocks; i++) {
+            uint8_t tmp[16];
+            size_t j;
+            for (j = 0; j < 16; j++)
+                tmp[j] = (uint8_t)(in[i * 16u + j] ^ iv[j]);
+            cl_sm4_crypt_blocks(rk, tmp, out + i * 16u, 1);
+            memcpy(iv, out + i * 16u, 16);
+        }
+        return;
+    }
+
+#if defined(__x86_64__) || defined(_M_X64)
+    {
+        __m128i cv = _mm_loadu_si128((const __m128i *)(const void *)iv);
+        for (i = 0; i < nblocks; i++) {
+            __m128i p = _mm_xor_si128(
+                _mm_loadu_si128((const __m128i *)(const void *)(in + i * 16u)),
+                cv);
+            uint8_t tmp[16];
+            _mm_storeu_si128((__m128i *)(void *)tmp, p);
+            cl_sm4_crypt1_asm(rk, tmp, out + i * 16u);
+            cv = _mm_loadu_si128((const __m128i *)(const void *)(out + i * 16u));
+        }
+        _mm_storeu_si128((__m128i *)(void *)iv, cv);
+    }
+#else
+    for (i = 0; i < nblocks; i++) {
+        uint8_t tmp[16];
+        size_t j;
+        for (j = 0; j < 16; j++)
+            tmp[j] = (uint8_t)(in[i * 16u + j] ^ iv[j]);
+        cl_sm4_crypt_blocks(rk, tmp, out + i * 16u, 1);
+        memcpy(iv, out + i * 16u, 16);
+    }
+#endif
+}
+
+void sm4_cbc_decrypt_blocks(const Sm4Ctx *ctx, uint8_t iv[16],
+                            const uint8_t *in, uint8_t *out, size_t nblocks)
+{
+    const uint32_t *rk = ctx->rk_dec;
+    uint8_t chain[16];
+    size_t off;
+
+    if (nblocks == 0)
+        return;
+    memcpy(chain, iv, 16);
+
+    if (in != out) {
+        size_t b;
+        cl_sm4_crypt_blocks(rk, in, out, nblocks);
+        sm4_xor16(out, chain);
+        for (b = 1; b < nblocks; b++)
+            sm4_xor16(out + b * 16u, in + (b - 1) * 16u);
+        memcpy(iv, in + (nblocks - 1) * 16u, 16);
+        cl_secure_zero(chain, sizeof(chain));
+        return;
+    }
+
+    for (off = 0; off < nblocks;) {
+        size_t n = nblocks - off;
+        uint8_t ct[256];
+        size_t b;
+        if (n > 16u)
+            n = 16u;
+        memcpy(ct, in + off * 16u, n * 16u);
+        cl_sm4_crypt_blocks(rk, ct, out + off * 16u, n);
+        sm4_xor16(out + off * 16u, chain);
+        for (b = 1; b < n; b++)
+            sm4_xor16(out + (off + b) * 16u, ct + (b - 1) * 16u);
+        memcpy(chain, ct + (n - 1) * 16u, 16);
+        cl_secure_zero(ct, sizeof(ct));
+        off += n;
+    }
+    memcpy(iv, chain, 16);
+    cl_secure_zero(chain, sizeof(chain));
 }

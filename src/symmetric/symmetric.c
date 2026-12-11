@@ -212,6 +212,14 @@ static int block_process_many(CryptoCipher *ctx, const uint8_t *in, uint8_t *out
                 aes_cbc_decrypt_blocks(aes, ctx->iv, in, out, nblocks);
             return CryptoOK;
         }
+        if (ctx->vt == &sm4_vtable) {
+            const Sm4Ctx *sm4 = (const Sm4Ctx *)ctx->ctx_ptr;
+            if (ctx->encrypt)
+                sm4_cbc_encrypt_blocks(sm4, ctx->iv, in, out, nblocks);
+            else
+                sm4_cbc_decrypt_blocks(sm4, ctx->iv, in, out, nblocks);
+            return CryptoOK;
+        }
 
         if (ctx->encrypt) {
             for (i = 0; i < nblocks; i++) {

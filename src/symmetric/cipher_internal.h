@@ -38,6 +38,11 @@ extern const BlockCipherVTable sm4_vtable;
 
 void aes_set_key(AesCtx *ctx, const uint8_t *key, size_t key_len);
 void sm4_set_key(Sm4Ctx *ctx, const uint8_t *key);
+/* CBC：IV 留在调用方缓冲里并就地更新。加密走单块快路径，解密按批。 */
+void sm4_cbc_encrypt_blocks(const Sm4Ctx *ctx, uint8_t iv[16],
+                            const uint8_t *in, uint8_t *out, size_t nblocks);
+void sm4_cbc_decrypt_blocks(const Sm4Ctx *ctx, uint8_t iv[16],
+                            const uint8_t *in, uint8_t *out, size_t nblocks);
 
 /* AES-NI 专用：就地 CTR 加密并 XOR；更新 counter。无 NI 时回退软路径。 */
 int aes_is_ni(const AesCtx *ctx);
