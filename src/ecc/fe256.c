@@ -428,6 +428,15 @@ static int fe_is_p256(const FeCtx *c)
            c->mod[3] == 0xFFFFFFFF00000001ULL;
 }
 
+/* sm2p256v1 域素数。阶 n 低位不同，标量求逆仍走通用窗。 */
+static int fe_is_sm2(const FeCtx *c)
+{
+    return c->mod[0] == 0xFFFFFFFFFFFFFFFFULL &&
+           c->mod[1] == 0xFFFFFFFF00000000ULL &&
+           c->mod[2] == 0xFFFFFFFFFFFFFFFFULL &&
+           c->mod[3] == 0xFFFFFFFEFFFFFFFFULL;
+}
+
 /*
  * P-256 域求逆 a^{p-2}，仅用于仿射 Z^{-1}（以及同一域上的批量仿射）。
  * p-2 = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFD
@@ -470,7 +479,55 @@ static void fe_inv_p256(Fe *r, const Fe *a, const FeCtx *c)
     *r = acc;
 }
 
-/* r = a^{m-2}。P-256 域走短加法链；其余模数（含阶 n）用 5-bit 窗口。 */
+/*
+ * SM2 域求逆 a^{p-2}，仅用于仿射 Z^{-1}。
+ * p-2 = 0xFFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFD
+ * 255 次平方 + 16 次乘法：先做出 x^(2^32-1)、x^(2^32-2)、x^(2^32-3)，
+ * 再按 8 个 32-bit 窗拼指数。阶 n 不会命中 fe_is_sm2。
+ */
+static void fe_inv_sm2(Fe *r, const Fe *a, const FeCtx *c)
+{
+    Fe t, x3, x12, x13, x15, x253, x255, x65533, x65535, x32, xfd, xfe, acc;
+
+    fe_sqr(&t, a, c);             /* x^2 */
+    fe_mul(&x3, &t, a, c);        /* x^3 = 2^2-1 */
+    fe_sqr(&t, &x3, c);
+    fe_sqr(&x12, &t, c);          /* x^12 */
+    fe_mul(&x15, &x12, &x3, c);   /* 2^4-1 */
+    fe_mul(&x13, &x12, a, c);     /* 2^4-3 */
+
+    fe_sqrn(&t, &x15, 4, c);
+    fe_mul(&x255, &t, &x15, c);   /* 2^8-1 */
+    fe_mul(&x253, &t, &x13, c);   /* 2^8-3 */
+
+    fe_sqrn(&t, &x255, 8, c);
+    fe_mul(&x65535, &t, &x255, c); /* 2^16-1 */
+    fe_mul(&x65533, &t, &x253, c); /* 2^16-3 */
+
+    fe_sqrn(&t, &x65535, 16, c);
+    fe_mul(&x32, &t, &x65535, c); /* 2^32-1 = 0xFFFFFFFF */
+    fe_mul(&xfd, &t, &x65533, c); /* 2^32-3 = 0xFFFFFFFD */
+    fe_mul(&xfe, &xfd, a, c);     /* 2^32-2 = 0xFFFFFFFE */
+
+    /* 顶窗 0xFFFFFFFE 已在低位，再平方 224 次把其余 7 个窗乘进去。 */
+    acc = xfe;
+    fe_sqrn(&acc, &acc, 32, c);
+    fe_mul(&acc, &acc, &x32, c); /* bits 223..192 */
+    fe_sqrn(&acc, &acc, 32, c);
+    fe_mul(&acc, &acc, &x32, c); /* bits 191..160 */
+    fe_sqrn(&acc, &acc, 32, c);
+    fe_mul(&acc, &acc, &x32, c); /* bits 159..128 */
+    fe_sqrn(&acc, &acc, 32, c);
+    fe_mul(&acc, &acc, &x32, c); /* bits 127..96 */
+    fe_sqrn(&acc, &acc, 32, c);  /* bits 95..64 = 0 */
+    fe_sqrn(&acc, &acc, 32, c);
+    fe_mul(&acc, &acc, &x32, c); /* bits 63..32 */
+    fe_sqrn(&acc, &acc, 32, c);
+    fe_mul(&acc, &acc, &xfd, c); /* bits 31..0 */
+    *r = acc;
+}
+
+/* r = a^{m-2}。P-256 / SM2 域走短加法链；其余模数（含阶 n）用 5-bit 窗口。 */
 static void fe_inv(Fe *r, const Fe *a, const FeCtx *c)
 {
     enum { WIN = 5, TAB = 1 << (WIN - 1) };
@@ -480,6 +537,10 @@ static void fe_inv(Fe *r, const Fe *a, const FeCtx *c)
 
     if (fe_is_p256(c)) {
         fe_inv_p256(r, a, c);
+        return;
+    }
+    if (fe_is_sm2(c)) {
+        fe_inv_sm2(r, a, c);
         return;
     }
 
@@ -1040,6 +1101,11 @@ void fe256_key_clear(EccKey *key)
     }
     cl_secure_zero(key->sm2_inv_1pd, sizeof(key->sm2_inv_1pd));
     key->sm2_inv_ready = 0;
+    cl_secure_zero(key->sm2_za, sizeof(key->sm2_za));
+    cl_secure_zero(key->sm2_za_id, sizeof(key->sm2_za_id));
+    key->sm2_za_id_len = 0;
+    key->sm2_za_ready = 0;
+    key->fe_var_seen = 0;
     key_comb_unlock();
 }
 
@@ -1285,6 +1351,101 @@ int fe256_mul2_g_key(EccPoint *r, const Bn *k1, const Bn *k2,
     return fe256_mul2_g_var(r, k1, k2, &peer->pub, peer, curve);
 }
 
+/*
+ * 长期公钥：已有 comb 直接用，没有就建一次。
+ * 临时公钥：第一次只走 5-bit 奇数窗（不付 256 点 comb 的构建）；
+ * 同一把密钥再次作为临时基点时才建 comb，之后不再重建。
+ */
+static int kap_mul_base(Jac *out, const Bn *k, const EccKey *peer, int ephemeral,
+                        const EccCurve *curve, FeCtx *ctx)
+{
+    const FeKeyComb *comb = NULL;
+    int build = 0;
+
+    if (bn_is_zero(k)) {
+        jac_inf(out);
+        return 0;
+    }
+
+    if (!ephemeral) {
+        comb = key_comb_get(peer, curve);
+    } else {
+        key_comb_lock();
+        comb = (const FeKeyComb *)peer->fe_comb;
+        if (comb == NULL) {
+            if (peer->fe_var_seen)
+                build = 1;
+            else
+                ((EccKey *)peer)->fe_var_seen = 1;
+        }
+        key_comb_unlock();
+        if (comb == NULL && build)
+            comb = key_comb_get(peer, curve);
+    }
+
+    if (comb != NULL)
+        return scalar_mul_comb(out, k, comb->tab, QCOMB_TEETH, QCOMB_SPAN, ctx);
+    if (fe256_point_mul_jac(out, k, &peer->pub, curve, ctx) != CryptoOK)
+        return -1;
+    return 0;
+}
+
+/*
+ * SM2 KAP 热路径：shared = [t]PB + [t·x̄B]RB。
+ * 长期点走 comb（复用则不重建）；临时点首次走一次性奇数窗。
+ * 两路 Jacobian 相加后只做一次求逆。
+ */
+int fe256_kap_shared(EccPoint *r, const Bn *t, const Bn *t2,
+                     const EccKey *pb, const EccKey *rb, const EccCurve *curve)
+{
+    FeCtx ctx;
+    Jac acc_pb, acc_rb, sum;
+    Bn x, y;
+    int ok = 0;
+
+    if (r == NULL || t == NULL || t2 == NULL || pb == NULL || rb == NULL ||
+        !fe256_curve_ok(curve))
+        return CryptoErrParam;
+    if (bn_is_zero(t) && bn_is_zero(t2)) {
+        ecc_point_set_infinity(r);
+        return CryptoErrKey;
+    }
+
+    jac_inf(&acc_pb);
+    jac_inf(&acc_rb);
+    jac_inf(&sum);
+    ctx_from_curve(&ctx, curve);
+    if (kap_mul_base(&acc_pb, t, pb, 0, curve, &ctx) != 0)
+        goto fail;
+    if (kap_mul_base(&acc_rb, t2, rb, 1, curve, &ctx) != 0)
+        goto fail;
+
+    if (jac_is_inf(&acc_pb))
+        sum = acc_rb;
+    else if (jac_is_inf(&acc_rb))
+        sum = acc_pb;
+    else
+        jac_add(&sum, &acc_pb, &acc_rb, &ctx);
+
+    if (jac_is_inf(&sum)) {
+        ecc_point_set_infinity(r);
+        goto done;
+    }
+    if (jac_to_affine_bn(&x, &y, &sum, &ctx) != 0)
+        goto fail;
+    bn_copy(&r->x, &x);
+    bn_copy(&r->y, &y);
+    bn_set_u32(&r->z, 1);
+    ok = 1;
+
+fail:
+done:
+    cl_secure_zero(&acc_pb, sizeof(acc_pb));
+    cl_secure_zero(&acc_rb, sizeof(acc_rb));
+    cl_secure_zero(&sum, sizeof(sum));
+    return ok ? CryptoOK : CryptoErrInternal;
+}
+
 int fe256_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
                      const Bn *k2, const EccPoint *p2, const EccCurve *curve)
 {
@@ -1384,6 +1545,51 @@ static void ctx_from_order(FeCtx *c, const EccCurve *curve)
     if (c->n0 == 0)
         c->n0 = cl_mont_n0_u64(c->mod[0]);
     c->a_is_minus3 = 0;
+}
+
+/* 阶上 Montgomery：t = (d + x̄_self·r) mod n，t2 = (t·x̄_peer) mod n。 */
+int fe256_sm2_kap_scalars(Bn *t, Bn *t2, const Bn *d, const Bn *r,
+                          const Bn *xbar_self, const Bn *xbar_peer,
+                          const EccCurve *curve)
+{
+    FeCtx ctx;
+    Fe dn, rn, xs, xp, dm, rm, xsm, xpm, prod, tm, t2m, out;
+
+    if (t == NULL || t2 == NULL || d == NULL || r == NULL ||
+        xbar_self == NULL || xbar_peer == NULL ||
+        !fe256_curve_ok(curve) || curve->order_mont.n != 8)
+        return -1;
+
+    ctx_from_order(&ctx, curve);
+    fe_from_bn(&dn, d);
+    fe_from_bn(&rn, r);
+    fe_from_bn(&xs, xbar_self);
+    fe_from_bn(&xp, xbar_peer);
+    fe_to_mont(&dm, &dn, &ctx);
+    fe_to_mont(&rm, &rn, &ctx);
+    fe_to_mont(&xsm, &xs, &ctx);
+    fe_to_mont(&xpm, &xp, &ctx);
+    fe_mul(&prod, &xsm, &rm, &ctx);
+    fe_add(&tm, &dm, &prod, &ctx);
+    fe_mul(&t2m, &tm, &xpm, &ctx);
+    fe_from_mont(&out, &tm, &ctx);
+    fe_to_bn(t, &out);
+    fe_from_mont(&out, &t2m, &ctx);
+    fe_to_bn(t2, &out);
+
+    cl_secure_zero(&dn, sizeof(dn));
+    cl_secure_zero(&rn, sizeof(rn));
+    cl_secure_zero(&xs, sizeof(xs));
+    cl_secure_zero(&xp, sizeof(xp));
+    cl_secure_zero(&dm, sizeof(dm));
+    cl_secure_zero(&rm, sizeof(rm));
+    cl_secure_zero(&xsm, sizeof(xsm));
+    cl_secure_zero(&xpm, sizeof(xpm));
+    cl_secure_zero(&prod, sizeof(prod));
+    cl_secure_zero(&tm, sizeof(tm));
+    cl_secure_zero(&t2m, sizeof(t2m));
+    cl_secure_zero(&out, sizeof(out));
+    return 0;
 }
 
 int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve)

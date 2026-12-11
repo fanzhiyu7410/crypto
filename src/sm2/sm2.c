@@ -5,6 +5,7 @@
 #include "digest/digest_internal.h"
 #include "ecc/fe256.h"
 
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +21,46 @@ static int bn_mod_mul(Bn *r, const Bn *a, const Bn *b, const Bn *m)
     if (bn_mul(&t, a, b) != 0)
         return -1;
     return bn_mod(r, &t, m);
+}
+
+/* 阶 n 上的乘法，走 order_mont，避免 bn_mod 的通用除法。输入须 < n。 */
+static int order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
+{
+    Bn am, bm, rm;
+
+    mont_to(&am, a, &curve->order_mont);
+    mont_to(&bm, b, &curve->order_mont);
+    mont_mul(&rm, &am, &bm, &curve->order_mont);
+    mont_from(r, &rm, &curve->order_mont);
+    cl_secure_zero(&am, sizeof(am));
+    cl_secure_zero(&bm, sizeof(bm));
+    cl_secure_zero(&rm, sizeof(rm));
+    return 0;
+}
+
+static atomic_flag g_za_lock = ATOMIC_FLAG_INIT;
+
+static void za_lock(void)
+{
+    while (atomic_flag_test_and_set_explicit(&g_za_lock, memory_order_acquire)) {
+    }
+}
+
+static void za_unlock(void)
+{
+    atomic_flag_clear_explicit(&g_za_lock, memory_order_release);
+}
+
+static int za_cache_copy(const EccKey *key, const uint8_t *uid, size_t uid_len,
+                         uint8_t za[32])
+{
+    if (!key->sm2_za_ready || (size_t)key->sm2_za_id_len != uid_len ||
+        uid_len > sizeof(key->sm2_za_id))
+        return 0;
+    if (uid_len > 0 && memcmp(key->sm2_za_id, uid, uid_len) != 0)
+        return 0;
+    memcpy(za, key->sm2_za, 32);
+    return 1;
 }
 
 static int kdf_sm3(const uint8_t *z, size_t z_len, uint8_t *out, size_t out_len)
@@ -105,6 +146,13 @@ int sm2_compute_za(const EccKey *key,
     if (rc != CryptoOK)
         return rc;
 
+    za_lock();
+    if (za_cache_copy(key, uid, uid_len, za)) {
+        za_unlock();
+        return CryptoOK;
+    }
+    za_unlock();
+
     curve = key->curve;
     bits = (uint16_t)(uid_len * 8u);
     entl[0] = (uint8_t)(bits >> 8);
@@ -138,6 +186,18 @@ int sm2_compute_za(const EccKey *key,
         return CryptoErrInternal;
     spec->update(&ctx, buf, 32);
     spec->final(&ctx, za);
+    if (uid_len <= sizeof(key->sm2_za_id)) {
+        EccKey *mut = (EccKey *)key; /* 惰性缓存，不改变公钥 */
+
+        za_lock();
+        memset(mut->sm2_za_id, 0, sizeof(mut->sm2_za_id));
+        if (uid_len > 0)
+            memcpy(mut->sm2_za_id, uid, uid_len);
+        mut->sm2_za_id_len = (uint32_t)uid_len;
+        memcpy(mut->sm2_za, za, 32);
+        mut->sm2_za_ready = 1;
+        za_unlock();
+    }
     return CryptoOK;
 }
 
@@ -627,10 +687,13 @@ static int sm2_check_ecc_key(const EccKey *key, int need_private)
         return CryptoErrKey;
     if (ecc_point_is_infinity(&key->pub))
         return CryptoErrKey;
+    if (key->pub_valid)
+        return CryptoOK;
     if (ecc_point_to_affine(&ax, &ay, &key->pub, key->curve) != CryptoOK)
         return CryptoErrKey;
     if (!ecc_point_on_curve(&ax, &ay, key->curve))
         return CryptoErrKey;
+    ((EccKey *)key)->pub_valid = 1;
     return CryptoOK;
 }
 
@@ -719,27 +782,31 @@ int sm2_exchange(Sm2ExchangeRole role,
         bn_to_bytes(&x2, rb_xy, 32) != 0 || bn_to_bytes(&y2, rb_xy + 32, 32) != 0)
         return CryptoErrInternal;
 
-    /* t = (d + x̄_self * r) mod n；共享点 = [t](P_peer + [x̄_peer] R_peer) */
+    /* t = (d + x̄_self * r) mod n；共享点 = [t]P_peer + [t·x̄_peer]R_peer。
+     * 标量乘在 order_mont 上完成。长期公钥复用 comb，临时点首次走奇数窗。 */
     if (role == Sm2ExchangeInitiator) {
         if (sm2_xbar(&xbar_self, &x1) != 0 || sm2_xbar(&xbar_peer, &x2) != 0)
-            return CryptoErrInternal;
-        if (bn_mod_mul(&tmp, &xbar_self, &self_ephemeral->d, &curve->n) != 0)
-            return CryptoErrInternal;
-        bn_add_mod(&t, &self_static->d, &tmp, &curve->n);
-
-        if (ecc_point_mul(&peer_scaled, &xbar_peer, &peer_ephemeral->pub,
-                          curve) != CryptoOK ||
-            ecc_point_add(&sum, &peer_static->pub, &peer_scaled, curve) !=
-                CryptoOK ||
-            ecc_point_mul(&shared, &t, &sum, curve) != CryptoOK)
             return CryptoErrInternal;
     } else {
         if (sm2_xbar(&xbar_self, &x2) != 0 || sm2_xbar(&xbar_peer, &x1) != 0)
             return CryptoErrInternal;
-        if (bn_mod_mul(&tmp, &xbar_self, &self_ephemeral->d, &curve->n) != 0)
+    }
+
+    if (fe256_curve_ok(curve)) {
+        Bn t2;
+
+        if (fe256_sm2_kap_scalars(&t, &t2, &self_static->d, &self_ephemeral->d,
+                                  &xbar_self, &xbar_peer, curve) != 0)
+            return CryptoErrInternal;
+        rc = fe256_kap_shared(&shared, &t, &t2,
+                              peer_static, peer_ephemeral, curve);
+        cl_secure_zero(&t2, sizeof(t2));
+        if (rc != CryptoOK)
+            return rc;
+    } else {
+        if (order_mul(&tmp, &xbar_self, &self_ephemeral->d, curve) != 0)
             return CryptoErrInternal;
         bn_add_mod(&t, &self_static->d, &tmp, &curve->n);
-
         if (ecc_point_mul(&peer_scaled, &xbar_peer, &peer_ephemeral->pub,
                           curve) != CryptoOK ||
             ecc_point_add(&sum, &peer_static->pub, &peer_scaled, curve) !=

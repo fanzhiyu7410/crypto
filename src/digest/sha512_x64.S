@@ -1,7 +1,8 @@
 /*
  * cryptolib SHA-512 x86-64 block transform (self-authored).
  * BMI2 RORX 轮函数。Maj 复用上一轮 a^b 作为 b^c。
- * AVX512VL 变体把消息调度向量化。
+ * K 在调度时加进 W，栈上保留原始 W 与 K+W；轮内不再加 K。
+ * h+=(K+W) 提前到 Σ1 的 rorx 之前。AVX512VL 变体向量化调度并用 vpshufb 换字节。
  * Win64 (rcx,rdx,r8) / SysV (rdi,rsi,rdx).
  * void cl_sha512_blocks_asm(uint64_t state[8], const uint8_t *data, size_t n);
  * void cl_sha512_blocks_avx512(uint64_t state[8], const uint8_t *data, size_t n);
@@ -9,7 +10,11 @@
 #if defined(__x86_64__) || defined(_M_X64)
 #if defined(__GNUC__) || defined(__clang__)
 .section .rodata
-.p2align 3
+.p2align 6
+.Lsha512_bswap:
+    .byte 7,6,5,4,3,2,1,0, 15,14,13,12,11,10,9,8
+    .byte 7,6,5,4,3,2,1,0, 15,14,13,12,11,10,9,8
+.p2align 6
 .Lsha512_k:
     .quad 0x428A2F98D728AE22
     .quad 0x7137449123EF65CD
@@ -105,10 +110,6 @@ cl_sha512_blocks_asm:
     pushq %r13
     pushq %r14
     pushq %r15
-    subq $672, %rsp
-    movq %rcx, 640(%rsp)
-    movq %rdx, 648(%rsp)
-    movq %r8, 656(%rsp)
 #else
 .globl cl_sha512_blocks_asm
 .type cl_sha512_blocks_asm, @function
@@ -121,7 +122,16 @@ cl_sha512_blocks_asm:
     pushq %r15
     pushq %rsi
     pushq %rdi
-    subq $672, %rsp
+#endif
+    movq %rsp, %rax
+    andq $-64, %rsp
+    subq $704, %rsp
+    movq %rax, 664(%rsp)
+#if defined(_WIN64) || defined(__CYGWIN__)
+    movq %rcx, 640(%rsp)
+    movq %rdx, 648(%rsp)
+    movq %r8, 656(%rsp)
+#else
     movq %rdi, 640(%rsp)
     movq %rsi, 648(%rsp)
     movq %rdx, 656(%rsp)
@@ -207,6 +217,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 128(%rsp)
     /* round 0 */
+    movq 0(%rsp), %rax
+    addq .Lsha512_k + 0(%rip), %rax
+    movq %rax, 0(%rsp)
+    addq 0(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -216,8 +230,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 0(%rip), %rdi
-    addq 0(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -251,6 +263,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 136(%rsp)
     /* round 1 */
+    movq 8(%rsp), %rax
+    addq .Lsha512_k + 8(%rip), %rax
+    movq %rax, 8(%rsp)
+    addq 8(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -260,8 +276,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 8(%rip), %rsi
-    addq 8(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -295,6 +309,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 144(%rsp)
     /* round 2 */
+    movq 16(%rsp), %rax
+    addq .Lsha512_k + 16(%rip), %rax
+    movq %rax, 16(%rsp)
+    addq 16(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -304,8 +322,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 16(%rip), %rbp
-    addq 16(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -339,6 +355,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 152(%rsp)
     /* round 3 */
+    movq 24(%rsp), %rax
+    addq .Lsha512_k + 24(%rip), %rax
+    movq %rax, 24(%rsp)
+    addq 24(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -348,8 +368,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 24(%rip), %rbx
-    addq 24(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -383,6 +401,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 160(%rsp)
     /* round 4 */
+    movq 32(%rsp), %rax
+    addq .Lsha512_k + 32(%rip), %rax
+    movq %rax, 32(%rsp)
+    addq 32(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -392,8 +414,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 32(%rip), %r15
-    addq 32(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -427,6 +447,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 168(%rsp)
     /* round 5 */
+    movq 40(%rsp), %rax
+    addq .Lsha512_k + 40(%rip), %rax
+    movq %rax, 40(%rsp)
+    addq 40(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -436,8 +460,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 40(%rip), %r14
-    addq 40(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -471,6 +493,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 176(%rsp)
     /* round 6 */
+    movq 48(%rsp), %rax
+    addq .Lsha512_k + 48(%rip), %rax
+    movq %rax, 48(%rsp)
+    addq 48(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -480,8 +506,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 48(%rip), %r13
-    addq 48(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -515,6 +539,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 184(%rsp)
     /* round 7 */
+    movq 56(%rsp), %rax
+    addq .Lsha512_k + 56(%rip), %rax
+    movq %rax, 56(%rsp)
+    addq 56(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -524,8 +552,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 56(%rip), %r12
-    addq 56(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -559,6 +585,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 192(%rsp)
     /* round 8 */
+    movq 64(%rsp), %rax
+    addq .Lsha512_k + 64(%rip), %rax
+    movq %rax, 64(%rsp)
+    addq 64(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -568,8 +598,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 64(%rip), %rdi
-    addq 64(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -603,6 +631,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 200(%rsp)
     /* round 9 */
+    movq 72(%rsp), %rax
+    addq .Lsha512_k + 72(%rip), %rax
+    movq %rax, 72(%rsp)
+    addq 72(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -612,8 +644,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 72(%rip), %rsi
-    addq 72(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -647,6 +677,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 208(%rsp)
     /* round 10 */
+    movq 80(%rsp), %rax
+    addq .Lsha512_k + 80(%rip), %rax
+    movq %rax, 80(%rsp)
+    addq 80(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -656,8 +690,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 80(%rip), %rbp
-    addq 80(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -691,6 +723,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 216(%rsp)
     /* round 11 */
+    movq 88(%rsp), %rax
+    addq .Lsha512_k + 88(%rip), %rax
+    movq %rax, 88(%rsp)
+    addq 88(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -700,8 +736,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 88(%rip), %rbx
-    addq 88(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -735,6 +769,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 224(%rsp)
     /* round 12 */
+    movq 96(%rsp), %rax
+    addq .Lsha512_k + 96(%rip), %rax
+    movq %rax, 96(%rsp)
+    addq 96(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -744,8 +782,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 96(%rip), %r15
-    addq 96(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -779,6 +815,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 232(%rsp)
     /* round 13 */
+    movq 104(%rsp), %rax
+    addq .Lsha512_k + 104(%rip), %rax
+    movq %rax, 104(%rsp)
+    addq 104(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -788,8 +828,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 104(%rip), %r14
-    addq 104(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -823,6 +861,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 240(%rsp)
     /* round 14 */
+    movq 112(%rsp), %rax
+    addq .Lsha512_k + 112(%rip), %rax
+    movq %rax, 112(%rsp)
+    addq 112(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -832,8 +874,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 112(%rip), %r13
-    addq 112(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -867,6 +907,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 248(%rsp)
     /* round 15 */
+    movq 120(%rsp), %rax
+    addq .Lsha512_k + 120(%rip), %rax
+    movq %rax, 120(%rsp)
+    addq 120(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -876,8 +920,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 120(%rip), %r12
-    addq 120(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -911,6 +953,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 256(%rsp)
     /* round 16 */
+    movq 128(%rsp), %rax
+    addq .Lsha512_k + 128(%rip), %rax
+    movq %rax, 128(%rsp)
+    addq 128(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -920,8 +966,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 128(%rip), %rdi
-    addq 128(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -955,6 +999,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 264(%rsp)
     /* round 17 */
+    movq 136(%rsp), %rax
+    addq .Lsha512_k + 136(%rip), %rax
+    movq %rax, 136(%rsp)
+    addq 136(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -964,8 +1012,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 136(%rip), %rsi
-    addq 136(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -999,6 +1045,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 272(%rsp)
     /* round 18 */
+    movq 144(%rsp), %rax
+    addq .Lsha512_k + 144(%rip), %rax
+    movq %rax, 144(%rsp)
+    addq 144(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -1008,8 +1058,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 144(%rip), %rbp
-    addq 144(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -1043,6 +1091,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 280(%rsp)
     /* round 19 */
+    movq 152(%rsp), %rax
+    addq .Lsha512_k + 152(%rip), %rax
+    movq %rax, 152(%rsp)
+    addq 152(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -1052,8 +1104,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 152(%rip), %rbx
-    addq 152(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -1087,6 +1137,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 288(%rsp)
     /* round 20 */
+    movq 160(%rsp), %rax
+    addq .Lsha512_k + 160(%rip), %rax
+    movq %rax, 160(%rsp)
+    addq 160(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -1096,8 +1150,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 160(%rip), %r15
-    addq 160(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -1131,6 +1183,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 296(%rsp)
     /* round 21 */
+    movq 168(%rsp), %rax
+    addq .Lsha512_k + 168(%rip), %rax
+    movq %rax, 168(%rsp)
+    addq 168(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -1140,8 +1196,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 168(%rip), %r14
-    addq 168(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -1175,6 +1229,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 304(%rsp)
     /* round 22 */
+    movq 176(%rsp), %rax
+    addq .Lsha512_k + 176(%rip), %rax
+    movq %rax, 176(%rsp)
+    addq 176(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -1184,8 +1242,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 176(%rip), %r13
-    addq 176(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -1219,6 +1275,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 312(%rsp)
     /* round 23 */
+    movq 184(%rsp), %rax
+    addq .Lsha512_k + 184(%rip), %rax
+    movq %rax, 184(%rsp)
+    addq 184(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -1228,8 +1288,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 184(%rip), %r12
-    addq 184(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -1263,6 +1321,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 320(%rsp)
     /* round 24 */
+    movq 192(%rsp), %rax
+    addq .Lsha512_k + 192(%rip), %rax
+    movq %rax, 192(%rsp)
+    addq 192(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -1272,8 +1334,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 192(%rip), %rdi
-    addq 192(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -1307,6 +1367,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 328(%rsp)
     /* round 25 */
+    movq 200(%rsp), %rax
+    addq .Lsha512_k + 200(%rip), %rax
+    movq %rax, 200(%rsp)
+    addq 200(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -1316,8 +1380,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 200(%rip), %rsi
-    addq 200(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -1351,6 +1413,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 336(%rsp)
     /* round 26 */
+    movq 208(%rsp), %rax
+    addq .Lsha512_k + 208(%rip), %rax
+    movq %rax, 208(%rsp)
+    addq 208(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -1360,8 +1426,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 208(%rip), %rbp
-    addq 208(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -1395,6 +1459,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 344(%rsp)
     /* round 27 */
+    movq 216(%rsp), %rax
+    addq .Lsha512_k + 216(%rip), %rax
+    movq %rax, 216(%rsp)
+    addq 216(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -1404,8 +1472,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 216(%rip), %rbx
-    addq 216(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -1439,6 +1505,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 352(%rsp)
     /* round 28 */
+    movq 224(%rsp), %rax
+    addq .Lsha512_k + 224(%rip), %rax
+    movq %rax, 224(%rsp)
+    addq 224(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -1448,8 +1518,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 224(%rip), %r15
-    addq 224(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -1483,6 +1551,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 360(%rsp)
     /* round 29 */
+    movq 232(%rsp), %rax
+    addq .Lsha512_k + 232(%rip), %rax
+    movq %rax, 232(%rsp)
+    addq 232(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -1492,8 +1564,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 232(%rip), %r14
-    addq 232(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -1527,6 +1597,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 368(%rsp)
     /* round 30 */
+    movq 240(%rsp), %rax
+    addq .Lsha512_k + 240(%rip), %rax
+    movq %rax, 240(%rsp)
+    addq 240(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -1536,8 +1610,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 240(%rip), %r13
-    addq 240(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -1571,6 +1643,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 376(%rsp)
     /* round 31 */
+    movq 248(%rsp), %rax
+    addq .Lsha512_k + 248(%rip), %rax
+    movq %rax, 248(%rsp)
+    addq 248(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -1580,8 +1656,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 248(%rip), %r12
-    addq 248(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -1615,6 +1689,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 384(%rsp)
     /* round 32 */
+    movq 256(%rsp), %rax
+    addq .Lsha512_k + 256(%rip), %rax
+    movq %rax, 256(%rsp)
+    addq 256(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -1624,8 +1702,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 256(%rip), %rdi
-    addq 256(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -1659,6 +1735,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 392(%rsp)
     /* round 33 */
+    movq 264(%rsp), %rax
+    addq .Lsha512_k + 264(%rip), %rax
+    movq %rax, 264(%rsp)
+    addq 264(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -1668,8 +1748,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 264(%rip), %rsi
-    addq 264(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -1703,6 +1781,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 400(%rsp)
     /* round 34 */
+    movq 272(%rsp), %rax
+    addq .Lsha512_k + 272(%rip), %rax
+    movq %rax, 272(%rsp)
+    addq 272(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -1712,8 +1794,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 272(%rip), %rbp
-    addq 272(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -1747,6 +1827,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 408(%rsp)
     /* round 35 */
+    movq 280(%rsp), %rax
+    addq .Lsha512_k + 280(%rip), %rax
+    movq %rax, 280(%rsp)
+    addq 280(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -1756,8 +1840,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 280(%rip), %rbx
-    addq 280(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -1791,6 +1873,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 416(%rsp)
     /* round 36 */
+    movq 288(%rsp), %rax
+    addq .Lsha512_k + 288(%rip), %rax
+    movq %rax, 288(%rsp)
+    addq 288(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -1800,8 +1886,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 288(%rip), %r15
-    addq 288(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -1835,6 +1919,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 424(%rsp)
     /* round 37 */
+    movq 296(%rsp), %rax
+    addq .Lsha512_k + 296(%rip), %rax
+    movq %rax, 296(%rsp)
+    addq 296(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -1844,8 +1932,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 296(%rip), %r14
-    addq 296(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -1879,6 +1965,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 432(%rsp)
     /* round 38 */
+    movq 304(%rsp), %rax
+    addq .Lsha512_k + 304(%rip), %rax
+    movq %rax, 304(%rsp)
+    addq 304(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -1888,8 +1978,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 304(%rip), %r13
-    addq 304(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -1923,6 +2011,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 440(%rsp)
     /* round 39 */
+    movq 312(%rsp), %rax
+    addq .Lsha512_k + 312(%rip), %rax
+    movq %rax, 312(%rsp)
+    addq 312(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -1932,8 +2024,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 312(%rip), %r12
-    addq 312(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -1967,6 +2057,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 448(%rsp)
     /* round 40 */
+    movq 320(%rsp), %rax
+    addq .Lsha512_k + 320(%rip), %rax
+    movq %rax, 320(%rsp)
+    addq 320(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -1976,8 +2070,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 320(%rip), %rdi
-    addq 320(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -2011,6 +2103,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 456(%rsp)
     /* round 41 */
+    movq 328(%rsp), %rax
+    addq .Lsha512_k + 328(%rip), %rax
+    movq %rax, 328(%rsp)
+    addq 328(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -2020,8 +2116,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 328(%rip), %rsi
-    addq 328(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -2055,6 +2149,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 464(%rsp)
     /* round 42 */
+    movq 336(%rsp), %rax
+    addq .Lsha512_k + 336(%rip), %rax
+    movq %rax, 336(%rsp)
+    addq 336(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -2064,8 +2162,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 336(%rip), %rbp
-    addq 336(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -2099,6 +2195,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 472(%rsp)
     /* round 43 */
+    movq 344(%rsp), %rax
+    addq .Lsha512_k + 344(%rip), %rax
+    movq %rax, 344(%rsp)
+    addq 344(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -2108,8 +2208,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 344(%rip), %rbx
-    addq 344(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -2143,6 +2241,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 480(%rsp)
     /* round 44 */
+    movq 352(%rsp), %rax
+    addq .Lsha512_k + 352(%rip), %rax
+    movq %rax, 352(%rsp)
+    addq 352(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -2152,8 +2254,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 352(%rip), %r15
-    addq 352(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -2187,6 +2287,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 488(%rsp)
     /* round 45 */
+    movq 360(%rsp), %rax
+    addq .Lsha512_k + 360(%rip), %rax
+    movq %rax, 360(%rsp)
+    addq 360(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -2196,8 +2300,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 360(%rip), %r14
-    addq 360(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -2231,6 +2333,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 496(%rsp)
     /* round 46 */
+    movq 368(%rsp), %rax
+    addq .Lsha512_k + 368(%rip), %rax
+    movq %rax, 368(%rsp)
+    addq 368(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -2240,8 +2346,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 368(%rip), %r13
-    addq 368(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -2275,6 +2379,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 504(%rsp)
     /* round 47 */
+    movq 376(%rsp), %rax
+    addq .Lsha512_k + 376(%rip), %rax
+    movq %rax, 376(%rsp)
+    addq 376(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -2284,8 +2392,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 376(%rip), %r12
-    addq 376(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -2319,6 +2425,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 512(%rsp)
     /* round 48 */
+    movq 384(%rsp), %rax
+    addq .Lsha512_k + 384(%rip), %rax
+    movq %rax, 384(%rsp)
+    addq 384(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -2328,8 +2438,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 384(%rip), %rdi
-    addq 384(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -2363,6 +2471,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 520(%rsp)
     /* round 49 */
+    movq 392(%rsp), %rax
+    addq .Lsha512_k + 392(%rip), %rax
+    movq %rax, 392(%rsp)
+    addq 392(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -2372,8 +2484,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 392(%rip), %rsi
-    addq 392(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -2407,6 +2517,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 528(%rsp)
     /* round 50 */
+    movq 400(%rsp), %rax
+    addq .Lsha512_k + 400(%rip), %rax
+    movq %rax, 400(%rsp)
+    addq 400(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -2416,8 +2530,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 400(%rip), %rbp
-    addq 400(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -2451,6 +2563,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 536(%rsp)
     /* round 51 */
+    movq 408(%rsp), %rax
+    addq .Lsha512_k + 408(%rip), %rax
+    movq %rax, 408(%rsp)
+    addq 408(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -2460,8 +2576,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 408(%rip), %rbx
-    addq 408(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -2495,6 +2609,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 544(%rsp)
     /* round 52 */
+    movq 416(%rsp), %rax
+    addq .Lsha512_k + 416(%rip), %rax
+    movq %rax, 416(%rsp)
+    addq 416(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -2504,8 +2622,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 416(%rip), %r15
-    addq 416(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -2539,6 +2655,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 552(%rsp)
     /* round 53 */
+    movq 424(%rsp), %rax
+    addq .Lsha512_k + 424(%rip), %rax
+    movq %rax, 424(%rsp)
+    addq 424(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -2548,8 +2668,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 424(%rip), %r14
-    addq 424(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -2583,6 +2701,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 560(%rsp)
     /* round 54 */
+    movq 432(%rsp), %rax
+    addq .Lsha512_k + 432(%rip), %rax
+    movq %rax, 432(%rsp)
+    addq 432(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -2592,8 +2714,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 432(%rip), %r13
-    addq 432(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -2627,6 +2747,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 568(%rsp)
     /* round 55 */
+    movq 440(%rsp), %rax
+    addq .Lsha512_k + 440(%rip), %rax
+    movq %rax, 440(%rsp)
+    addq 440(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -2636,8 +2760,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 440(%rip), %r12
-    addq 440(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -2671,6 +2793,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 576(%rsp)
     /* round 56 */
+    movq 448(%rsp), %rax
+    addq .Lsha512_k + 448(%rip), %rax
+    movq %rax, 448(%rsp)
+    addq 448(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -2680,8 +2806,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 448(%rip), %rdi
-    addq 448(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -2715,6 +2839,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 584(%rsp)
     /* round 57 */
+    movq 456(%rsp), %rax
+    addq .Lsha512_k + 456(%rip), %rax
+    movq %rax, 456(%rsp)
+    addq 456(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -2724,8 +2852,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 456(%rip), %rsi
-    addq 456(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -2759,6 +2885,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 592(%rsp)
     /* round 58 */
+    movq 464(%rsp), %rax
+    addq .Lsha512_k + 464(%rip), %rax
+    movq %rax, 464(%rsp)
+    addq 464(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -2768,8 +2898,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 464(%rip), %rbp
-    addq 464(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -2803,6 +2931,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 600(%rsp)
     /* round 59 */
+    movq 472(%rsp), %rax
+    addq .Lsha512_k + 472(%rip), %rax
+    movq %rax, 472(%rsp)
+    addq 472(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -2812,8 +2944,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 472(%rip), %rbx
-    addq 472(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -2847,6 +2977,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 608(%rsp)
     /* round 60 */
+    movq 480(%rsp), %rax
+    addq .Lsha512_k + 480(%rip), %rax
+    movq %rax, 480(%rsp)
+    addq 480(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -2856,8 +2990,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 480(%rip), %r15
-    addq 480(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -2891,6 +3023,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 616(%rsp)
     /* round 61 */
+    movq 488(%rsp), %rax
+    addq .Lsha512_k + 488(%rip), %rax
+    movq %rax, 488(%rsp)
+    addq 488(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -2900,8 +3036,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 488(%rip), %r14
-    addq 488(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -2935,6 +3069,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 624(%rsp)
     /* round 62 */
+    movq 496(%rsp), %rax
+    addq .Lsha512_k + 496(%rip), %rax
+    movq %rax, 496(%rsp)
+    addq 496(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -2944,8 +3082,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 496(%rip), %r13
-    addq 496(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -2979,6 +3115,10 @@ cl_sha512_blocks_asm:
     addq %rcx, %rax
     movq %rax, 632(%rsp)
     /* round 63 */
+    movq 504(%rsp), %rax
+    addq .Lsha512_k + 504(%rip), %rax
+    movq %rax, 504(%rsp)
+    addq 504(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -2988,8 +3128,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 504(%rip), %r12
-    addq 504(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -3006,6 +3144,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
     /* round 64 */
+    movq 512(%rsp), %rax
+    addq .Lsha512_k + 512(%rip), %rax
+    movq %rax, 512(%rsp)
+    addq 512(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -3015,8 +3157,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 512(%rip), %rdi
-    addq 512(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -3033,6 +3173,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 65 */
+    movq 520(%rsp), %rax
+    addq .Lsha512_k + 520(%rip), %rax
+    movq %rax, 520(%rsp)
+    addq 520(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -3042,8 +3186,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 520(%rip), %rsi
-    addq 520(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -3060,6 +3202,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 66 */
+    movq 528(%rsp), %rax
+    addq .Lsha512_k + 528(%rip), %rax
+    movq %rax, 528(%rsp)
+    addq 528(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -3069,8 +3215,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 528(%rip), %rbp
-    addq 528(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -3087,6 +3231,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 67 */
+    movq 536(%rsp), %rax
+    addq .Lsha512_k + 536(%rip), %rax
+    movq %rax, 536(%rsp)
+    addq 536(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -3096,8 +3244,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 536(%rip), %rbx
-    addq 536(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -3114,6 +3260,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
     /* round 68 */
+    movq 544(%rsp), %rax
+    addq .Lsha512_k + 544(%rip), %rax
+    movq %rax, 544(%rsp)
+    addq 544(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -3123,8 +3273,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 544(%rip), %r15
-    addq 544(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -3141,6 +3289,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 69 */
+    movq 552(%rsp), %rax
+    addq .Lsha512_k + 552(%rip), %rax
+    movq %rax, 552(%rsp)
+    addq 552(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -3150,8 +3302,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 552(%rip), %r14
-    addq 552(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -3168,6 +3318,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 70 */
+    movq 560(%rsp), %rax
+    addq .Lsha512_k + 560(%rip), %rax
+    movq %rax, 560(%rsp)
+    addq 560(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -3177,8 +3331,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 560(%rip), %r13
-    addq 560(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -3195,6 +3347,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 71 */
+    movq 568(%rsp), %rax
+    addq .Lsha512_k + 568(%rip), %rax
+    movq %rax, 568(%rsp)
+    addq 568(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -3204,8 +3360,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 568(%rip), %r12
-    addq 568(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -3222,6 +3376,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
     /* round 72 */
+    movq 576(%rsp), %rax
+    addq .Lsha512_k + 576(%rip), %rax
+    movq %rax, 576(%rsp)
+    addq 576(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -3231,8 +3389,6 @@ cl_sha512_blocks_asm:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 576(%rip), %rdi
-    addq 576(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -3249,6 +3405,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 73 */
+    movq 584(%rsp), %rax
+    addq .Lsha512_k + 584(%rip), %rax
+    movq %rax, 584(%rsp)
+    addq 584(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -3258,8 +3418,6 @@ cl_sha512_blocks_asm:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 584(%rip), %rsi
-    addq 584(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -3276,6 +3434,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 74 */
+    movq 592(%rsp), %rax
+    addq .Lsha512_k + 592(%rip), %rax
+    movq %rax, 592(%rsp)
+    addq 592(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -3285,8 +3447,6 @@ cl_sha512_blocks_asm:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 592(%rip), %rbp
-    addq 592(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -3303,6 +3463,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 75 */
+    movq 600(%rsp), %rax
+    addq .Lsha512_k + 600(%rip), %rax
+    movq %rax, 600(%rsp)
+    addq 600(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -3312,8 +3476,6 @@ cl_sha512_blocks_asm:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 600(%rip), %rbx
-    addq 600(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -3330,6 +3492,10 @@ cl_sha512_blocks_asm:
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
     /* round 76 */
+    movq 608(%rsp), %rax
+    addq .Lsha512_k + 608(%rip), %rax
+    movq %rax, 608(%rsp)
+    addq 608(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -3339,8 +3505,6 @@ cl_sha512_blocks_asm:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 608(%rip), %r15
-    addq 608(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -3357,6 +3521,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 77 */
+    movq 616(%rsp), %rax
+    addq .Lsha512_k + 616(%rip), %rax
+    movq %rax, 616(%rsp)
+    addq 616(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -3366,8 +3534,6 @@ cl_sha512_blocks_asm:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 616(%rip), %r14
-    addq 616(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -3384,6 +3550,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 78 */
+    movq 624(%rsp), %rax
+    addq .Lsha512_k + 624(%rip), %rax
+    movq %rax, 624(%rsp)
+    addq 624(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -3393,8 +3563,6 @@ cl_sha512_blocks_asm:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 624(%rip), %r13
-    addq 624(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -3411,6 +3579,10 @@ cl_sha512_blocks_asm:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 79 */
+    movq 632(%rsp), %rax
+    addq .Lsha512_k + 632(%rip), %rax
+    movq %rax, 632(%rsp)
+    addq 632(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -3420,8 +3592,6 @@ cl_sha512_blocks_asm:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 632(%rip), %r12
-    addq 632(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -3450,8 +3620,8 @@ cl_sha512_blocks_asm:
     decq 656(%rsp)
     jnz .Lblk_cl_sha512_blocks_asm
 .Ldone_cl_sha512_blocks_asm:
+    movq 664(%rsp), %rsp
 #if defined(_WIN64) || defined(__CYGWIN__)
-    addq $672, %rsp
     popq %r15
     popq %r14
     popq %r13
@@ -3462,7 +3632,6 @@ cl_sha512_blocks_asm:
     popq %rbx
     ret
 #else
-    addq $672, %rsp
     popq %rdi
     popq %rsi
     popq %r15
@@ -3487,10 +3656,6 @@ cl_sha512_blocks_avx512:
     pushq %r13
     pushq %r14
     pushq %r15
-    subq $672, %rsp
-    movq %rcx, 640(%rsp)
-    movq %rdx, 648(%rsp)
-    movq %r8, 656(%rsp)
 #else
 .globl cl_sha512_blocks_avx512
 .type cl_sha512_blocks_avx512, @function
@@ -3503,7 +3668,16 @@ cl_sha512_blocks_avx512:
     pushq %r15
     pushq %rsi
     pushq %rdi
-    subq $672, %rsp
+#endif
+    movq %rsp, %rax
+    andq $-64, %rsp
+    subq $704, %rsp
+    movq %rax, 664(%rsp)
+#if defined(_WIN64) || defined(__CYGWIN__)
+    movq %rcx, 640(%rsp)
+    movq %rdx, 648(%rsp)
+    movq %r8, 656(%rsp)
+#else
     movq %rdi, 640(%rsp)
     movq %rsi, 648(%rsp)
     movq %rdx, 656(%rsp)
@@ -3512,54 +3686,19 @@ cl_sha512_blocks_avx512:
     je .Ldone_cl_sha512_blocks_avx512
 .Lblk_cl_sha512_blocks_avx512:
     movq 648(%rsp), %r8
-    movq 0(%r8), %rax
-    bswapq %rax
-    movq %rax, 0(%rsp)
-    movq 8(%r8), %rax
-    bswapq %rax
-    movq %rax, 8(%rsp)
-    movq 16(%r8), %rax
-    bswapq %rax
-    movq %rax, 16(%rsp)
-    movq 24(%r8), %rax
-    bswapq %rax
-    movq %rax, 24(%rsp)
-    movq 32(%r8), %rax
-    bswapq %rax
-    movq %rax, 32(%rsp)
-    movq 40(%r8), %rax
-    bswapq %rax
-    movq %rax, 40(%rsp)
-    movq 48(%r8), %rax
-    bswapq %rax
-    movq %rax, 48(%rsp)
-    movq 56(%r8), %rax
-    bswapq %rax
-    movq %rax, 56(%rsp)
-    movq 64(%r8), %rax
-    bswapq %rax
-    movq %rax, 64(%rsp)
-    movq 72(%r8), %rax
-    bswapq %rax
-    movq %rax, 72(%rsp)
-    movq 80(%r8), %rax
-    bswapq %rax
-    movq %rax, 80(%rsp)
-    movq 88(%r8), %rax
-    bswapq %rax
-    movq %rax, 88(%rsp)
-    movq 96(%r8), %rax
-    bswapq %rax
-    movq %rax, 96(%rsp)
-    movq 104(%r8), %rax
-    bswapq %rax
-    movq %rax, 104(%rsp)
-    movq 112(%r8), %rax
-    bswapq %rax
-    movq %rax, 112(%rsp)
-    movq 120(%r8), %rax
-    bswapq %rax
-    movq %rax, 120(%rsp)
+    vmovdqu .Lsha512_bswap(%rip), %ymm5
+    vmovdqu 0(%r8), %ymm0
+    vpshufb %ymm5, %ymm0, %ymm0
+    vmovdqu %ymm0, 0(%rsp)
+    vmovdqu 32(%r8), %ymm0
+    vpshufb %ymm5, %ymm0, %ymm0
+    vmovdqu %ymm0, 32(%rsp)
+    vmovdqu 64(%r8), %ymm0
+    vpshufb %ymm5, %ymm0, %ymm0
+    vmovdqu %ymm0, 64(%rsp)
+    vmovdqu 96(%r8), %ymm0
+    vpshufb %ymm5, %ymm0, %ymm0
+    vmovdqu %ymm0, 96(%rsp)
     movq 640(%rsp), %r8
     movq 0(%r8), %r12
     movq 8(%r8), %r13
@@ -3571,11 +3710,13 @@ cl_sha512_blocks_avx512:
     movq 56(%r8), %rdi
     movq %r13, %r8
     xorq %r14, %r8
-    /* W[16..19]，四车道路向量调度 */
+    /* W[16..19]，四车道；折进 K[0..3] */
     vmovdqu 0(%rsp), %ymm0
     vmovdqu 8(%rsp), %ymm1
     vmovdqu 72(%rsp), %ymm2
     vmovdqu 112(%rsp), %xmm3
+    vpaddq .Lsha512_k + 0(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 0(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -3596,6 +3737,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 144(%rsp)
     /* round 0 */
+    addq 0(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -3605,8 +3747,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 0(%rip), %rdi
-    addq 0(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -3623,6 +3763,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 1 */
+    addq 8(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -3632,8 +3773,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 8(%rip), %rsi
-    addq 8(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -3650,6 +3789,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 2 */
+    addq 16(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -3659,8 +3799,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 16(%rip), %rbp
-    addq 16(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -3677,6 +3815,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 3 */
+    addq 24(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -3686,8 +3825,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 24(%rip), %rbx
-    addq 24(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -3703,11 +3840,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[20..23]，四车道路向量调度 */
+    /* W[20..23]，四车道；折进 K[4..7] */
     vmovdqu 32(%rsp), %ymm0
     vmovdqu 40(%rsp), %ymm1
     vmovdqu 104(%rsp), %ymm2
     vmovdqu 144(%rsp), %xmm3
+    vpaddq .Lsha512_k + 32(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 32(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -3728,6 +3867,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 176(%rsp)
     /* round 4 */
+    addq 32(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -3737,8 +3877,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 32(%rip), %r15
-    addq 32(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -3755,6 +3893,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 5 */
+    addq 40(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -3764,8 +3903,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 40(%rip), %r14
-    addq 40(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -3782,6 +3919,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 6 */
+    addq 48(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -3791,8 +3929,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 48(%rip), %r13
-    addq 48(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -3809,6 +3945,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 7 */
+    addq 56(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -3818,8 +3955,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 56(%rip), %r12
-    addq 56(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -3835,11 +3970,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
-    /* W[24..27]，四车道路向量调度 */
+    /* W[24..27]，四车道；折进 K[8..11] */
     vmovdqu 64(%rsp), %ymm0
     vmovdqu 72(%rsp), %ymm1
     vmovdqu 136(%rsp), %ymm2
     vmovdqu 176(%rsp), %xmm3
+    vpaddq .Lsha512_k + 64(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 64(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -3860,6 +3997,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 208(%rsp)
     /* round 8 */
+    addq 64(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -3869,8 +4007,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 64(%rip), %rdi
-    addq 64(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -3887,6 +4023,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 9 */
+    addq 72(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -3896,8 +4033,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 72(%rip), %rsi
-    addq 72(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -3914,6 +4049,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 10 */
+    addq 80(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -3923,8 +4059,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 80(%rip), %rbp
-    addq 80(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -3941,6 +4075,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 11 */
+    addq 88(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -3950,8 +4085,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 88(%rip), %rbx
-    addq 88(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -3967,11 +4100,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[28..31]，四车道路向量调度 */
+    /* W[28..31]，四车道；折进 K[12..15] */
     vmovdqu 96(%rsp), %ymm0
     vmovdqu 104(%rsp), %ymm1
     vmovdqu 168(%rsp), %ymm2
     vmovdqu 208(%rsp), %xmm3
+    vpaddq .Lsha512_k + 96(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 96(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -3992,6 +4127,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 240(%rsp)
     /* round 12 */
+    addq 96(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -4001,8 +4137,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 96(%rip), %r15
-    addq 96(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -4019,6 +4153,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 13 */
+    addq 104(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -4028,8 +4163,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 104(%rip), %r14
-    addq 104(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -4046,6 +4179,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 14 */
+    addq 112(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -4055,8 +4189,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 112(%rip), %r13
-    addq 112(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -4073,6 +4205,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 15 */
+    addq 120(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -4082,8 +4215,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 120(%rip), %r12
-    addq 120(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -4099,11 +4230,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
-    /* W[32..35]，四车道路向量调度 */
+    /* W[32..35]，四车道；折进 K[16..19] */
     vmovdqu 128(%rsp), %ymm0
     vmovdqu 136(%rsp), %ymm1
     vmovdqu 200(%rsp), %ymm2
     vmovdqu 240(%rsp), %xmm3
+    vpaddq .Lsha512_k + 128(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 128(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -4124,6 +4257,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 272(%rsp)
     /* round 16 */
+    addq 128(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -4133,8 +4267,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 128(%rip), %rdi
-    addq 128(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -4151,6 +4283,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 17 */
+    addq 136(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -4160,8 +4293,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 136(%rip), %rsi
-    addq 136(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -4178,6 +4309,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 18 */
+    addq 144(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -4187,8 +4319,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 144(%rip), %rbp
-    addq 144(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -4205,6 +4335,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 19 */
+    addq 152(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -4214,8 +4345,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 152(%rip), %rbx
-    addq 152(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -4231,11 +4360,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[36..39]，四车道路向量调度 */
+    /* W[36..39]，四车道；折进 K[20..23] */
     vmovdqu 160(%rsp), %ymm0
     vmovdqu 168(%rsp), %ymm1
     vmovdqu 232(%rsp), %ymm2
     vmovdqu 272(%rsp), %xmm3
+    vpaddq .Lsha512_k + 160(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 160(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -4256,6 +4387,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 304(%rsp)
     /* round 20 */
+    addq 160(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -4265,8 +4397,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 160(%rip), %r15
-    addq 160(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -4283,6 +4413,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 21 */
+    addq 168(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -4292,8 +4423,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 168(%rip), %r14
-    addq 168(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -4310,6 +4439,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 22 */
+    addq 176(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -4319,8 +4449,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 176(%rip), %r13
-    addq 176(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -4337,6 +4465,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 23 */
+    addq 184(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -4346,8 +4475,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 184(%rip), %r12
-    addq 184(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -4363,11 +4490,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
-    /* W[40..43]，四车道路向量调度 */
+    /* W[40..43]，四车道；折进 K[24..27] */
     vmovdqu 192(%rsp), %ymm0
     vmovdqu 200(%rsp), %ymm1
     vmovdqu 264(%rsp), %ymm2
     vmovdqu 304(%rsp), %xmm3
+    vpaddq .Lsha512_k + 192(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 192(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -4388,6 +4517,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 336(%rsp)
     /* round 24 */
+    addq 192(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -4397,8 +4527,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 192(%rip), %rdi
-    addq 192(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -4415,6 +4543,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 25 */
+    addq 200(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -4424,8 +4553,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 200(%rip), %rsi
-    addq 200(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -4442,6 +4569,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 26 */
+    addq 208(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -4451,8 +4579,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 208(%rip), %rbp
-    addq 208(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -4469,6 +4595,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 27 */
+    addq 216(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -4478,8 +4605,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 216(%rip), %rbx
-    addq 216(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -4495,11 +4620,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[44..47]，四车道路向量调度 */
+    /* W[44..47]，四车道；折进 K[28..31] */
     vmovdqu 224(%rsp), %ymm0
     vmovdqu 232(%rsp), %ymm1
     vmovdqu 296(%rsp), %ymm2
     vmovdqu 336(%rsp), %xmm3
+    vpaddq .Lsha512_k + 224(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 224(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -4520,6 +4647,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 368(%rsp)
     /* round 28 */
+    addq 224(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -4529,8 +4657,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 224(%rip), %r15
-    addq 224(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -4547,6 +4673,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 29 */
+    addq 232(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -4556,8 +4683,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 232(%rip), %r14
-    addq 232(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -4574,6 +4699,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 30 */
+    addq 240(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -4583,8 +4709,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 240(%rip), %r13
-    addq 240(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -4601,6 +4725,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 31 */
+    addq 248(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -4610,8 +4735,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 248(%rip), %r12
-    addq 248(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -4627,11 +4750,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
-    /* W[48..51]，四车道路向量调度 */
+    /* W[48..51]，四车道；折进 K[32..35] */
     vmovdqu 256(%rsp), %ymm0
     vmovdqu 264(%rsp), %ymm1
     vmovdqu 328(%rsp), %ymm2
     vmovdqu 368(%rsp), %xmm3
+    vpaddq .Lsha512_k + 256(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 256(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -4652,6 +4777,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 400(%rsp)
     /* round 32 */
+    addq 256(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -4661,8 +4787,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 256(%rip), %rdi
-    addq 256(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -4679,6 +4803,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 33 */
+    addq 264(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -4688,8 +4813,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 264(%rip), %rsi
-    addq 264(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -4706,6 +4829,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 34 */
+    addq 272(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -4715,8 +4839,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 272(%rip), %rbp
-    addq 272(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -4733,6 +4855,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 35 */
+    addq 280(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -4742,8 +4865,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 280(%rip), %rbx
-    addq 280(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -4759,11 +4880,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[52..55]，四车道路向量调度 */
+    /* W[52..55]，四车道；折进 K[36..39] */
     vmovdqu 288(%rsp), %ymm0
     vmovdqu 296(%rsp), %ymm1
     vmovdqu 360(%rsp), %ymm2
     vmovdqu 400(%rsp), %xmm3
+    vpaddq .Lsha512_k + 288(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 288(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -4784,6 +4907,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 432(%rsp)
     /* round 36 */
+    addq 288(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -4793,8 +4917,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 288(%rip), %r15
-    addq 288(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -4811,6 +4933,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 37 */
+    addq 296(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -4820,8 +4943,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 296(%rip), %r14
-    addq 296(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -4838,6 +4959,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 38 */
+    addq 304(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -4847,8 +4969,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 304(%rip), %r13
-    addq 304(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -4865,6 +4985,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 39 */
+    addq 312(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -4874,8 +4995,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 312(%rip), %r12
-    addq 312(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -4891,11 +5010,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
-    /* W[56..59]，四车道路向量调度 */
+    /* W[56..59]，四车道；折进 K[40..43] */
     vmovdqu 320(%rsp), %ymm0
     vmovdqu 328(%rsp), %ymm1
     vmovdqu 392(%rsp), %ymm2
     vmovdqu 432(%rsp), %xmm3
+    vpaddq .Lsha512_k + 320(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 320(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -4916,6 +5037,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 464(%rsp)
     /* round 40 */
+    addq 320(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -4925,8 +5047,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 320(%rip), %rdi
-    addq 320(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -4943,6 +5063,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 41 */
+    addq 328(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -4952,8 +5073,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 328(%rip), %rsi
-    addq 328(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -4970,6 +5089,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 42 */
+    addq 336(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -4979,8 +5099,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 336(%rip), %rbp
-    addq 336(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -4997,6 +5115,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 43 */
+    addq 344(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -5006,8 +5125,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 344(%rip), %rbx
-    addq 344(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -5023,11 +5140,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[60..63]，四车道路向量调度 */
+    /* W[60..63]，四车道；折进 K[44..47] */
     vmovdqu 352(%rsp), %ymm0
     vmovdqu 360(%rsp), %ymm1
     vmovdqu 424(%rsp), %ymm2
     vmovdqu 464(%rsp), %xmm3
+    vpaddq .Lsha512_k + 352(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 352(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -5048,6 +5167,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 496(%rsp)
     /* round 44 */
+    addq 352(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -5057,8 +5177,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 352(%rip), %r15
-    addq 352(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -5075,6 +5193,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 45 */
+    addq 360(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -5084,8 +5203,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 360(%rip), %r14
-    addq 360(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -5102,6 +5219,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 46 */
+    addq 368(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -5111,8 +5229,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 368(%rip), %r13
-    addq 368(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -5129,6 +5245,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 47 */
+    addq 376(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -5138,8 +5255,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 376(%rip), %r12
-    addq 376(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -5155,11 +5270,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
-    /* W[64..67]，四车道路向量调度 */
+    /* W[64..67]，四车道；折进 K[48..51] */
     vmovdqu 384(%rsp), %ymm0
     vmovdqu 392(%rsp), %ymm1
     vmovdqu 456(%rsp), %ymm2
     vmovdqu 496(%rsp), %xmm3
+    vpaddq .Lsha512_k + 384(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 384(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -5180,6 +5297,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 528(%rsp)
     /* round 48 */
+    addq 384(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -5189,8 +5307,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 384(%rip), %rdi
-    addq 384(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -5207,6 +5323,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 49 */
+    addq 392(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -5216,8 +5333,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 392(%rip), %rsi
-    addq 392(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -5234,6 +5349,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 50 */
+    addq 400(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -5243,8 +5359,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 400(%rip), %rbp
-    addq 400(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -5261,6 +5375,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 51 */
+    addq 408(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -5270,8 +5385,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 408(%rip), %rbx
-    addq 408(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -5287,11 +5400,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[68..71]，四车道路向量调度 */
+    /* W[68..71]，四车道；折进 K[52..55] */
     vmovdqu 416(%rsp), %ymm0
     vmovdqu 424(%rsp), %ymm1
     vmovdqu 488(%rsp), %ymm2
     vmovdqu 528(%rsp), %xmm3
+    vpaddq .Lsha512_k + 416(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 416(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -5312,6 +5427,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 560(%rsp)
     /* round 52 */
+    addq 416(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -5321,8 +5437,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 416(%rip), %r15
-    addq 416(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -5339,6 +5453,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 53 */
+    addq 424(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -5348,8 +5463,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 424(%rip), %r14
-    addq 424(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -5366,6 +5479,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 54 */
+    addq 432(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -5375,8 +5489,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 432(%rip), %r13
-    addq 432(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -5393,6 +5505,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 55 */
+    addq 440(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -5402,8 +5515,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 440(%rip), %r12
-    addq 440(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -5419,11 +5530,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
-    /* W[72..75]，四车道路向量调度 */
+    /* W[72..75]，四车道；折进 K[56..59] */
     vmovdqu 448(%rsp), %ymm0
     vmovdqu 456(%rsp), %ymm1
     vmovdqu 520(%rsp), %ymm2
     vmovdqu 560(%rsp), %xmm3
+    vpaddq .Lsha512_k + 448(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 448(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -5444,6 +5557,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 592(%rsp)
     /* round 56 */
+    addq 448(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -5453,8 +5567,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 448(%rip), %rdi
-    addq 448(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -5471,6 +5583,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 57 */
+    addq 456(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -5480,8 +5593,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 456(%rip), %rsi
-    addq 456(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -5498,6 +5609,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 58 */
+    addq 464(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -5507,8 +5619,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 464(%rip), %rbp
-    addq 464(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -5525,6 +5635,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 59 */
+    addq 472(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -5534,8 +5645,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 472(%rip), %rbx
-    addq 472(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -5551,11 +5660,13 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
-    /* W[76..79]，四车道路向量调度 */
+    /* W[76..79]，四车道；折进 K[60..63] */
     vmovdqu 480(%rsp), %ymm0
     vmovdqu 488(%rsp), %ymm1
     vmovdqu 552(%rsp), %ymm2
     vmovdqu 592(%rsp), %xmm3
+    vpaddq .Lsha512_k + 480(%rip), %ymm0, %ymm4
+    vmovdqu %ymm4, 480(%rsp)
     vprorq $1, %ymm1, %ymm4
     vprorq $8, %ymm1, %ymm5
     vpsrlq $7, %ymm1, %ymm1
@@ -5576,6 +5687,7 @@ cl_sha512_blocks_avx512:
     vpaddq %xmm4, %xmm2, %xmm2
     vmovdqu %xmm2, 624(%rsp)
     /* round 60 */
+    addq 480(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -5585,8 +5697,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 480(%rip), %r15
-    addq 480(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -5603,6 +5713,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 61 */
+    addq 488(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -5612,8 +5723,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 488(%rip), %r14
-    addq 488(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -5630,6 +5739,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 62 */
+    addq 496(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -5639,8 +5749,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 496(%rip), %r13
-    addq 496(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -5657,6 +5765,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 63 */
+    addq 504(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -5666,8 +5775,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 504(%rip), %r12
-    addq 504(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -5683,7 +5790,20 @@ cl_sha512_blocks_avx512:
     movq %rdx, %r8
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
+    vmovdqu 512(%rsp), %ymm0
+    vpaddq .Lsha512_k + 512(%rip), %ymm0, %ymm0
+    vmovdqu %ymm0, 512(%rsp)
+    vmovdqu 544(%rsp), %ymm0
+    vpaddq .Lsha512_k + 544(%rip), %ymm0, %ymm0
+    vmovdqu %ymm0, 544(%rsp)
+    vmovdqu 576(%rsp), %ymm0
+    vpaddq .Lsha512_k + 576(%rip), %ymm0, %ymm0
+    vmovdqu %ymm0, 576(%rsp)
+    vmovdqu 608(%rsp), %ymm0
+    vpaddq .Lsha512_k + 608(%rip), %ymm0, %ymm0
+    vmovdqu %ymm0, 608(%rsp)
     /* round 64 */
+    addq 512(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -5693,8 +5813,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 512(%rip), %rdi
-    addq 512(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -5711,6 +5829,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 65 */
+    addq 520(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -5720,8 +5839,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 520(%rip), %rsi
-    addq 520(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -5738,6 +5855,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 66 */
+    addq 528(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -5747,8 +5865,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 528(%rip), %rbp
-    addq 528(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -5765,6 +5881,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 67 */
+    addq 536(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -5774,8 +5891,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 536(%rip), %rbx
-    addq 536(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -5792,6 +5907,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
     /* round 68 */
+    addq 544(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -5801,8 +5917,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 544(%rip), %r15
-    addq 544(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -5819,6 +5933,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 69 */
+    addq 552(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -5828,8 +5943,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 552(%rip), %r14
-    addq 552(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -5846,6 +5959,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 70 */
+    addq 560(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -5855,8 +5969,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 560(%rip), %r13
-    addq 560(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -5873,6 +5985,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 71 */
+    addq 568(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -5882,8 +5995,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 568(%rip), %r12
-    addq 568(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -5900,6 +6011,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbx
     leaq (%rax,%rcx), %r12
     /* round 72 */
+    addq 576(%rsp), %rdi
     rorxq $14, %rbx, %rax
     rorxq $18, %rbx, %rcx
     rorxq $41, %rbx, %rdx
@@ -5909,8 +6021,6 @@ cl_sha512_blocks_avx512:
     andq %rbp, %rcx
     andnq %rsi, %rbx, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 576(%rip), %rdi
-    addq 576(%rsp), %rdi
     addq %rdi, %rcx
     addq %rcx, %rax
     rorxq $28, %r12, %rcx
@@ -5927,6 +6037,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r15
     leaq (%rax,%rcx), %rdi
     /* round 73 */
+    addq 584(%rsp), %rsi
     rorxq $14, %r15, %rax
     rorxq $18, %r15, %rcx
     rorxq $41, %r15, %rdx
@@ -5936,8 +6047,6 @@ cl_sha512_blocks_avx512:
     andq %rbx, %rcx
     andnq %rbp, %r15, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 584(%rip), %rsi
-    addq 584(%rsp), %rsi
     addq %rsi, %rcx
     addq %rcx, %rax
     rorxq $28, %rdi, %rcx
@@ -5954,6 +6063,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r14
     leaq (%rax,%rcx), %rsi
     /* round 74 */
+    addq 592(%rsp), %rbp
     rorxq $14, %r14, %rax
     rorxq $18, %r14, %rcx
     rorxq $41, %r14, %rdx
@@ -5963,8 +6073,6 @@ cl_sha512_blocks_avx512:
     andq %r15, %rcx
     andnq %rbx, %r14, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 592(%rip), %rbp
-    addq 592(%rsp), %rbp
     addq %rbp, %rcx
     addq %rcx, %rax
     rorxq $28, %rsi, %rcx
@@ -5981,6 +6089,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r13
     leaq (%rax,%rcx), %rbp
     /* round 75 */
+    addq 600(%rsp), %rbx
     rorxq $14, %r13, %rax
     rorxq $18, %r13, %rcx
     rorxq $41, %r13, %rdx
@@ -5990,8 +6099,6 @@ cl_sha512_blocks_avx512:
     andq %r14, %rcx
     andnq %r15, %r13, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 600(%rip), %rbx
-    addq 600(%rsp), %rbx
     addq %rbx, %rcx
     addq %rcx, %rax
     rorxq $28, %rbp, %rcx
@@ -6008,6 +6115,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %r12
     leaq (%rax,%rcx), %rbx
     /* round 76 */
+    addq 608(%rsp), %r15
     rorxq $14, %r12, %rax
     rorxq $18, %r12, %rcx
     rorxq $41, %r12, %rdx
@@ -6017,8 +6125,6 @@ cl_sha512_blocks_avx512:
     andq %r13, %rcx
     andnq %r14, %r12, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 608(%rip), %r15
-    addq 608(%rsp), %r15
     addq %r15, %rcx
     addq %rcx, %rax
     rorxq $28, %rbx, %rcx
@@ -6035,6 +6141,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rdi
     leaq (%rax,%rcx), %r15
     /* round 77 */
+    addq 616(%rsp), %r14
     rorxq $14, %rdi, %rax
     rorxq $18, %rdi, %rcx
     rorxq $41, %rdi, %rdx
@@ -6044,8 +6151,6 @@ cl_sha512_blocks_avx512:
     andq %r12, %rcx
     andnq %r13, %rdi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 616(%rip), %r14
-    addq 616(%rsp), %r14
     addq %r14, %rcx
     addq %rcx, %rax
     rorxq $28, %r15, %rcx
@@ -6062,6 +6167,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rsi
     leaq (%rax,%rcx), %r14
     /* round 78 */
+    addq 624(%rsp), %r13
     rorxq $14, %rsi, %rax
     rorxq $18, %rsi, %rcx
     rorxq $41, %rsi, %rdx
@@ -6071,8 +6177,6 @@ cl_sha512_blocks_avx512:
     andq %rdi, %rcx
     andnq %r12, %rsi, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 624(%rip), %r13
-    addq 624(%rsp), %r13
     addq %r13, %rcx
     addq %rcx, %rax
     rorxq $28, %r14, %rcx
@@ -6089,6 +6193,7 @@ cl_sha512_blocks_avx512:
     addq %rax, %rbp
     leaq (%rax,%rcx), %r13
     /* round 79 */
+    addq 632(%rsp), %r12
     rorxq $14, %rbp, %rax
     rorxq $18, %rbp, %rcx
     rorxq $41, %rbp, %rdx
@@ -6098,8 +6203,6 @@ cl_sha512_blocks_avx512:
     andq %rsi, %rcx
     andnq %rdi, %rbp, %rdx
     xorq %rdx, %rcx
-    addq .Lsha512_k + 632(%rip), %r12
-    addq 632(%rsp), %r12
     addq %r12, %rcx
     addq %rcx, %rax
     rorxq $28, %r13, %rcx
@@ -6129,8 +6232,8 @@ cl_sha512_blocks_avx512:
     jnz .Lblk_cl_sha512_blocks_avx512
 .Ldone_cl_sha512_blocks_avx512:
     vzeroupper
+    movq 664(%rsp), %rsp
 #if defined(_WIN64) || defined(__CYGWIN__)
-    addq $672, %rsp
     popq %r15
     popq %r14
     popq %r13
@@ -6141,7 +6244,6 @@ cl_sha512_blocks_avx512:
     popq %rbx
     ret
 #else
-    addq $672, %rsp
     popq %rdi
     popq %rsi
     popq %r15

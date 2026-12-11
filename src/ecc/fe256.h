@@ -32,4 +32,14 @@ int fe256_sm2_inv_1pd(Bn *out, const EccKey *key);
 /* 将 0≤a<p 的域元素约到 mod n（P-256/SM2 上通常至多一次减 n） */
 int fe256_reduce_to_order(Bn *r, const Bn *a, const EccCurve *curve);
 
+/* t = (d + x̄_self·r) mod n，t2 = (t·x̄_peer) mod n。输入须已 < n。 */
+int fe256_sm2_kap_scalars(Bn *t, Bn *t2, const Bn *d, const Bn *r,
+                          const Bn *xbar_self, const Bn *xbar_peer,
+                          const EccCurve *curve);
+
+/* SM2 KAP: shared = [t]PB + [t2]RB。长期点复用 comb，临时点首次走奇数窗。 */
+int fe256_kap_shared(EccPoint *r, const Bn *t, const Bn *t2,
+                     const EccKey *pb, const EccKey *rb,
+                     const EccCurve *curve);
+
 #endif /* CRYPTOLIB_FE256_H */

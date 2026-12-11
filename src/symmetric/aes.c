@@ -585,7 +585,7 @@ static void aes_ctr_xor_ni(const AesCtx *ctx, uint8_t counter[16],
     size_t i = 0;
 
 #if defined(__x86_64__) || defined(_M_X64)
-    if (cl_aes_vaes_available() && nblocks >= 16u) {
+    if (cl_aes_vaes_ctr_available() && nblocks >= 16u) {
         cl_aes_vaes_ctr_xor(ctx, counter, in, out, nblocks);
         return;
     }

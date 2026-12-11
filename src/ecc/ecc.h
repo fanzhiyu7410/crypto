@@ -38,6 +38,15 @@ typedef struct {
     /* SM2 签名缓存 (1+d)^{-1} mod n，大端 32 字节。私钥材料，由 fe256 填写。 */
     uint8_t sm2_inv_1pd[32];
     int sm2_inv_ready;
+    /* 生成或导入时已确认公钥在曲线上，KAP 可跳过 ecc_point_on_curve。 */
+    int pub_valid;
+    /* ZA = SM3(ENTL||ID||a||b||G||P)，按 (公钥, ID) 缓存。ID 长于 64 字节不缓存。 */
+    uint8_t sm2_za[32];
+    uint8_t sm2_za_id[64];
+    uint32_t sm2_za_id_len;
+    int sm2_za_ready;
+    /* 作为临时基点用过一次后，下次再复用才建 comb。 */
+    int fe_var_seen;
 } EccKey;
 
 const EccCurve *ecc_curve_by_algorithm(AsymmetricAlgorithm algorithm);

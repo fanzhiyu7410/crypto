@@ -249,7 +249,7 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
         /* CTR / GCM：有 VAES 则走 VAES（GCM 另加 PCLMUL GHASH） */
         if ((native & CL_CPU_VAES) && (native & CL_CPU_AVX512) &&
             (cc->mode == CipherModeCTR || cc->gcm)) {
-            hw |= CL_CPU_VAES | CL_CPU_AVX512;
+            hw |= CL_CPU_VAES | CL_CPU_AVX512 | CL_CPU_AVX512BW;
             if (cc->gcm && (native & CL_CPU_PCLMUL)) {
                 hw |= CL_CPU_PCLMUL;
                 if (native & CL_CPU_VPCLMUL) {

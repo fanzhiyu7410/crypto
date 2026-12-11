@@ -70,6 +70,7 @@ int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
 
         bn_copy(&key->d, &d);
         key->has_private = 1;
+        key->pub_valid = 1;
         cl_secure_zero(&d, sizeof(d));
         return CryptoOK;
     }
@@ -106,6 +107,8 @@ int ecc_import_blob(const CryptoEccKeyBlob *blob, EccKey *key)
     rc = ecc_point_from_affine(&key->pub, &qx, &qy, curve);
     if (rc != CryptoOK)
         return rc;
+    /* from_affine 已做点在曲线上校验 */
+    key->pub_valid = 1;
 
     if (!blob->has_private) {
         key->has_private = 0;
