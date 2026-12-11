@@ -487,17 +487,16 @@ static void ifma_mul52_vec2(uint64_t r1[CL_IFMA_LIMBS],
             y2 = _mm512_add_epi64(s2, hy2);
 
             if (i + 1 < IFMA_NL) {
-                uint64_t next_T0_p = ((uint64_t)_mm_cvtsi128_si64(
+                /* ★ 省略中间的 & MASK52，因为 (x+a)*n0 & MASK52 == ((x+a)&MASK52)*n0 & MASK52 */
+                uint64_t next_T0_p = (uint64_t)_mm_cvtsi128_si64(
                                          _mm512_castsi512_si128(x0)) +
-                                      a0b_next_p) &
-                                     IFMA_MASK52;
+                                     a0b_next_p;
                 uv1_next = _mm512_set1_epi64(
                     (long long)(next_T0_p * n01 & IFMA_MASK52));
 
-                uint64_t next_T0_q = ((uint64_t)_mm_cvtsi128_si64(
+                uint64_t next_T0_q = (uint64_t)_mm_cvtsi128_si64(
                                          _mm512_castsi512_si128(y0)) +
-                                      a0b_next_q) &
-                                     IFMA_MASK52;
+                                     a0b_next_q;
                 uv2_next = _mm512_set1_epi64(
                     (long long)(next_T0_q * n02 & IFMA_MASK52));
             }
