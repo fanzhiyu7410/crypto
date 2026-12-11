@@ -35,6 +35,9 @@ typedef struct {
     int has_private;
     /* fe256 公钥的不可变 comb 表；由 fe256.c 管理，其他曲线为 NULL */
     void *fe_comb;
+    /* SM2 签名缓存 (1+d)^{-1} mod n，大端 32 字节。私钥材料，由 fe256 填写。 */
+    uint8_t sm2_inv_1pd[32];
+    int sm2_inv_ready;
 } EccKey;
 
 const EccCurve *ecc_curve_by_algorithm(AsymmetricAlgorithm algorithm);

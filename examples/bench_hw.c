@@ -6,7 +6,7 @@
  *   默认 64 MiB 块，至少跑满 3 秒墙钟（与 bench_openssl / openssl speed -elapsed 对齐）。
  *   固定 rounds 在 AES-HW 上往往只有 0.1–0.2s，睿频会把数字打出数倍抖动。
  *
- * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = x64 T-table asm.
+ * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = AVX2 S-box or x64 T-table.
  * Asymmetric: software with mont/window optimizations (no dedicated ISA).
  */
 #include "cryptolib.h"
@@ -278,8 +278,7 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
         if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_hw,
                          &bytes_hw, &iters_hw) != 0)
             return;
-        print_mibs(cl_sm4_hw_available() ? "x64-asm-Ttable" : "T-table",
-                   bytes_hw, sec_hw, iters_hw);
+        print_mibs(cl_sm4_accel_name(), bytes_hw, sec_hw, iters_hw);
         printf("  %-28s %8.2fx\n", "speedup",
                ((double)bytes_hw / sec_hw) / ((double)bytes_soft / sec_soft));
         (void)native;
@@ -465,14 +464,15 @@ int main(int argc, char **argv)
 #endif
     printf("bulk=%zu MiB  min_sec=%.1f  (digest==cipher; pair with bench_openssl)\n",
            bytes / (1024u * 1024u), min_sec);
-    printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s AVX2=%s VAES=%s AVX512=%s\n",
+    printf("CPU: AES-NI=%s SHA-NI=%s PCLMUL=%s AVX2=%s VAES=%s AVX512=%s GFNI=%s\n",
            (native & CL_CPU_AESNI) ? "yes" : "no",
            (native & CL_CPU_SHANI) ? "yes" : "no",
            (native & CL_CPU_PCLMUL) ? "yes" : "no",
            (native & CL_CPU_AVX2) ? "yes" : "no",
            (native & CL_CPU_VAES) ? "yes" : "no",
-           (native & CL_CPU_AVX512) ? "yes" : "no");
-    printf("Accel: AES-NI/VAES CTR/GCM; soft GHASH tab; SM4 x64 T-asm\n");
+           (native & CL_CPU_AVX512) ? "yes" : "no",
+           (native & CL_CPU_GFNI) ? "yes" : "no");
+    printf("Accel: AES-NI/VAES CTR/GCM; soft GHASH tab; SM4 AVX2 S-box/T-asm\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont cache/window)\n");
 
     out_cap = bytes + 32;

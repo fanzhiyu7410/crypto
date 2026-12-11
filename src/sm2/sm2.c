@@ -199,9 +199,22 @@ int sm2_sign(const EccKey *key,
     if (rc != CryptoOK)
         return rc;
 
+    /* (1+d)^{-1} 与 k 无关。d ∈ [1,n-2] ⇒ 1+d ∈ [2,n-1]。 */
+    if (fe256_curve_ok(curve)) {
+        if (fe256_sm2_inv_1pd(&inv, key) != 0)
+            return CryptoErrInternal;
+    } else {
+        bn_add_u32(&tmp, &key->d, 1);
+        if (bn_mod_inverse(&inv, &tmp, &curve->n) != 0)
+            return CryptoErrInternal;
+    }
+
     for (attempt = 0; attempt < 128; attempt++) {
-        if (bn_random_below(&k, &curve->n) != CryptoOK)
+        if (bn_random_below(&k, &curve->n) != CryptoOK) {
+            cl_secure_zero(&k, sizeof(k));
+            cl_secure_zero(&inv, sizeof(inv));
             return CryptoErrRandom;
+        }
         if (bn_is_zero(&k))
             continue;
 
@@ -213,8 +226,11 @@ int sm2_sign(const EccKey *key,
                 ecc_point_to_affine(&rx, &ry, &R, curve) != CryptoOK)
                 rc = CryptoErrInternal;
         }
-        if (rc != CryptoOK)
+        if (rc != CryptoOK) {
+            cl_secure_zero(&k, sizeof(k));
+            cl_secure_zero(&inv, sizeof(inv));
             return rc;
+        }
 
         bn_add_mod(&r, &e, &rx, &curve->n);
         if (bn_is_zero(&r))
@@ -223,25 +239,25 @@ int sm2_sign(const EccKey *key,
         if (bn_is_zero(&tmp))
             continue;
 
-        /* d ∈ [1,n-2] ⇒ 1+d ∈ [2,n-1]，无需再 mod */
-        bn_add_u32(&tmp, &key->d, 1);
-        if (fe256_curve_ok(curve)) {
-            if (fe256_order_inv(&inv, &tmp, curve) != 0)
-                return CryptoErrInternal;
-        } else if (bn_mod_inverse(&inv, &tmp, &curve->n) != 0) {
+        if (bn_mod_mul(&rk, &r, &key->d, &curve->n) != 0) {
+            cl_secure_zero(&k, sizeof(k));
+            cl_secure_zero(&inv, sizeof(inv));
             return CryptoErrInternal;
         }
-
-        if (bn_mod_mul(&rk, &r, &key->d, &curve->n) != 0)
-            return CryptoErrInternal;
         bn_sub_mod(&tmp, &k, &rk, &curve->n);
-        if (bn_mod_mul(&s, &inv, &tmp, &curve->n) != 0)
+        if (bn_mod_mul(&s, &inv, &tmp, &curve->n) != 0) {
+            cl_secure_zero(&k, sizeof(k));
+            cl_secure_zero(&inv, sizeof(inv));
             return CryptoErrInternal;
+        }
         if (bn_is_zero(&s))
             continue;
 
-        if (bn_to_bytes(&r, sig, 32) != 0 || bn_to_bytes(&s, sig + 32, 32) != 0)
+        if (bn_to_bytes(&r, sig, 32) != 0 || bn_to_bytes(&s, sig + 32, 32) != 0) {
+            cl_secure_zero(&k, sizeof(k));
+            cl_secure_zero(&inv, sizeof(inv));
             return CryptoErrInternal;
+        }
 
         cl_secure_zero(&k, sizeof(k));
         cl_secure_zero(&inv, sizeof(inv));
@@ -249,6 +265,7 @@ int sm2_sign(const EccKey *key,
     }
 
     cl_secure_zero(&k, sizeof(k));
+    cl_secure_zero(&inv, sizeof(inv));
     return CryptoErrInternal;
 }
 

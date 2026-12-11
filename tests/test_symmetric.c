@@ -215,6 +215,107 @@ TEST(symmetric, sm4_ecb_cbc_kat)
     CHECK_BUF(plain, out, plain_len);
 }
 
+/* 16 块明文 plain[i]=i，覆盖 AVX2 16/8 路以及 T 表尾块。ECB 各块独立。 */
+TEST(symmetric, sm4_multiblock_kat)
+{
+    static const char *key_hex = "0123456789abcdeffedcba9876543210";
+    static const char *ecb_hex =
+        "06989c613da668ad2a8df782e1a8f96a4b910651754b5553f10cfa0c8a09e9e5"
+        "f42952cf94ac83688437c9b671d6c7fad55bfd68e7901219f41fab48427ab58d"
+        "718e2043bac7ec8bfd57a907118650150c2c0fab0b4e22ee8de3028b161a7c37"
+        "1cd7855afd87ef606bcfedad65c86b5b596849dc7c7a6d63ca3a767538d15ef6"
+        "274ce8f040d663da6e6dab9c5638b0f03ae7764fd21a7e3fd8a0a01b5ea5ee7d"
+        "7b394a3279148396bc321ece57ad1c7d0834b5b1b574d0eca777704293b3d706"
+        "6c6db629d0dbb08939d0feaa80a0b0376625d79c1f4dfb4ecaef50a90afd3d46"
+        "6b72b123f62c39c6ab8271bb1d2be38b5e22e6c782c5b0bdf160158ac77978b7";
+    static const char *ctr_hex =
+        "06999e6239a36eaa2284fd89eda5f7657f161f5854b6ea16c28809fe9d1db305"
+        "3cfb70c3ee0ad1492ac453e5df31aa42f4996449643f266e08abb2059a04c090"
+        "f99d836d24928ae087df0f1a606aa27c4bd74bb5bd5e6e521f2f94b8e50b17e4"
+        "5d12551ba9dd4f842593cd44e77c0b8786538a07e9f2d206cd166457583a5d39"
+        "2e29eba8807e1b54540dfd1fb77d825399c26204a9c012fe1da8335bc129d9f6"
+        "32c066da041ef621b4dd23c2996dd0f4ba4ceedf33bef7c6a0d393c367472626"
+        "353cfad7de13295225ebb3b2220e9b282cb3704da625118843badc35cd245758"
+        "671a66dee84a7479412e82525470c588608dacdac3b2957395bf79b603924e35";
+    static const char *gcm_hex =
+        "55201a92b5b4af186c8989a0d751685a98e83bbe5444a8a85eadb3348cf00d64"
+        "6924ef79002c1b322f98751b38bca5bf2abe16900f4a3a4cfc73afb42f46c192"
+        "e56231463539d9711eecfa8552fc201d29cbdd982e77f515d85e31721ead0a81"
+        "885d7154fdf47e078bdcabf79dd36373535dc04c6e6056b4481358920bcde5dc"
+        "edb47cdec0c6c9d8697b23065455b038902c8250176a517aca31b64e7fb9ea"
+        "fac03c2294d90d9aad667af58c9cecaa080ccc17fe44ebbde8116c1e42db97d4"
+        "58d922af95dbdb89d039b17f268015a62e4d3319ad266b88ae65f59dfa775444"
+        "0d3bf8ea03bd6013e92694c29c8e715217eae321cf3f58dfe416e4ce85b8b4b41d";
+    static const char *tag_hex = "76b7448aed998c5f801af9f588053c7a";
+    uint8_t key[16], iv[16], plain[256], expect[256], out[256], rec[256];
+    uint8_t tag[16], got_tag[16];
+    size_t key_len = 0, elen = 0, tlen = 0, out_len = 0, tag_len = 0;
+    CipherParams params;
+    size_t n;
+    int i;
+
+    CHECK_OK(decode(key_hex, key, sizeof(key), &key_len));
+    CHECK_OK(decode(ecb_hex, expect, sizeof(expect), &elen));
+    CHECK_SIZE(elen, 256);
+    for (i = 0; i < 16; i++)
+        iv[i] = (uint8_t)i;
+    for (i = 0; i < 256; i++)
+        plain[i] = (uint8_t)i;
+
+    crypto_cipher_params_init(&params);
+    params.mode = CipherModeECB;
+    params.padding = PaddingNone;
+    for (n = 8; n <= 16; n++) {
+        CHECK_OK(crypto_cipher_encrypt(SymmetricSM4, &params, key, 16, plain,
+                                       n * 16, out, sizeof(out), &out_len, NULL,
+                                       0, NULL));
+        CHECK_SIZE(out_len, n * 16);
+        CHECK_BUF(expect, out, n * 16);
+        CHECK_OK(crypto_cipher_decrypt(SymmetricSM4, &params, key, 16, out,
+                                       out_len, out, sizeof(out), &out_len, NULL,
+                                       0));
+        CHECK_BUF(plain, out, n * 16);
+    }
+
+    memcpy(out, plain, 256);
+    CHECK_OK(crypto_cipher_encrypt(SymmetricSM4, &params, key, 16, out, 256,
+                                   out, sizeof(out), &out_len, NULL, 0, NULL));
+    CHECK_BUF(expect, out, 256);
+
+    CHECK_OK(decode(ctr_hex, expect, sizeof(expect), &elen));
+    CHECK_SIZE(elen, 256);
+    params.mode = CipherModeCTR;
+    params.iv = iv;
+    params.iv_len = 16;
+    CHECK_OK(crypto_cipher_encrypt(SymmetricSM4, &params, key, 16, plain, 128,
+                                   out, sizeof(out), &out_len, NULL, 0, NULL));
+    CHECK_BUF(expect, out, 128);
+    CHECK_OK(crypto_cipher_encrypt(SymmetricSM4, &params, key, 16, plain, 256,
+                                   out, sizeof(out), &out_len, NULL, 0, NULL));
+    CHECK_BUF(expect, out, 256);
+    CHECK_OK(crypto_cipher_decrypt(SymmetricSM4, &params, key, 16, out, 256,
+                                   out, sizeof(out), &out_len, NULL, 0));
+    CHECK_BUF(plain, out, 256);
+
+    CHECK_OK(decode(gcm_hex, expect, sizeof(expect), &elen));
+    CHECK_OK(decode(tag_hex, tag, sizeof(tag), &tlen));
+    CHECK_SIZE(elen, 256);
+    CHECK_SIZE(tlen, 16);
+    params.mode = CipherModeGCM;
+    params.iv_len = 12;
+    CHECK_OK(crypto_cipher_encrypt(SymmetricSM4, &params, key, 16, plain, 256,
+                                   out, sizeof(out), &out_len, got_tag, 16,
+                                   &tag_len));
+    CHECK_SIZE(out_len, 256);
+    CHECK_SIZE(tag_len, 16);
+    CHECK_BUF(expect, out, 256);
+    CHECK_BUF(tag, got_tag, 16);
+    /* 密文与明文分缓冲：GCM 解密先异或再取 in 做 GHASH，原地会把认证算坏 */
+    CHECK_OK(crypto_cipher_decrypt(SymmetricSM4, &params, key, 16, out, 256,
+                                   rec, sizeof(rec), &out_len, tag, 16));
+    CHECK_BUF(plain, rec, 256);
+}
+
 TEST(symmetric, pkcs7_padding)
 {
     static const char *key_hex = "2b7e151628aed2a6abf7158809cf4f3c";

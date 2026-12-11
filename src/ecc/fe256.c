@@ -2,7 +2,7 @@
  * 256-bit ECC 紧凑域/点运算（P-256 / SM2）：
  *   - 域元素 uint64[4]，Montgomery 乘走 cl_mont_mul256_u64（ADX）
  *   - Jacobian 点约 96 字节，标量乘用指针交换，避免 Bn(~644B) 反复拷贝
- *   - 固定基 G：P-256 为 8-bit 有符号窗（约 32 次混合加、无倍点）；SM2 仍为 12 齿 comb
+ *   - 固定基 G：P-256 / SM2 均为 8-bit 有符号窗（约 32 次混合加、无倍点），表不共用
  *   - 可变基：奇数窗 + 表批仿射；验签：G 固定基 ∥ Q-comb
  */
 #include "ecc/fe256.h"
@@ -40,12 +40,12 @@ typedef struct {
     int a_is_minus3;
 } FeCtx;
 
-enum { COMB_TEETH = 12, COMB_SPAN = 22, COMB_TAB = 1 << COMB_TEETH }; /* SM2：4096，ceil(256/12)=22 */
 enum { VWIN = 5, VODD = 1 << (VWIN - 1) }; /* 奇数窗：1P,3P,..31P → 16；表批仿射 */
 enum { JWIN = 3, JN = 1 << JWIN };         /* 联合窗 8×8 */
 enum { QCOMB_TEETH = 8, QCOMB_SPAN = 32, QCOMB_TAB = 1 << QCOMB_TEETH };
-/* P-256：d·256^i·G，d=1..128，32 个字节位。32×128 仿射点 = 256 KiB。 */
-enum { P256_LIMBS = 32, P256_DIG = 128 };
+/* 8-bit 有符号固定基：d·256^i·G，d=1..128。32×128 仿射点 = 256 KiB。
+ * P-256 与 SM2 素数、基点不同，各持一张表。 */
+enum { W8_LIMBS = 32, W8_DIG = 128 };
 
 #if defined(__GNUC__) || defined(__clang__)
 #define FE_ALIGN64 __attribute__((aligned(64)))
@@ -60,9 +60,10 @@ typedef struct {
 /* 所有密钥缓存指针的读取/发布都在该锁内；释放与构建也互斥。 */
 static atomic_flag g_key_comb_lock = ATOMIC_FLAG_INIT;
 
-static Affine FE_ALIGN64 g_p256_base[P256_LIMBS][P256_DIG];
+static Affine FE_ALIGN64 g_p256_base[W8_LIMBS][W8_DIG];
 static Affine g_p256_carry; /* 2^256·G，有符号进位 */
-static Affine g_sm2_comb[COMB_TAB];
+static Affine FE_ALIGN64 g_sm2_base[W8_LIMBS][W8_DIG];
+static Affine g_sm2_carry;
 static atomic_int g_p256_ready;
 static atomic_int g_sm2_ready;
 
@@ -723,14 +724,6 @@ static int scalar_mul_odd(Jac *out, const Bn *k, const Jac *tab, int win,
     return 0;
 }
 
-/* SM2 固定基仍走 comb。P-256 使用独立的有符号窗表。 */
-static Affine *g_comb_for(const EccCurve *curve)
-{
-    if (curve->algorithm == AsymmetricSM2)
-        return g_sm2_comb;
-    return NULL;
-}
-
 static atomic_int *g_ready_for(const EccCurve *curve)
 {
     if (curve->algorithm == AsymmetricECC256)
@@ -746,11 +739,11 @@ static int build_comb(Affine *out, const Jac *base, int teeth, int span,
 {
     Jac local[64];
     Jac *tab = local;
-    Jac gpow[COMB_TEETH], tmp;
+    Jac gpow[QCOMB_TEETH], tmp;
     int tab_n = 1 << teeth;
     int i, t, b, rc = 0;
 
-    if (teeth <= 0 || teeth > COMB_TEETH)
+    if (teeth <= 0 || teeth > QCOMB_TEETH)
         return -1;
     if (tab_n > 64) {
         tab = (Jac *)malloc(sizeof(*tab) * (size_t)tab_n);
@@ -811,30 +804,31 @@ static void key_comb_unlock(void)
 }
 
 /* 表项 [i][d-1] = d·256^i·G（d=1..128）；进位点 = 2^256·G。 */
-static int build_p256_base(const Jac *base, const FeCtx *ctx)
+static int build_w8_base(Affine (*base)[W8_DIG], Affine *carry, const Jac *g0,
+                         const FeCtx *ctx)
 {
     Jac *w;
     Jac b, tmp;
     int i, d, s;
     int rc = 0;
 
-    w = (Jac *)malloc(sizeof(*w) * (size_t)P256_DIG);
+    w = (Jac *)malloc(sizeof(*w) * (size_t)W8_DIG);
     if (w == NULL)
         return -1;
-    b = *base;
-    for (i = 0; i < P256_LIMBS; i++) {
+    b = *g0;
+    for (i = 0; i < W8_LIMBS; i++) {
         w[0] = b;
-        for (d = 1; d < P256_DIG; d++) {
+        for (d = 1; d < W8_DIG; d++) {
             jac_add(&tmp, &w[d - 1], &b, ctx);
             w[d] = tmp;
         }
-        if (batch_affine(w, P256_DIG, ctx) != 0) {
+        if (batch_affine(w, W8_DIG, ctx) != 0) {
             rc = -1;
             goto done;
         }
-        for (d = 0; d < P256_DIG; d++) {
-            g_p256_base[i][d].x = w[d].x;
-            g_p256_base[i][d].y = w[d].y;
+        for (d = 0; d < W8_DIG; d++) {
+            base[i][d].x = w[d].x;
+            base[i][d].y = w[d].y;
         }
         for (s = 0; s < 8; s++) {
             jac_dbl(&tmp, &b, ctx);
@@ -845,8 +839,8 @@ static int build_p256_base(const Jac *base, const FeCtx *ctx)
         rc = -1;
         goto done;
     }
-    g_p256_carry.x = b.x;
-    g_p256_carry.y = b.y;
+    carry->x = b.x;
+    carry->y = b.y;
 done:
     free(w);
     return rc;
@@ -855,19 +849,26 @@ done:
 int fe256_build_g_window(const EccCurve *curve)
 {
     FeCtx ctx;
-    Affine *tab;
     atomic_int *ready;
     Jac g;
     EccPoint g_aff;
-    int p256;
+    Affine (*base)[W8_DIG];
+    Affine *carry;
     int rc = 0;
 
     if (!fe256_curve_ok(curve) || !curve->a_is_minus3)
         return -1;
-    p256 = curve->algorithm == AsymmetricECC256;
-    tab = g_comb_for(curve);
+    if (curve->algorithm == AsymmetricECC256) {
+        base = g_p256_base;
+        carry = &g_p256_carry;
+    } else if (curve->algorithm == AsymmetricSM2) {
+        base = g_sm2_base;
+        carry = &g_sm2_carry;
+    } else {
+        return -1;
+    }
     ready = g_ready_for(curve);
-    if (ready == NULL || (!p256 && tab == NULL))
+    if (ready == NULL)
         return -1;
     if (atomic_load_explicit(ready, memory_order_acquire))
         return 0;
@@ -878,14 +879,9 @@ int fe256_build_g_window(const EccCurve *curve)
         bn_copy(&g_aff.x, &curve->gx);
         bn_copy(&g_aff.y, &curve->gy);
         bn_set_u32(&g_aff.z, 1);
-        if (load_affine_mont(&g, &g_aff, curve, &ctx) != 0) {
+        if (load_affine_mont(&g, &g_aff, curve, &ctx) != 0 ||
+            build_w8_base(base, carry, &g, &ctx) != 0)
             rc = -1;
-        } else if (p256) {
-            if (build_p256_base(&g, &ctx) != 0)
-                rc = -1;
-        } else if (build_comb(tab, &g, COMB_TEETH, COMB_SPAN, &ctx) != 0) {
-            rc = -1;
-        }
         if (rc == 0)
             atomic_store_explicit(ready, 1, memory_order_release);
     }
@@ -942,19 +938,13 @@ static int scalar_mul_comb(Jac *out, const Bn *k, const Affine *tab,
     return 0;
 }
 
-static int scalar_mul_g_comb(Jac *out, const Bn *k, const Affine *tab,
-                             const FeCtx *c)
-{
-    return scalar_mul_comb(out, k, tab, COMB_TEETH, COMB_SPAN, c);
-}
-
 /* 字节有符号重编码：digit[i] ∈ [-128,127]，digit[32] 为 2^256 进位（0 或 1）。 */
-static void p256_recode_w8(int digit[P256_LIMBS + 1], const Bn *k)
+static void recode_w8(int digit[W8_LIMBS + 1], const Bn *k)
 {
     int carry = 0;
     int i;
 
-    for (i = 0; i < P256_LIMBS; i++) {
+    for (i = 0; i < W8_LIMBS; i++) {
         int bit = i * 8;
         int limb = bit >> 5;
         int sh = bit & 31;
@@ -970,14 +960,15 @@ static void p256_recode_w8(int digit[P256_LIMBS + 1], const Bn *k)
         }
         digit[i] = e;
     }
-    digit[P256_LIMBS] = carry;
+    digit[W8_LIMBS] = carry;
 }
 
 /* 在线：最多 33 次混合加，没有倍点。标量超过 256 位时先约到阶上。 */
-static int scalar_mul_g_p256(Jac *out, const Bn *k, const EccCurve *curve,
-                             const FeCtx *c)
+static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
+                           const FeCtx *c, const Affine *base,
+                           const Affine *carry)
 {
-    int digit[P256_LIMBS + 1];
+    int digit[W8_LIMBS + 1];
     Bn kred;
     const Bn *ks = k;
     Jac acc, tmp, *cur, *nxt, *swp;
@@ -988,12 +979,12 @@ static int scalar_mul_g_p256(Jac *out, const Bn *k, const EccCurve *curve,
             return CryptoErrInternal;
         ks = &kred;
     }
-    p256_recode_w8(digit, ks);
+    recode_w8(digit, ks);
 
     jac_inf(&acc);
     cur = &acc;
     nxt = &tmp;
-    for (i = P256_LIMBS - 1; i >= 0; i--) {
+    for (i = W8_LIMBS - 1; i >= 0; i--) {
         int d = digit[i];
         int ad;
         Fe y;
@@ -1003,7 +994,7 @@ static int scalar_mul_g_p256(Jac *out, const Bn *k, const EccCurve *curve,
         if (d == 0)
             continue;
         ad = d < 0 ? -d : d;
-        pt = &g_p256_base[i][ad - 1];
+        pt = &base[(size_t)i * W8_DIG + (size_t)(ad - 1)];
         if (d < 0) {
             fe_neg(&y, &pt->y, c);
             py = &y;
@@ -1015,8 +1006,8 @@ static int scalar_mul_g_p256(Jac *out, const Bn *k, const EccCurve *curve,
         cur = nxt;
         nxt = swp;
     }
-    if (digit[P256_LIMBS] != 0) {
-        jac_add_mixed_xy(nxt, cur, &g_p256_carry.x, &g_p256_carry.y, c);
+    if (digit[W8_LIMBS] != 0) {
+        jac_add_mixed_xy(nxt, cur, &carry->x, &carry->y, c);
         swp = cur;
         cur = nxt;
         nxt = swp;
@@ -1029,9 +1020,11 @@ static int scalar_mul_g(Jac *out, const Bn *k, const EccCurve *curve,
                         const FeCtx *c)
 {
     if (curve->algorithm == AsymmetricECC256)
-        return scalar_mul_g_p256(out, k, curve, c);
+        return scalar_mul_g_w8(out, k, curve, c, &g_p256_base[0][0],
+                               &g_p256_carry);
     if (curve->algorithm == AsymmetricSM2)
-        return scalar_mul_g_comb(out, k, g_sm2_comb, c);
+        return scalar_mul_g_w8(out, k, curve, c, &g_sm2_base[0][0],
+                               &g_sm2_carry);
     return CryptoErrInternal;
 }
 
@@ -1045,6 +1038,8 @@ void fe256_key_clear(EccKey *key)
         free(key->fe_comb);
         key->fe_comb = NULL;
     }
+    cl_secure_zero(key->sm2_inv_1pd, sizeof(key->sm2_inv_1pd));
+    key->sm2_inv_ready = 0;
     key_comb_unlock();
 }
 
@@ -1419,4 +1414,43 @@ int fe256_reduce_to_order(Bn *r, const Bn *a, const EccCurve *curve)
         return 0;
     }
     return bn_mod(r, a, &curve->n) == 0 ? 0 : -1;
+}
+
+/* d ∈ [1,n-2] ⇒ 1+d ∈ [2,n-1]。持锁求逆，避免与 fe256_key_clear 交叉写密钥。 */
+int fe256_sm2_inv_1pd(Bn *out, const EccKey *key)
+{
+    EccKey *mut;
+    Bn sum, inv;
+    int rc = -1;
+
+    if (out == NULL || key == NULL || !key->has_private ||
+        key->curve == NULL || key->curve->algorithm != AsymmetricSM2 ||
+        !fe256_curve_ok(key->curve))
+        return -1;
+
+    mut = (EccKey *)key; /* 惰性缓存，不改变 d 与公钥 */
+    key_comb_lock();
+    if (mut->sm2_inv_ready) {
+        if (bn_from_bytes(out, mut->sm2_inv_1pd, 32) == 0)
+            rc = 0;
+        key_comb_unlock();
+        return rc;
+    }
+
+    bn_init(&inv);
+    bn_add_u32(&sum, &key->d, 1);
+    if (bn_cmp(&sum, &key->curve->n) < 0 &&
+        fe256_order_inv(&inv, &sum, key->curve) == 0 &&
+        bn_to_bytes(&inv, mut->sm2_inv_1pd, 32) == 0) {
+        mut->sm2_inv_ready = 1;
+        bn_copy(out, &inv);
+        rc = 0;
+    } else {
+        cl_secure_zero(mut->sm2_inv_1pd, sizeof(mut->sm2_inv_1pd));
+        mut->sm2_inv_ready = 0;
+    }
+    cl_secure_zero(&sum, sizeof(sum));
+    cl_secure_zero(&inv, sizeof(inv));
+    key_comb_unlock();
+    return rc;
 }

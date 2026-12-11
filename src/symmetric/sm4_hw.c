@@ -1,6 +1,8 @@
 /*
- * SM4：标量 S 盒（真·软）；加速路径优先 x64 T 表汇编，否则 C T 表 4/8 路。
- * 本机无 SM4 ISA；bench 在 soft_forced 下走标量。
+ * SM4：标量 S 盒（真·软）。加速路径：
+ *   AVX2+GFNI 或 AVX2+AES-NI 半字节仿射 S 盒（8/16 块），
+ *   其余块 x64 T 表汇编，非 x64 则 C T 表。无 SM4-NI。
+ * bench 在 soft_forced 下走标量。
  */
 #include "symmetric/sm4_hw.h"
 #include "common/common.h"
@@ -190,10 +192,51 @@ static void sm4_crypt8(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
 }
 #endif /* !x86_64 */
 
+#if (defined(__x86_64__) || defined(_M_X64)) && \
+    (defined(__GNUC__) || defined(__clang__))
+static int sm4_use_gfni512(void)
+{
+    uint32_t f = cl_cpu_features();
+    return (f & CL_CPU_AVX512) && (f & CL_CPU_AVX512BW) && (f & CL_CPU_GFNI);
+}
+
+static int sm4_use_gfni(void)
+{
+    uint32_t f = cl_cpu_features();
+    return (f & CL_CPU_AVX2) && (f & CL_CPU_GFNI);
+}
+
+static int sm4_use_aesni(void)
+{
+    uint32_t f = cl_cpu_features();
+    return (f & CL_CPU_AVX2) && (f & CL_CPU_AESNI);
+}
+#endif
+
 int cl_sm4_hw_available(void)
 {
-    /* 无专用 ISA；T 表汇编/C 视为加速路径（bench soft_forced 时关闭） */
+    /* 无 SM4 ISA；向量 S 盒或 T 表视为加速（bench soft_forced 时关闭） */
     return !cl_cpu_soft_forced();
+}
+
+const char *cl_sm4_accel_name(void)
+{
+#if (defined(__x86_64__) || defined(_M_X64)) && \
+    (defined(__GNUC__) || defined(__clang__))
+    if (!cl_cpu_soft_forced()) {
+        if (sm4_use_gfni512())
+            return "avx512-gfni";
+        if (sm4_use_gfni())
+            return "avx2-gfni";
+        if (sm4_use_aesni())
+            return "avx2-aesni";
+    }
+#endif
+#if defined(__x86_64__) || defined(_M_X64)
+    return cl_cpu_soft_forced() ? "scalar" : "x64-ttable";
+#else
+    return cl_cpu_soft_forced() ? "scalar" : "ttable";
+#endif
 }
 
 void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
@@ -206,6 +249,36 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
             sm4_crypt1_scalar(rk, in + i * 16, out + i * 16);
         return;
     }
+
+#if (defined(__x86_64__) || defined(_M_X64)) && \
+    (defined(__GNUC__) || defined(__clang__))
+    if (sm4_use_gfni512()) {
+        while (i + 16u <= nblocks) {
+            cl_sm4_crypt16_gfni512(rk, in + i * 16, out + i * 16);
+            i += 16u;
+        }
+    } else if (sm4_use_gfni()) {
+        while (i + 16u <= nblocks) {
+            cl_sm4_crypt16_gfni(rk, in + i * 16, out + i * 16);
+            i += 16u;
+        }
+    }
+    if (sm4_use_gfni()) {
+        while (i + 8u <= nblocks) {
+            cl_sm4_crypt8_gfni(rk, in + i * 16, out + i * 16);
+            i += 8u;
+        }
+    } else if (sm4_use_aesni()) {
+        while (i + 16u <= nblocks) {
+            cl_sm4_crypt16_aesni(rk, in + i * 16, out + i * 16);
+            i += 16u;
+        }
+        while (i + 8u <= nblocks) {
+            cl_sm4_crypt8_aesni(rk, in + i * 16, out + i * 16);
+            i += 8u;
+        }
+    }
+#endif
 
 #if defined(__x86_64__) || defined(_M_X64)
     while (i + 8u <= nblocks) {

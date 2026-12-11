@@ -70,6 +70,8 @@ static uint32_t detect_x86(void)
             feats |= CL_CPU_BMI2;
         if (b & (1u << 19)) /* ADX */
             feats |= CL_CPU_ADX;
+        if (c & (1u << 8)) /* GFNI，不要求 AVX512 */
+            feats |= CL_CPU_GFNI;
         /* AVX2 needs CPU bit + OS enabled XMM/YMM via XCR0 */
         if ((b & (1u << 5)) && osxsave && ((cl_xgetbv0() & 0x6u) == 0x6u))
             feats |= CL_CPU_AVX2;
@@ -83,6 +85,8 @@ static uint32_t detect_x86(void)
                 feats |= CL_CPU_VPCLMUL;
             if (b & (1u << 21)) /* AVX512_IFMA */
                 feats |= CL_CPU_AVX512IFMA;
+            if (b & (1u << 30)) /* AVX512BW */
+                feats |= CL_CPU_AVX512BW;
         }
     }
     return feats;

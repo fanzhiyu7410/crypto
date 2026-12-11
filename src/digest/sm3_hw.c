@@ -1,6 +1,8 @@
 /*
- * SM3：BMI2 x64 汇编单流压缩（自研）。
- * SSSE3 辅助调度实测不优于标量，已停用。
+ * SM3：BMI2 x64 汇编（自研）。
+ * 长消息按连续两块循环；每轮在 a'/e' 写完后就地扩展 W。
+ * 压缩用 rorx、ANDN（GG1）和寄存器换名。单块/尾块走同一套轮函数。
+ * 无 BMI2 时返回 0，由 sm3.c 软实现接手。
  */
 #include "digest/digest_internal.h"
 #include "common/cpu.h"
