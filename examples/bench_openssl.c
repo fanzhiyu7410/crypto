@@ -2,7 +2,7 @@
  * OpenSSL 固定块大小 × 最短墙钟时间基准（与 bench_hw 同口径）。
  * 用法: bench_openssl [bulk_bytes] [min_sec]
  * 默认: 64 MiB 块，至少跑满 3 秒（对齐 openssl speed -elapsed -seconds）。
- * 非对称：与 bench_hw 同 ops 数（keygen/sign/verify/agree）。
+ * 非对称：与 bench_hw 同口径，按 min_sec 墙钟循环（避免短 burst 睿频偏差）。
  *
  * 旧口径「固定 rounds」在 AES-HW 上往往只有 0.1–0.2s，睿频/调度会把吞吐打出数倍抖动。
  */
@@ -51,7 +51,8 @@ static void print_mibs(const char *name, uint64_t bytes, double sec, int iters)
 
 static void print_ops(const char *name, int ops, double sec)
 {
-    printf("  %-28s %8.3fs  %10.1f ops/s\n", name, sec, (double)ops / sec);
+    printf("  %-28s %8.3fs  %10.1f ops/s  (ops=%d)\n", name, sec,
+           (double)ops / sec, ops);
 }
 
 static void fill_pattern(uint8_t *buf, size_t n)
@@ -136,12 +137,12 @@ done:
 }
 
 static void bench_sign_verify(const char *title, EVP_PKEY *pkey, const EVP_MD *md,
-                              int need_sm2_id, int ops, double keygen_sec)
+                              int need_sm2_id, double min_sec, double keygen_sec)
 {
     uint8_t msg[32];
     uint8_t sig[512];
     size_t sig_len = sizeof(sig);
-    int i;
+    int ops;
     double t0, t1;
 
     fill_pattern(msg, sizeof(msg));
@@ -155,37 +156,42 @@ static void bench_sign_verify(const char *title, EVP_PKEY *pkey, const EVP_MD *m
         return;
     }
 
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++) {
+    do {
         sig_len = sizeof(sig);
-        if (digest_sign(pkey, md, need_sm2_id, msg, sizeof(msg), sig, &sig_len) !=
-            0) {
+        if (digest_sign(pkey, md, need_sm2_id, msg, sizeof(msg), sig,
+                        &sig_len) != 0) {
             fprintf(stderr, "openssl %s sign failed\n", title);
             return;
         }
         g_sink ^= sig[0] ^ sig[sig_len - 1];
-    }
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("sign", ops, t1 - t0);
 
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++) {
+    do {
         if (digest_verify(pkey, md, need_sm2_id, msg, sizeof(msg), sig,
                           sig_len) != 0) {
             fprintf(stderr, "openssl %s verify failed\n", title);
             return;
         }
-    }
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("verify", ops, t1 - t0);
 }
 
-static void bench_agree_pair(const char *title, const char *alg_name, int ops)
+static void bench_agree_pair(const char *title, const char *alg_name,
+                             double min_sec)
 {
     EVP_PKEY *a = NULL, *b = NULL;
     uint8_t s1[66], s2[66];
     size_t n1 = sizeof(s1), n2 = sizeof(s2);
-    int i;
+    int ops;
     double t0, t1;
 
     printf("\n[%s]\n", title);
@@ -204,8 +210,9 @@ static void bench_agree_pair(const char *title, const char *alg_name, int ops)
         goto done;
     }
 
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++) {
+    do {
         n1 = sizeof(s1);
         n2 = sizeof(s2);
         if (derive_once(a, b, s1, &n1) != 0 || derive_once(b, a, s2, &n2) != 0) {
@@ -213,8 +220,9 @@ static void bench_agree_pair(const char *title, const char *alg_name, int ops)
             goto done;
         }
         g_sink ^= s1[0] ^ s2[0];
-    }
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("agree (pair)", ops, t1 - t0);
 
 done:
@@ -222,12 +230,12 @@ done:
     EVP_PKEY_free(b);
 }
 
-static void bench_ecdh_p256(int ops)
+static void bench_ecdh_p256(double min_sec)
 {
     EVP_PKEY *a = NULL, *b = NULL;
     uint8_t s1[66], s2[66];
     size_t n1, n2;
-    int i;
+    int ops;
     double t0, t1;
 
     printf("\n[ECDH P-256]\n");
@@ -252,8 +260,9 @@ static void bench_ecdh_p256(int ops)
         goto done;
     }
 
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++) {
+    do {
         n1 = sizeof(s1);
         n2 = sizeof(s2);
         if (derive_once(a, b, s1, &n1) != 0 || derive_once(b, a, s2, &n2) != 0) {
@@ -261,8 +270,9 @@ static void bench_ecdh_p256(int ops)
             goto done;
         }
         g_sink ^= s1[0] ^ s2[0];
-    }
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("agree (pair)", ops, t1 - t0);
 
 done:
@@ -270,13 +280,15 @@ done:
     EVP_PKEY_free(b);
 }
 
-static void run_asymmetric(void)
+static void run_asymmetric(double min_sec)
 {
     EVP_PKEY *pkey;
     double t0, t1;
     const EVP_MD *sm3;
 
     printf("\n== Asymmetric ==\n");
+    printf("  (asym also uses min_sec=%.1f wall; avoid short-burst turbo bias)\n",
+           min_sec);
 
     /* RSA-2048 PKCS1v15（DigestSign 默认 PKCS1） */
     t0 = now_sec();
@@ -286,7 +298,7 @@ static void run_asymmetric(void)
         fprintf(stderr, "openssl RSA-2048 keygen failed\n");
         ERR_print_errors_fp(stderr);
     } else {
-        bench_sign_verify("RSA-2048 PKCS1v15", pkey, EVP_sha256(), 0, 20,
+        bench_sign_verify("RSA-2048 PKCS1v15", pkey, EVP_sha256(), 0, min_sec,
                           t1 - t0);
         EVP_PKEY_free(pkey);
     }
@@ -301,7 +313,8 @@ static void run_asymmetric(void)
         fprintf(stderr, "openssl ECDSA P-256 keygen failed\n");
         ERR_print_errors_fp(stderr);
     } else {
-        bench_sign_verify("ECDSA P-256", pkey, EVP_sha256(), 0, 100, t1 - t0);
+        bench_sign_verify("ECDSA P-256", pkey, EVP_sha256(), 0, min_sec,
+                          t1 - t0);
         EVP_PKEY_free(pkey);
     }
 
@@ -315,7 +328,7 @@ static void run_asymmetric(void)
         printf("  %-28s %s\n", "OpenSSL", "SM2/SM3 unavailable");
         ERR_print_errors_fp(stderr);
     } else {
-        bench_sign_verify("SM2 sign", pkey, sm3, 1, 100, t1 - t0);
+        bench_sign_verify("SM2 sign", pkey, sm3, 1, min_sec, t1 - t0);
     }
     EVP_PKEY_free(pkey);
     if (sm3 != NULL)
@@ -329,12 +342,12 @@ static void run_asymmetric(void)
         fprintf(stderr, "openssl Ed25519 keygen failed\n");
         ERR_print_errors_fp(stderr);
     } else {
-        bench_sign_verify("Ed25519", pkey, NULL, 0, 200, t1 - t0);
+        bench_sign_verify("Ed25519", pkey, NULL, 0, min_sec, t1 - t0);
         EVP_PKEY_free(pkey);
     }
 
-    bench_ecdh_p256(100);
-    bench_agree_pair("X25519", "X25519", 200);
+    bench_ecdh_p256(min_sec);
+    bench_agree_pair("X25519", "X25519", min_sec);
 
     /* 上游 OpenSSL 无 GM/T KAP 一键 API，与 cryptolib SM2 exchange 不对齐 */
     printf("\n[SM2 key exchange KAP]\n");
@@ -622,7 +635,7 @@ int main(int argc, char **argv)
     free(data);
     free(out);
 
-    run_asymmetric();
+    run_asymmetric(min_sec);
 
     if (g_sink == 0xdeadbeefULL)
         fprintf(stderr, "sink\n");

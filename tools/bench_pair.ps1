@@ -29,6 +29,7 @@ $hw = Join-Path $outDir "examples\bench_hw.exe"
 $ossl = Join-Path $outDir "examples\bench_openssl.exe"
 
 Write-Host "=== pair: bulk=$Bulk min_sec=$MinSec ==="
+Write-Host "NOTE: 请空载运行；非对称现按 min_sec 墙钟计时（勿在 HandBrake 等占满 CPU 时测）"
 if (Test-Path $ossl) {
     & $ossl $Bulk $MinSec 2>&1 | Tee-Object (Join-Path $outDir "bench_openssl_out.txt")
 } else {

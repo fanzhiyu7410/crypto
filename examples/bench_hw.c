@@ -63,7 +63,8 @@ static void print_mibs(const char *name, uint64_t bytes, double sec, int iters)
 
 static void print_ops(const char *name, int ops, double sec)
 {
-    printf("  %-28s %8.3fs  %10.1f ops/s\n", name, sec, (double)ops / sec);
+    printf("  %-28s %8.3fs  %10.1f ops/s  (ops=%d)\n", name, sec,
+           (double)ops / sec, ops);
 }
 
 static int bench_digest(DigestAlgorithm algo, const uint8_t *data, size_t len,
@@ -288,14 +289,14 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
 }
 
 static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
-                              const char *title, int ops)
+                              const char *title, double min_sec)
 {
     CryptoKey *key = NULL;
     SignatureParams sp;
     uint8_t msg[32];
     uint8_t sig[512];
     size_t sig_len = 0;
-    int i;
+    int ops;
     double t0, t1;
     int rc;
 
@@ -315,17 +316,23 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
     sp.scheme = scheme;
 
     (void)crypto_sign(key, &sp, msg, sizeof(msg), sig, sizeof(sig), &sig_len);
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++)
+    do {
         (void)crypto_sign(key, &sp, msg, sizeof(msg), sig, sizeof(sig),
                           &sig_len);
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("sign", ops, t1 - t0);
 
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++)
+    do {
         (void)crypto_verify(key, &sp, msg, sizeof(msg), sig, sig_len);
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("verify", ops, t1 - t0);
     printf("  %-28s %s\n", "note", "software mont/window");
 
@@ -333,14 +340,14 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
 }
 
 static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
-                             int ops)
+                             double min_sec)
 {
     CryptoKey *a = NULL;
     CryptoKey *b = NULL;
     uint8_t s1[66];
     uint8_t s2[66];
     size_t n1 = 0, n2 = 0;
-    int i;
+    int ops;
     double t0, t1;
 
     printf("\n[%s]\n", title);
@@ -353,12 +360,14 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
     }
 
     (void)crypto_agree(a, b, s1, sizeof(s1), &n1);
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++) {
+    do {
         (void)crypto_agree(a, b, s1, sizeof(s1), &n1);
         (void)crypto_agree(b, a, s2, sizeof(s2), &n2);
-    }
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("agree (pair)", ops, t1 - t0);
     printf("  %-28s %s\n", "note", "software mont/window");
 
@@ -366,12 +375,12 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
     crypto_key_free(b);
 }
 
-static void bench_sm2_exchange(int ops)
+static void bench_sm2_exchange(double min_sec)
 {
     CryptoKey *a = NULL, *b = NULL, *ra = NULL, *rb = NULL;
     Sm2ExchangeParams pa, pb;
     uint8_t ka[16], kb[16], sa[32], sb[32];
-    int i;
+    int ops;
     double t0, t1;
 
     printf("\n[SM2 key exchange KAP]\n");
@@ -391,12 +400,14 @@ static void bench_sm2_exchange(int ops)
     pb.key_len = 16;
 
     (void)crypto_sm2_exchange(&pa, a, ra, b, rb, ka, sa, NULL, 0);
+    ops = 0;
     t0 = now_sec();
-    for (i = 0; i < ops; i++) {
+    do {
         (void)crypto_sm2_exchange(&pa, a, ra, b, rb, ka, sa, NULL, 0);
         (void)crypto_sm2_exchange(&pb, b, rb, a, ra, kb, sb, sa, 32);
-    }
-    t1 = now_sec();
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
     print_ops("exchange (A+B)", ops, t1 - t0);
     printf("  %-28s %s\n", "note", "software mont/window");
 
@@ -550,15 +561,17 @@ int main(int argc, char **argv)
         fprintf(stderr, "sink\n");
 
     printf("\n== Asymmetric (software mont/window) ==\n");
+    printf("  (asym also uses min_sec=%.1f wall; avoid short-burst turbo bias)\n",
+           min_sec);
     bench_sign_verify(AsymmetricRSA2048, SignaturePKCS1v15, "RSA-2048 PKCS1v15",
-                      20);
-    bench_sign_verify(AsymmetricECC256, SignatureECDSA, "ECDSA P-256", 100);
-    bench_sign_verify(AsymmetricSM2, SignatureSM2, "SM2 sign", 100);
-    bench_sign_verify(AsymmetricEd25519, SignatureEd25519, "Ed25519", 200);
+                      min_sec);
+    bench_sign_verify(AsymmetricECC256, SignatureECDSA, "ECDSA P-256", min_sec);
+    bench_sign_verify(AsymmetricSM2, SignatureSM2, "SM2 sign", min_sec);
+    bench_sign_verify(AsymmetricEd25519, SignatureEd25519, "Ed25519", min_sec);
 
-    bench_agree_pair(AsymmetricECC256, "ECDH P-256", 100);
-    bench_agree_pair(AsymmetricX25519, "X25519", 200);
-    bench_sm2_exchange(50);
+    bench_agree_pair(AsymmetricECC256, "ECDH P-256", min_sec);
+    bench_agree_pair(AsymmetricX25519, "X25519", min_sec);
+    bench_sm2_exchange(min_sec);
 
     printf("\nDone.\n");
     return 0;
