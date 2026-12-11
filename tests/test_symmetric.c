@@ -829,7 +829,8 @@ static void fill_pat(uint8_t *p, size_t n, uint8_t seed)
 TEST(symmetric, aes_hw_soft_large)
 {
     static const size_t lens[] = { 256u, 512u, 4096u, 8192u, 65536u, 8192u + 17u };
-    static const SymmetricAlgorithm algos[] = { SymmetricAES128, SymmetricAES256 };
+    static const SymmetricAlgorithm algos[] = { SymmetricAES128, SymmetricAES192,
+                                                SymmetricAES256 };
     size_t ai, li;
     uint8_t key[32], iv[16], aad[32];
 
@@ -838,7 +839,9 @@ TEST(symmetric, aes_hw_soft_large)
     fill_pat(aad, sizeof(aad), 0x33);
 
     for (ai = 0; ai < sizeof(algos) / sizeof(algos[0]); ai++) {
-        size_t key_len = (algos[ai] == SymmetricAES256) ? 32u : 16u;
+        size_t key_len = (algos[ai] == SymmetricAES256) ? 32u
+                         : (algos[ai] == SymmetricAES192) ? 24u
+                                                          : 16u;
 
         for (li = 0; li < sizeof(lens) / sizeof(lens[0]); li++) {
             size_t n = lens[li];

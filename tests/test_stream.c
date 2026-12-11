@@ -333,6 +333,7 @@ TEST(stream, gcm_large_hw_soft)
     static const size_t lens[] = { 256u, 512u, 768u, 1024u, 4096u, 65536u,
                                    8192u + 17u };
     static const SymmetricAlgorithm algos[] = { SymmetricAES128,
+                                                SymmetricAES192,
                                                 SymmetricAES256 };
     uint8_t key[32], nonce[12], aad[32];
     size_t ai, li;
@@ -342,7 +343,9 @@ TEST(stream, gcm_large_hw_soft)
     fill_pattern(aad, sizeof(aad));
 
     for (ai = 0; ai < sizeof(algos) / sizeof(algos[0]); ai++) {
-        size_t key_len = (algos[ai] == SymmetricAES256) ? 32u : 16u;
+        size_t key_len = (algos[ai] == SymmetricAES256) ? 32u
+                         : (algos[ai] == SymmetricAES192) ? 24u
+                                                          : 16u;
 
         for (li = 0; li < sizeof(lens) / sizeof(lens[0]); li++) {
             size_t n = lens[li];
