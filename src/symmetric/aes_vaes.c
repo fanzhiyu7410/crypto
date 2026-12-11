@@ -1063,8 +1063,9 @@ size_t cl_aes_vaes_gcm_crypt(const AesCtx *ctx, uint8_t counter[16],
     if (!cl_aes_vaes_gcm_available() || ctx == NULL || !aes_is_ni(ctx) || n == 0)
         return 0;
 
-    /* 512B 窗：8×ghash4 与 VAES 叠算；AES-256 轮次更多收益更大 */
-    use32 = use_vp && (n >= 512u);
+    /* 512B 窗：8×ghash4 与 VAES 叠算。实测 AES-128 用 256B 窗更快；
+     * 192/256 轮次更多，512B 窗仍有收益。 */
+    use32 = use_vp && (n >= 512u) && (ctx->rounds != 10);
 
     /* 只构建窗口实际消费的组：每组覆盖 H^top..H^(top-3)，步进 4。 */
     {
