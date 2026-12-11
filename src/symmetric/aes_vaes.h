@@ -28,7 +28,7 @@ void cl_aes_vaes_ctr_xor(const AesCtx *ctx, uint8_t counter[16],
 int cl_aes_vaes_gcm_available(void);
 
 /*
- * GCM：VAES CTR∥上一窗 GHASH（schoolbook VPCLMUL，窗末一次约化）。
+ * GCM：VAES CTR∥上一窗 GHASH（VPCLMUL Karatsuba，窗末一次约化）。
  * AES-128：256B 窗；AES-256：优先 512B 窗以叠满多余 AES 轮。
  * 返回已处理字节数（256 对齐；尾部由调用方 AES-NI 补）。
  */
