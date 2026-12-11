@@ -232,6 +232,9 @@ cl_aesni_cbc_encrypt:
     movq %r9, %r10
     movq 272(%rsp), %rdi
     movq 280(%rsp), %r11
+    movslq %ebx, %rax
+    shlq $4, %rax
+    leaq (%rsi,%rax), %r13
     testq %r11, %r11
     jz .Lcbc_enc_done_cbcw
     movdqu (%r12), %xmm0
@@ -240,20 +243,16 @@ cl_aesni_cbc_encrypt:
     pxor %xmm0, %xmm1
     movdqu (%rsi), %xmm8
     pxor %xmm8, %xmm1
-    movl $1, %edx
+    leaq 16(%rsi), %rax
 .Lcbc_enc_r_cbcw:
-    cmpl %ebx, %edx
+    cmpq %r13, %rax
     jge .Lcbc_enc_last_cbcw
-    movslq %edx, %rax
-    shlq $4, %rax
-    movdqu (%rsi,%rax), %xmm8
+    movdqu (%rax), %xmm8
     aesenc %xmm8, %xmm1
-    addl $1, %edx
+    addq $16, %rax
     jmp .Lcbc_enc_r_cbcw
 .Lcbc_enc_last_cbcw:
-    movslq %ebx, %rax
-    shlq $4, %rax
-    movdqu (%rsi,%rax), %xmm8
+    movdqu (%r13), %xmm8
     aesenclast %xmm8, %xmm1
     movdqu %xmm1, (%rdi)
     movdqa %xmm1, %xmm0
@@ -548,6 +547,9 @@ cl_aesni_cbc_encrypt:
     movq %rcx, %r11
     movq %r8, %rcx
     movq %r9, %r8
+    movslq %esi, %rax
+    shlq $4, %rax
+    leaq (%rdi,%rax), %rbx
     testq %r8, %r8
     jz .Lcbc_enc_done_cbcs
     movdqu (%r12), %xmm0
@@ -556,20 +558,16 @@ cl_aesni_cbc_encrypt:
     pxor %xmm0, %xmm1
     movdqu (%r10), %xmm8
     pxor %xmm8, %xmm1
-    movl $1, %edx
+    leaq 16(%r10), %rax
 .Lcbc_enc_r_cbcs:
-    cmpl %ebx, %edx
+    cmpq %rbx, %rax
     jge .Lcbc_enc_last_cbcs
-    movslq %edx, %rax
-    shlq $4, %rax
-    movdqu (%r10,%rax), %xmm8
+    movdqu (%rax), %xmm8
     aesenc %xmm8, %xmm1
-    addl $1, %edx
+    addq $16, %rax
     jmp .Lcbc_enc_r_cbcs
 .Lcbc_enc_last_cbcs:
-    movslq %ebx, %rax
-    shlq $4, %rax
-    movdqu (%r10,%rax), %xmm8
+    movdqu (%rbx), %xmm8
     aesenclast %xmm8, %xmm1
     movdqu %xmm1, (%rcx)
     movdqa %xmm1, %xmm0
