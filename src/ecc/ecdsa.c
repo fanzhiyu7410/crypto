@@ -1,5 +1,6 @@
 #include "ecc/ecc.h"
 #include "ecc/fe256.h"
+#include "ecc/fe384.h"
 
 #include "common/mem.h"
 #include "digest/digest_internal.h"
@@ -94,6 +95,8 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
 
         if (fe256_curve_ok(curve)) {
             rc = fe256_point_mul_g_xy(&rx, &ry, &k, curve);
+        } else if (fe384_curve_ok(curve)) {
+            rc = fe384_point_mul_g_xy(&rx, &ry, &k, curve);
         } else {
             rc = ecc_point_mul_g(&R, &k, curve);
             if (rc == CryptoOK &&
@@ -105,6 +108,9 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
         if (fe256_curve_ok(curve)) {
             if (fe256_reduce_to_order(&r, &rx, curve) != 0)
                 return CryptoErrInternal;
+        } else if (fe384_curve_ok(curve)) {
+            if (fe384_reduce_to_order(&r, &rx, curve) != 0)
+                return CryptoErrInternal;
         } else if (bn_mod(&r, &rx, &curve->n) != 0) {
             return CryptoErrInternal;
         }
@@ -113,6 +119,9 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
 
         if (fe256_curve_ok(curve)) {
             if (fe256_order_inv(&kin, &k, curve) != 0)
+                return CryptoErrInternal;
+        } else if (fe384_curve_ok(curve)) {
+            if (fe384_order_inv(&kin, &k, curve) != 0)
                 return CryptoErrInternal;
         } else if (bn_mod_inverse(&kin, &k, &curve->n) != 0) {
             return CryptoErrInternal;
@@ -185,6 +194,9 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
     if (fe256_curve_ok(curve)) {
         if (fe256_order_inv(&w, &s, curve) != 0)
             return CryptoErrAuth;
+    } else if (fe384_curve_ok(curve)) {
+        if (fe384_order_inv(&w, &s, curve) != 0)
+            return CryptoErrAuth;
     } else if (bn_mod_inverse(&w, &s, &curve->n) != 0) {
         return CryptoErrAuth;
     }
@@ -203,6 +215,9 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
     if (fe256_curve_ok(curve)) {
         if (fe256_mul2_g_key(&sum, &u1, &u2, key, curve) != CryptoOK)
             return CryptoErrAuth;
+    } else if (fe384_curve_ok(curve)) {
+        if (fe384_mul2_g_key(&sum, &u1, &u2, key, curve) != CryptoOK)
+            return CryptoErrAuth;
     } else {
         EccPoint g;
 
@@ -218,6 +233,9 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
         return CryptoErrAuth;
     if (fe256_curve_ok(curve)) {
         if (fe256_reduce_to_order(&vr, &rx, curve) != 0)
+            return CryptoErrAuth;
+    } else if (fe384_curve_ok(curve)) {
+        if (fe384_reduce_to_order(&vr, &rx, curve) != 0)
             return CryptoErrAuth;
     } else if (bn_mod(&vr, &rx, &curve->n) != 0) {
         return CryptoErrAuth;
@@ -252,6 +270,11 @@ int ecc_agree(const EccKey *my_private, const EccKey *peer_public,
 
     if (fe256_curve_ok(my_private->curve)) {
         rc = fe256_point_mul_x_key(&x, &my_private->d, peer_public,
+                                   my_private->curve);
+        if (rc != CryptoOK)
+            return rc;
+    } else if (fe384_curve_ok(my_private->curve)) {
+        rc = fe384_point_mul_x_key(&x, &my_private->d, peer_public,
                                    my_private->curve);
         if (rc != CryptoOK)
             return rc;

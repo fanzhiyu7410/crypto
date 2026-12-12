@@ -1,5 +1,6 @@
 #include "ecc/ecc.h"
 #include "ecc/fe256.h"
+#include "ecc/fe384.h"
 
 #include "common/common.h"
 #include "common/mem.h"
@@ -27,7 +28,10 @@ static int load_bn(Bn *out, const uint8_t *buf, size_t len, size_t max_len)
 void ecc_key_clear(EccKey *key)
 {
     if (key != NULL) {
-        fe256_key_clear(key);
+        if (fe384_curve_ok(key->curve))
+            fe384_key_clear(key);
+        else
+            fe256_key_clear(key);
         cl_secure_zero(key, sizeof(*key));
     }
 }
