@@ -6,11 +6,9 @@
   cl_sha512_blocks_asm     标量消息调度
   cl_sha512_blocks_avx512  AVX512VL 向量化消息调度（vprorq + vpternlogq）
 
-Maj(a,b,c) = ((b^c)&(a^b))^b，b^c 用上一轮的 a^b，少一次加载和一次与。
-
-栈槽在轮函数使用时已是 K+W。向量调度仍从栈读原始 W；一组 4 字被
-最后一次装入后立刻 vpaddq 对应的 K 写回。标量则在该字最后一次被读完后
-经寄存器加上 K。轮内只做一次 h+=(K+W)，放在 Σ1 的三条 rorx 之前。
+Maj(a,b,c) = ((b^c)&(a^b))^b，b^c 用上一轮的 a^b。
+标量：K+W 在寄存器折叠，不写回。T2=Σ0+Maj 软件流水到下一轮开头再加到 a。
+向量：四车道调度；只用 ymm0..5（Win64 xmm6+ 非易失）。
 """
 from pathlib import Path
 
@@ -37,18 +35,15 @@ K = [
     0x4CC5D4BECB3E42B6, 0x597F299CFC657E2A, 0x5FCB6FAB3AD6FAEC, 0x6C44198C4A475817,
 ]
 
-# a..h 放在被调用者保存寄存器中
 A, B, C, D, E, F, G, H = (
     "r12", "r13", "r14", "r15", "rbx", "rbp", "rsi", "rdi"
 )
 
-# 80 个 qword：轮函数读到的就是 K+W。标量在轮前才把 K 加进同一槽。
 W_OFF = 0
 LOC_STATE = 640
 LOC_DATA = 648
 LOC_N = 656
 LOC_RSP = 664
-# 64 字节对齐后的帧长。
 FRAME = 704
 
 
@@ -60,28 +55,15 @@ def emit_function(e, name: str, vec: bool) -> None:
     e(f".globl {name}")
     e(f".def {name}; .scl 2; .type 32; .endef")
     e(f"{name}:")
-    e("    pushq %rbx")
-    e("    pushq %rbp")
-    e("    pushq %rsi")
-    e("    pushq %rdi")
-    e("    pushq %r12")
-    e("    pushq %r13")
-    e("    pushq %r14")
-    e("    pushq %r15")
+    for r in ("rbx", "rbp", "rsi", "rdi", "r12", "r13", "r14", "r15"):
+        e(f"    pushq %{r}")
     e("#else")
     e(f".globl {name}")
     e(f".type {name}, @function")
     e(f"{name}:")
-    e("    pushq %rbx")
-    e("    pushq %rbp")
-    e("    pushq %r12")
-    e("    pushq %r13")
-    e("    pushq %r14")
-    e("    pushq %r15")
-    e("    pushq %rsi")
-    e("    pushq %rdi")
+    for r in ("rbx", "rbp", "r12", "r13", "r14", "r15", "rsi", "rdi"):
+        e(f"    pushq %{r}")
     e("#endif")
-    # 8 次 push 不改变 rsp mod 64。再对齐到 64B，ymm 的 K/W 搬运少跨缓存行。
     e("    movq %rsp, %rax")
     e("    andq $-64, %rsp")
     e(f"    subq ${FRAME}, %rsp")
@@ -101,7 +83,6 @@ def emit_function(e, name: str, vec: bool) -> None:
     e(f"{blk}:")
     e(f"    movq {LOC_DATA}(%rsp), %r8")
     if vec:
-        # 先放原始 W。K 要等这一组被调度最后一次读完再加。
         e("    vmovdqu .Lsha512_bswap(%rip), %ymm5")
         for g in range(4):
             off = g * 32
@@ -115,7 +96,7 @@ def emit_function(e, name: str, vec: bool) -> None:
             e(f"    movq %rax, {W_OFF + i * 8}(%rsp)")
 
     def emit_w(i: int) -> None:
-        e(f"    /* W[{i}]，提前 16 轮调度 */")
+        e(f"    /* W[{i}] */")
         e(f"    movq {W_OFF + (i - 15) * 8}(%rsp), %rax")
         e("    rorxq $1, %rax, %rcx")
         e("    rorxq $8, %rax, %rdx")
@@ -134,12 +115,7 @@ def emit_function(e, name: str, vec: bool) -> None:
         e(f"    movq %rax, {W_OFF + i * 8}(%rsp)")
 
     def emit_w4(j: int) -> None:
-        """一次算 W[j..j+3]，四车道。新字先按原始 W 落栈。
-
-        入口四条加载之后，W[j-16..j-13] 不会再被调度读到，立刻 vpaddq K 写回。
-        ymm0 仍是原始值，后面的 σ 用寄存器里的副本。
-        """
-        e(f"    /* W[{j}..{j + 3}]，四车道；折进 K[{j - 16}..{j - 13}] */")
+        e(f"    /* W[{j}..{j + 3}]；折进 K[{j - 16}..] */")
         e(f"    vmovdqu {W_OFF + (j - 16) * 8}(%rsp), %ymm0")
         e(f"    vmovdqu {W_OFF + (j - 15) * 8}(%rsp), %ymm1")
         e(f"    vmovdqu {W_OFF + (j - 7) * 8}(%rsp), %ymm2")
@@ -175,9 +151,9 @@ def emit_function(e, name: str, vec: bool) -> None:
     e(f"    movq 40(%r8), %{F}")
     e(f"    movq 48(%r8), %{G}")
     e(f"    movq 56(%r8), %{H}")
-    # r8 = b^c，供下一轮 Maj 复用，少两条与运算。
     e(f"    movq %{B}, %r8")
     e(f"    xorq %{C}, %r8")
+    e("    xorq %r10, %r10")
 
     ra, rb, rc, rd, re, rf, rg, rh = A, B, C, D, E, F, G, H
     for i in range(80):
@@ -189,23 +165,22 @@ def emit_function(e, name: str, vec: bool) -> None:
             if 16 <= wfuture < 80:
                 emit_w(wfuture)
         if vec and i == 64:
-            # 最后一次调度在第 60 轮。W[64..79] 没有下一组去消费，这里一次折进 K。
             for g in range(4):
                 off = (64 + 4 * g) * 8
                 e(f"    vmovdqu {W_OFF + off}(%rsp), %ymm0")
                 e(f"    vpaddq .Lsha512_k + {off}(%rip), %ymm0, %ymm0")
                 e(f"    vmovdqu %ymm0, {W_OFF + off}(%rsp)")
         e(f"    /* round {i} */")
-        if not vec:
-            # 调度已经读完原始 W[i]。add 不能两个都是内存，经 rax 折进 K。
-            e(f"    movq {W_OFF + i * 8}(%rsp), %rax")
-            e(f"    addq .Lsha512_k + {i * 8}(%rip), %rax")
-            e(f"    movq %rax, {W_OFF + i * 8}(%rsp)")
-        # h += K+W 先于 Σ1。h 不参与这三条 rorx，加载延迟与旋转重叠。
-        e(f"    addq {W_OFF + i * 8}(%rsp), %{rh}")
         e(f"    rorxq $14, %{re}, %rax")
+        e(f"    addq %r10, %{ra}")
         e(f"    rorxq $18, %{re}, %rcx")
         e(f"    rorxq $41, %{re}, %rdx")
+        if not vec:
+            e(f"    movq {W_OFF + i * 8}(%rsp), %r11")
+            e(f"    addq .Lsha512_k + {i * 8}(%rip), %r11")
+            e(f"    addq %r11, %{rh}")
+        else:
+            e(f"    addq {W_OFF + i * 8}(%rsp), %{rh}")
         e("    xorq %rcx, %rax")
         e("    xorq %rdx, %rax")
         e(f"    movq %{re}, %rcx")
@@ -219,7 +194,6 @@ def emit_function(e, name: str, vec: bool) -> None:
         e(f"    rorxq $39, %{ra}, %r9")
         e("    xorq %rdx, %rcx")
         e("    xorq %r9, %rcx")
-        # Maj(a,b,c) = ((b^c) & (a^b)) ^ b，b^c 来自上一轮留下的 a^b。
         e(f"    movq %{ra}, %rdx")
         e(f"    xorq %{rb}, %rdx")
         e("    andq %rdx, %r8")
@@ -227,13 +201,13 @@ def emit_function(e, name: str, vec: bool) -> None:
         e("    addq %r8, %rcx")
         e("    movq %rdx, %r8")
         e(f"    addq %rax, %{rd}")
-        # new_a = T1 + (Sigma0+Maj)：用三操作数 lea 直接写入状态寄存器，
-        # 省掉一条 add+mov 中的 mov。
-        e(f"    leaq (%rax,%rcx), %{rh}")
+        e(f"    movq %rax, %{rh}")
+        e("    movq %rcx, %r10")
         ra, rb, rc, rd, re, rf, rg, rh = rh, ra, rb, rc, rd, re, rf, rg
 
     assert (ra, rb, rc, rd, re, rf, rg, rh) == (A, B, C, D, E, F, G, H)
 
+    e("    addq %r10, %r12")
     e(f"    movq {LOC_STATE}(%rsp), %r8")
     e(f"    addq %{A}, 0(%r8)")
     e(f"    addq %{B}, 8(%r8)")
@@ -252,24 +226,12 @@ def emit_function(e, name: str, vec: bool) -> None:
         e("    vzeroupper")
     e(f"    movq {LOC_RSP}(%rsp), %rsp")
     e("#if defined(_WIN64) || defined(__CYGWIN__)")
-    e("    popq %r15")
-    e("    popq %r14")
-    e("    popq %r13")
-    e("    popq %r12")
-    e("    popq %rdi")
-    e("    popq %rsi")
-    e("    popq %rbp")
-    e("    popq %rbx")
+    for r in ("r15", "r14", "r13", "r12", "rdi", "rsi", "rbp", "rbx"):
+        e(f"    popq %{r}")
     e("    ret")
     e("#else")
-    e("    popq %rdi")
-    e("    popq %rsi")
-    e("    popq %r15")
-    e("    popq %r14")
-    e("    popq %r13")
-    e("    popq %r12")
-    e("    popq %rbp")
-    e("    popq %rbx")
+    for r in ("rdi", "rsi", "r15", "r14", "r13", "r12", "rbp", "rbx"):
+        e(f"    popq %{r}")
     e("    ret")
     e("#endif")
     e("")
@@ -283,12 +245,7 @@ def main() -> None:
 
     e("/*")
     e(" * cryptolib SHA-512 x86-64 block transform (self-authored).")
-    e(" * BMI2 RORX 轮函数。Maj 复用上一轮 a^b 作为 b^c。")
-    e(" * K 在调度时加进 W，栈上保留原始 W 与 K+W；轮内不再加 K。")
-    e(" * h+=(K+W) 提前到 Σ1 的 rorx 之前。AVX512VL 变体向量化调度并用 vpshufb 换字节。")
-    e(" * Win64 (rcx,rdx,r8) / SysV (rdi,rsi,rdx).")
-    e(" * void cl_sha512_blocks_asm(uint64_t state[8], const uint8_t *data, size_t n);")
-    e(" * void cl_sha512_blocks_avx512(uint64_t state[8], const uint8_t *data, size_t n);")
+    e(" * BMI2 RORX；Maj 复用；T2 流水；向量四车道 vprorq/vpternlogq。")
     e(" */")
     e("#if defined(__x86_64__) || defined(_M_X64)")
     e("#if defined(__GNUC__) || defined(__clang__)")
@@ -303,16 +260,13 @@ def main() -> None:
         e(f"    .quad 0x{k:016X}")
     e(".text")
     e(".p2align 5")
-
     emit_function(e, "cl_sha512_blocks_asm", False)
     e(".p2align 5")
     emit_function(e, "cl_sha512_blocks_avx512", True)
+    e("#endif")
+    e("#endif")
 
-    e("#endif /* GNUC */")
-    e("#endif /* x86_64 */")
-
-    root = Path(__file__).resolve().parents[1]
-    path = root / "src" / "digest" / "sha512_x64.S"
+    path = Path(__file__).resolve().parents[1] / "src" / "digest" / "sha512_x64.S"
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
     print(f"wrote {path} ({len(out)} lines)")
 

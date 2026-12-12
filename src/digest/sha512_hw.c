@@ -1,6 +1,6 @@
 /*
  * SHA-512：x86-64 汇编多块压缩（BMI2 RORX），见 sha512_x64.S。
- * AVX512VL 可用时改用向量化消息调度的变体。
+ * AVX512VL 可用时改用向量化消息调度（vprorq / vpternlogq）。
  */
 #include "digest/digest_internal.h"
 #include "common/cpu.h"
@@ -17,11 +17,11 @@ static void sha512_blocks(uint64_t h[8], const uint8_t *data, size_t blocks)
 {
 #if defined(CL_SHA512_ASM)
     /*
-     * 轮函数走 BMI2。消息调度看本机是否真能跑 AVX512，而不是特征覆盖位：
-     * bench 只开 BMI2 时仍用向量调度，避免白耗标量 p0/p6。
+     * 轮函数走 BMI2。消息调度需本机 AVX512VL（vprorq）；尊重 feat override。
      */
+    uint32_t feat = cl_cpu_features();
     uint32_t native = cl_cpu_features_native();
-    if ((native & CL_CPU_BMI2) && (native & CL_CPU_AVX512))
+    if ((feat & CL_CPU_BMI2) && (feat & CL_CPU_AVX512) && (native & CL_CPU_AVX512))
         cl_sha512_blocks_avx512(h, data, blocks);
     else
         cl_sha512_blocks_asm(h, data, blocks);
