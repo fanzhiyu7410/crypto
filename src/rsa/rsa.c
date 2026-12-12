@@ -372,22 +372,25 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
         goto done;
     }
 
-    if (cl_mont_ifma_available() &&
-        key->mont_p.mod_u64_n == key->mont_q.mod_u64_n &&
-        cl_ifma_n52_for_n64(key->mont_p.mod_u64_n) > 0 &&
-        key->mont_p.n0inv64 != 0 && key->mont_q.n0inv64 != 0) {
-        /* p/q 双流 IFMA（n52==20 交织；其它档两次单流） */
-        rc = bn_mod_exp_mont_crt2(&m1, &m2, &cp, &cq, &key->dp, &key->dq,
-                                  &key->mont_p, &key->mont_q);
-        if (rc != CryptoOK)
-            goto done;
-    } else {
-        rc = bn_mod_exp_mont(&m1, &cp, &key->dp, &key->mont_p);
-        if (rc != CryptoOK)
-            goto done;
-        rc = bn_mod_exp_mont(&m2, &cq, &key->dq, &key->mont_q);
-        if (rc != CryptoOK)
-            goto done;
+    {
+        int n52 = cl_ifma_n52_for_n64(key->mont_p.mod_u64_n);
+
+        /* n52=20/30/40：CRT 双流（40 在独立 TU） */
+        if (cl_mont_ifma_available() &&
+            key->mont_p.mod_u64_n == key->mont_q.mod_u64_n && n52 > 0 &&
+            n52 <= 40 && key->mont_p.n0inv64 != 0 && key->mont_q.n0inv64 != 0) {
+            rc = bn_mod_exp_mont_crt2(&m1, &m2, &cp, &cq, &key->dp, &key->dq,
+                                      &key->mont_p, &key->mont_q);
+            if (rc != CryptoOK)
+                goto done;
+        } else {
+            rc = bn_mod_exp_mont(&m1, &cp, &key->dp, &key->mont_p);
+            if (rc != CryptoOK)
+                goto done;
+            rc = bn_mod_exp_mont(&m2, &cq, &key->dq, &key->mont_q);
+            if (rc != CryptoOK)
+                goto done;
+        }
     }
 
     /* h = qinv * (m1 - m2) mod p；Mont 乘避免大整数 bn_mul+mod */

@@ -54,6 +54,10 @@ if(CRYPTOLIB_ASM_SOURCES)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/curve25519.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/x25519_fe64.c"
         PROPERTIES COMPILE_OPTIONS "-mbmi2;-madx")
+    # SHA3 Keccak-f[1600]：ANDN / 更好的 64 位轮换调度
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha3.c"
+        PROPERTIES COMPILE_OPTIONS "-mbmi2")
 endif()
 
 add_library(cryptolib::cryptolib ALIAS cryptolib)

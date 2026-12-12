@@ -46,14 +46,19 @@ void cl_ifma_mul52_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
 void cl_ifma_sqr52_n(uint64_t *r, const uint64_t *a, const uint64_t *m,
                      int n52, uint64_t n0_52, int almost);
 
-/* CRT 双流：n52==20 走专用交织；其它档两次单流 */
+/* CRT 双流：n52=20/30/40 交织（40 在独立 TU）。almost=1 跳过全量比较约减 */
 void cl_ifma_mul52x2_n(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
                        const uint64_t *m1, uint64_t n01, uint64_t *r2,
                        const uint64_t *a2, const uint64_t *b2,
-                       const uint64_t *m2, uint64_t n02, int n52);
+                       const uint64_t *m2, uint64_t n02, int n52, int almost);
+/* n52=40 专用双流（mont_ifma_dual40.c） */
+void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
+                        const uint64_t *m1, uint64_t n01, uint64_t *r2,
+                        const uint64_t *a2, const uint64_t *b2,
+                        const uint64_t *m2, uint64_t n02, int almost);
 void cl_ifma_sqr52x2_n(uint64_t *r1, const uint64_t *a1, const uint64_t *m1,
                        uint64_t n01, uint64_t *r2, const uint64_t *a2,
-                       const uint64_t *m2, uint64_t n02, int n52);
+                       const uint64_t *m2, uint64_t n02, int n52, int almost);
 
 /* 标量 CIOS 参考（差分 / 无 IFMA） */
 void cl_ifma_mul52_c_n(uint64_t *r, const uint64_t *a, const uint64_t *b,

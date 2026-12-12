@@ -1217,7 +1217,8 @@ static int bn_mod_exp_mont_u64(Bn *r, const Bn *base, const Bn *exp,
 static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
                                   const Mont *ctx)
 {
-    enum { WIN = 6, TAB = 1 << (WIN - 1) };
+    /* 半模≥40（RSA-4096 CRT）用 7 位滑动窗；其余 6 位 */
+    enum { WIN_MAX = 7, TAB = 1 << (WIN_MAX - 1) };
     const int n64 = ctx->mod_u64_n;
     const int n52 = cl_ifma_n52_for_n64(n64);
     const int extra = 52 * n52 - 64 * n64;
@@ -1232,12 +1233,14 @@ static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
     uint64_t buf[CL_IFMA_N64_MAX];
     uint64_t n0 = cl_ifma_n0_52(ctx->n0inv64);
     Bn tmp;
-    int bits, i, t;
+    int bits, i, t, win, tabn;
     size_t limb_bytes;
 
     if (n52 <= 0 || extra < 0 || n64 <= 0 || n64 > CL_IFMA_N64_MAX)
         return CryptoErrInternal;
 
+    win = (n52 >= 40) ? 7 : 6;
+    tabn = 1 << (win - 1);
     limb_bytes = sizeof(uint64_t) * (size_t)n52;
     cl_ifma_to52_n(m52, ctx->mod_u64, n52, n64);
 
@@ -1259,7 +1262,7 @@ static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
 
     memcpy(tab[0], b52, limb_bytes);
     cl_ifma_sqr52_n(b2, b52, m52, n52, n0, 1);
-    for (t = 1; t < TAB; t++)
+    for (t = 1; t < tabn; t++)
         cl_ifma_mul52_n(tab[t], tab[t - 1], b2, m52, n52, n0, 1);
 
     memcpy(acc, one52, limb_bytes);
@@ -1272,7 +1275,7 @@ static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
             continue;
         }
         {
-            int l = i - WIN + 1;
+            int l = i - win + 1;
             int val = 0;
             int s;
 
@@ -1322,16 +1325,14 @@ static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
  *
  * 单流内核的瓶颈是每轮 u 的串行链（取低肢→imul→广播→madd52），
  * 两流交织后这条链被摊掉，代价是每轮多一倍向量工作量。
- * 窗口固定 5 位（两条指数窗口边界对齐），平方全走双流，
- * 两条窗口数字都非零时乘法也走双流。
+ * 窗口：n52=20 用 5 位，n52=30 用 6 位；平方/双非零乘走双流。
  */
 int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
                          const Bn *ep, const Bn *eq, const Mont *ctxp,
                          const Mont *ctxq)
 {
-    /* CRT 因子最大 RSA-4096 半模：n52=40；勿用全模 80 肢撑爆栈 */
-    enum { WIN = 5, TABW = 1 << WIN, CRT52 = 40, CRT64 = 32 };
-    int n64, n52, extra;
+    enum { WIN_MAX = 6, TABW = 1 << WIN_MAX, CRT52 = 40, CRT64 = 32 };
+    int n64, n52, extra, WIN;
     uint64_t mp[CRT52], mq[CRT52];
     uint64_t onep[CRT52], oneq[CRT52];
     uint64_t rrp[CRT52], rrq[CRT52];
@@ -1357,6 +1358,8 @@ int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
     extra = 52 * n52 - 64 * n64;
     if (extra < 0)
         return CryptoErrInternal;
+    /* 20/40：WIN=5；30：WIN=6 */
+    WIN = (n52 == 30) ? 6 : 5;
     limb_bytes = sizeof(uint64_t) * (size_t)n52;
 
     n0p = cl_ifma_n0_52(ctxp->n0inv64);
@@ -1393,13 +1396,13 @@ int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
     cl_ifma_to52_n(ap, buf, n52, n64);
     bn_limbs_to_u64(buf, bq->limb, n64);
     cl_ifma_to52_n(aq, buf, n52, n64);
-    cl_ifma_mul52x2_n(ap, ap, rrp, mp, n0p, aq, aq, rrq, mq, n0q, n52);
+    cl_ifma_mul52x2_n(ap, ap, rrp, mp, n0p, aq, aq, rrq, mq, n0q, n52, 1);
 
     memcpy(tp[0], onep, limb_bytes);
     memcpy(tq[0], oneq, limb_bytes);
-    for (t = 1; t < TABW; t++)
+    for (t = 1; t < (1 << WIN); t++)
         cl_ifma_mul52x2_n(tp[t], tp[t - 1], ap, mp, n0p, tq[t], tq[t - 1], aq,
-                          mq, n0q, n52);
+                          mq, n0q, n52, 1);
 
     memcpy(ap, onep, limb_bytes);
     memcpy(aq, oneq, limb_bytes);
@@ -1417,7 +1420,7 @@ int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
             lo = 0;
         if (i != bits - 1) {
             for (w = lo; w <= i; w++)
-                cl_ifma_sqr52x2_n(ap, ap, mp, n0p, aq, aq, mq, n0q, n52);
+                cl_ifma_sqr52x2_n(ap, ap, mp, n0p, aq, aq, mq, n0q, n52, 1);
         }
         for (w = i; w >= lo; w--) {
             dp = (dp << 1) | bn_get_bit(ep, w);
@@ -1425,7 +1428,7 @@ int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
         }
         if (dp != 0 && dq != 0)
             cl_ifma_mul52x2_n(ap, ap, tp[dp], mp, n0p, aq, aq, tq[dq], mq, n0q,
-                              n52);
+                              n52, 1);
         else if (dp != 0)
             cl_ifma_mul52_n(ap, ap, tp[dp], mp, n52, n0p, 1);
         else if (dq != 0)
@@ -1435,7 +1438,8 @@ int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
 
     memset(one, 0, limb_bytes);
     one[0] = 1;
-    cl_ifma_mul52x2_n(ap, ap, one, mp, n0p, aq, aq, one, mq, n0q, n52);
+    /* 出 Montgomery：完全约减 */
+    cl_ifma_mul52x2_n(ap, ap, one, mp, n0p, aq, aq, one, mq, n0q, n52, 0);
 
     cl_ifma_from52_n(buf, ap, n52, n64);
     memset(tmp.limb, 0, sizeof(tmp.limb));

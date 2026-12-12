@@ -14,6 +14,10 @@ add_executable(bench_hw bench_hw.c)
 target_link_libraries(bench_hw PRIVATE cryptolib)
 target_include_directories(bench_hw PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
+add_executable(bench_gcm_quick bench_gcm_quick.c)
+target_link_libraries(bench_gcm_quick PRIVATE cryptolib)
+target_include_directories(bench_gcm_quick PRIVATE ${CMAKE_SOURCE_DIR}/src)
+
 add_executable(mont1024_diff mont1024_diff.c)
 add_executable(rsa_ifma_smoke rsa_ifma_smoke.c)
 target_link_libraries(rsa_ifma_smoke PRIVATE cryptolib)
