@@ -15,6 +15,9 @@ target_link_libraries(bench_hw PRIVATE cryptolib)
 target_include_directories(bench_hw PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 add_executable(mont1024_diff mont1024_diff.c)
+add_executable(rsa_ifma_smoke rsa_ifma_smoke.c)
+target_link_libraries(rsa_ifma_smoke PRIVATE cryptolib)
+target_include_directories(rsa_ifma_smoke PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(mont1024_diff PRIVATE cryptolib)
 target_include_directories(mont1024_diff PRIVATE ${CMAKE_SOURCE_DIR}/src)
 

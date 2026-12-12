@@ -230,32 +230,33 @@ done:
     EVP_PKEY_free(b);
 }
 
-static void bench_ecdh_p256(double min_sec)
+static void bench_ecdh_named(const char *title, const char *curve,
+                             const char *curve_alt, double min_sec)
 {
     EVP_PKEY *a = NULL, *b = NULL;
-    uint8_t s1[66], s2[66];
+    uint8_t s1[96], s2[96];
     size_t n1, n2;
     int ops;
     double t0, t1;
 
-    printf("\n[ECDH P-256]\n");
-    a = EVP_EC_gen("P-256");
-    b = EVP_EC_gen("P-256");
-    if (a == NULL || b == NULL) {
+    printf("\n[%s]\n", title);
+    a = EVP_EC_gen(curve);
+    b = EVP_EC_gen(curve);
+    if ((a == NULL || b == NULL) && curve_alt != NULL) {
         EVP_PKEY_free(a);
         EVP_PKEY_free(b);
-        a = EVP_EC_gen("prime256v1");
-        b = EVP_EC_gen("prime256v1");
+        a = EVP_EC_gen(curve_alt);
+        b = EVP_EC_gen(curve_alt);
     }
     if (a == NULL || b == NULL) {
-        fprintf(stderr, "openssl ECDH P-256 keygen failed\n");
+        fprintf(stderr, "openssl %s keygen failed\n", title);
         ERR_print_errors_fp(stderr);
         goto done;
     }
 
     n1 = sizeof(s1);
     if (derive_once(a, b, s1, &n1) != 0) {
-        fprintf(stderr, "openssl ECDH P-256 derive warmup failed\n");
+        fprintf(stderr, "openssl %s derive warmup failed\n", title);
         ERR_print_errors_fp(stderr);
         goto done;
     }
@@ -266,7 +267,7 @@ static void bench_ecdh_p256(double min_sec)
         n1 = sizeof(s1);
         n2 = sizeof(s2);
         if (derive_once(a, b, s1, &n1) != 0 || derive_once(b, a, s2, &n2) != 0) {
-            fprintf(stderr, "openssl ECDH P-256 derive failed\n");
+            fprintf(stderr, "openssl %s derive failed\n", title);
             goto done;
         }
         g_sink ^= s1[0] ^ s2[0];
@@ -303,6 +304,32 @@ static void run_asymmetric(double min_sec)
         EVP_PKEY_free(pkey);
     }
 
+    /* RSA-3072 PKCS1v15 */
+    t0 = now_sec();
+    pkey = EVP_RSA_gen(3072);
+    t1 = now_sec();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl RSA-3072 keygen failed\n");
+        ERR_print_errors_fp(stderr);
+    } else {
+        bench_sign_verify("RSA-3072 PKCS1v15", pkey, EVP_sha256(), 0, min_sec,
+                          t1 - t0);
+        EVP_PKEY_free(pkey);
+    }
+
+    /* RSA-4096 PKCS1v15 */
+    t0 = now_sec();
+    pkey = EVP_RSA_gen(4096);
+    t1 = now_sec();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl RSA-4096 keygen failed\n");
+        ERR_print_errors_fp(stderr);
+    } else {
+        bench_sign_verify("RSA-4096 PKCS1v15", pkey, EVP_sha256(), 0, min_sec,
+                          t1 - t0);
+        EVP_PKEY_free(pkey);
+    }
+
     /* ECDSA P-256 */
     t0 = now_sec();
     pkey = EVP_EC_gen("P-256");
@@ -314,6 +341,21 @@ static void run_asymmetric(double min_sec)
         ERR_print_errors_fp(stderr);
     } else {
         bench_sign_verify("ECDSA P-256", pkey, EVP_sha256(), 0, min_sec,
+                          t1 - t0);
+        EVP_PKEY_free(pkey);
+    }
+
+    /* ECDSA P-384 */
+    t0 = now_sec();
+    pkey = EVP_EC_gen("P-384");
+    if (pkey == NULL)
+        pkey = EVP_EC_gen("secp384r1");
+    t1 = now_sec();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl ECDSA P-384 keygen failed\n");
+        ERR_print_errors_fp(stderr);
+    } else {
+        bench_sign_verify("ECDSA P-384", pkey, EVP_sha384(), 0, min_sec,
                           t1 - t0);
         EVP_PKEY_free(pkey);
     }
@@ -346,7 +388,8 @@ static void run_asymmetric(double min_sec)
         EVP_PKEY_free(pkey);
     }
 
-    bench_ecdh_p256(min_sec);
+    bench_ecdh_named("ECDH P-256", "P-256", "prime256v1", min_sec);
+    bench_ecdh_named("ECDH P-384", "P-384", "secp384r1", min_sec);
     bench_agree_pair("X25519", "X25519", min_sec);
 
     /* 上游 OpenSSL 无 GM/T KAP 一键 API，与 cryptolib SM2 exchange 不对齐 */
@@ -582,6 +625,8 @@ int main(int argc, char **argv)
     printf("\n== Digests / MAC ==\n");
     run_digest("SHA-256", EVP_sha256(), data, bytes, min_sec);
     run_digest("SHA-512", EVP_sha512(), data, bytes, min_sec);
+    run_digest("SHA-384", EVP_sha384(), data, bytes, min_sec);
+    run_digest("SHA3-256", EVP_sha3_256(), data, bytes, min_sec);
 
     printf("\n[SM3]\n");
     sm3 = EVP_MD_fetch(NULL, "SM3", NULL);
@@ -606,12 +651,19 @@ int main(int argc, char **argv)
                bytes, out, min_sec);
     run_cipher("AES-128-GCM", "aes-128-gcm", EVP_aes_128_gcm(), 1, 1, data,
                bytes, out, min_sec);
+    run_cipher("AES-192-CTR", "aes-192-ctr", EVP_aes_192_ctr(), 0, 1, data,
+               bytes, out, min_sec);
+    run_cipher("AES-192-GCM", "aes-192-gcm", EVP_aes_192_gcm(), 1, 1, data,
+               bytes, out, min_sec);
+    run_cipher("AES-256-CTR", "aes-256-ctr", EVP_aes_256_ctr(), 0, 1, data,
+               bytes, out, min_sec);
     run_cipher("AES-256-GCM", "aes-256-gcm", EVP_aes_256_gcm(), 1, 1, data,
                bytes, out, min_sec);
 
     {
         const EVP_CIPHER *sm4_cbc = EVP_CIPHER_fetch(NULL, "SM4-CBC", NULL);
         const EVP_CIPHER *sm4_ctr = EVP_CIPHER_fetch(NULL, "SM4-CTR", NULL);
+        const EVP_CIPHER *sm4_gcm = EVP_CIPHER_fetch(NULL, "SM4-GCM", NULL);
         printf("\n[SM4-CBC]\n");
         if (sm4_cbc) {
             if (bench_cipher("sm4-cbc", sm4_cbc, 0, 0, data, bytes, out, min_sec,
@@ -627,6 +679,15 @@ int main(int argc, char **argv)
                              &sec, &nbytes, &iters) == 0)
                 print_mibs("OpenSSL", nbytes, sec, iters);
             EVP_CIPHER_free((EVP_CIPHER *)sm4_ctr);
+        } else {
+            printf("  %-28s %s\n", "OpenSSL", "unavailable");
+        }
+        printf("\n[SM4-GCM]\n");
+        if (sm4_gcm) {
+            if (bench_cipher("sm4-gcm", sm4_gcm, 1, 1, data, bytes, out, min_sec,
+                             &sec, &nbytes, &iters) == 0)
+                print_mibs("OpenSSL", nbytes, sec, iters);
+            EVP_CIPHER_free((EVP_CIPHER *)sm4_gcm);
         } else {
             printf("  %-28s %s\n", "OpenSSL", "unavailable");
         }

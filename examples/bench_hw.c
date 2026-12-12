@@ -233,7 +233,8 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
     double sec_soft = 0, sec_hw = 0;
     uint64_t bytes_soft = 0, bytes_hw = 0;
     int iters_soft = 0, iters_hw = 0;
-    int aes = (cc->algo == SymmetricAES128 || cc->algo == SymmetricAES256);
+    int aes = (cc->algo == SymmetricAES128 || cc->algo == SymmetricAES192 ||
+               cc->algo == SymmetricAES256);
     int sm4 = (cc->algo == SymmetricSM4);
 
     printf("\n[%s]\n", cc->title);
@@ -314,6 +315,8 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
 
     crypto_signature_params_init(&sp);
     sp.scheme = scheme;
+    if (algo == AsymmetricECC384)
+        sp.digest = DigestSHA384;
 
     (void)crypto_sign(key, &sp, msg, sizeof(msg), sig, sizeof(sig), &sig_len);
     ops = 0;
@@ -436,6 +439,9 @@ int main(int argc, char **argv)
         {SymmetricAES128, CipherModeCBC, PaddingPKCS7, 16, 16, 0, "AES-128-CBC"},
         {SymmetricAES128, CipherModeCTR, PaddingNone, 16, 16, 0, "AES-128-CTR"},
         {SymmetricAES128, CipherModeGCM, PaddingNone, 16, 12, 1, "AES-128-GCM"},
+        {SymmetricAES192, CipherModeCTR, PaddingNone, 24, 16, 0, "AES-192-CTR"},
+        {SymmetricAES192, CipherModeGCM, PaddingNone, 24, 12, 1, "AES-192-GCM"},
+        {SymmetricAES256, CipherModeCTR, PaddingNone, 32, 16, 0, "AES-256-CTR"},
         {SymmetricAES256, CipherModeGCM, PaddingNone, 32, 12, 1, "AES-256-GCM"},
         {SymmetricSM4, CipherModeCBC, PaddingPKCS7, 16, 16, 0, "SM4-CBC"},
         {SymmetricSM4, CipherModeCTR, PaddingNone, 16, 16, 0, "SM4-CTR"},
@@ -525,6 +531,26 @@ int main(int argc, char **argv)
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
     }
 
+    printf("\n[SHA-384]\n");
+    cl_cpu_features_override(1, 0);
+    if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
+                     &iters) == 0)
+        print_mibs("software", nbytes, sec, iters);
+    if (native & CL_CPU_BMI2) {
+        cl_cpu_features_override(1, CL_CPU_BMI2);
+        if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
+    } else {
+        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+    }
+
+    printf("\n[SHA3-256]\n");
+    cl_cpu_features_override(1, 0);
+    if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
+                     &iters) == 0)
+        print_mibs("software", nbytes, sec, iters);
+
     printf("\n[SM3]\n");
     cl_cpu_features_override(1, 0);
     if (bench_digest(DigestSM3, data, bytes, min_sec, &sec, &nbytes, &iters) ==
@@ -566,11 +592,17 @@ int main(int argc, char **argv)
            min_sec);
     bench_sign_verify(AsymmetricRSA2048, SignaturePKCS1v15, "RSA-2048 PKCS1v15",
                       min_sec);
+    bench_sign_verify(AsymmetricRSA3072, SignaturePKCS1v15, "RSA-3072 PKCS1v15",
+                      min_sec);
+    bench_sign_verify(AsymmetricRSA4096, SignaturePKCS1v15, "RSA-4096 PKCS1v15",
+                      min_sec);
     bench_sign_verify(AsymmetricECC256, SignatureECDSA, "ECDSA P-256", min_sec);
+    bench_sign_verify(AsymmetricECC384, SignatureECDSA, "ECDSA P-384", min_sec);
     bench_sign_verify(AsymmetricSM2, SignatureSM2, "SM2 sign", min_sec);
     bench_sign_verify(AsymmetricEd25519, SignatureEd25519, "Ed25519", min_sec);
 
     bench_agree_pair(AsymmetricECC256, "ECDH P-256", min_sec);
+    bench_agree_pair(AsymmetricECC384, "ECDH P-384", min_sec);
     bench_agree_pair(AsymmetricX25519, "X25519", min_sec);
     bench_sm2_exchange(min_sec);
 

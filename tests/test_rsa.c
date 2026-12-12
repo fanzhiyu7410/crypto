@@ -2,6 +2,8 @@
 #include "test_rsa_bridge.h"
 #include "test_util.h"
 
+#include "common/cpu.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -459,5 +461,46 @@ TEST(rsa, errors)
         CHECK_ERR(crypto_key_generate(AsymmetricRSA1024, 511, &tmp),
                   CryptoErrParam);
         CHECK(tmp == NULL);
+    }
+}
+
+/* 多档 IFMA：1024/2048/3072/4096 签名验签；强制关 IFMA 后再验一次 */
+TEST(rsa, multi_size_pkcs1_ifma)
+{
+    static const AsymmetricAlgorithm algos[] = {
+        AsymmetricRSA1024,
+        AsymmetricRSA2048,
+        AsymmetricRSA3072,
+        AsymmetricRSA4096,
+    };
+    static const size_t expect_sig[] = {128, 256, 384, 512};
+    const uint8_t msg[] = MSG;
+    size_t i;
+
+    for (i = 0; i < sizeof(algos) / sizeof(algos[0]); i++) {
+        CryptoKey *key = NULL;
+        SignatureParams params;
+        uint8_t sig[SIG_BUF];
+        size_t sig_len = 0;
+
+        CHECK_OK(crypto_key_generate(algos[i], 0, &key));
+        crypto_signature_params_init(&params);
+        params.scheme = SignaturePKCS1v15;
+        params.digest = DigestSHA256;
+
+        cl_cpu_features_override(0, 0);
+        CHECK_OK(crypto_sign(key, &params, msg, sizeof(msg) - 1, sig,
+                             sizeof(sig), &sig_len));
+        CHECK_SIZE(sig_len, expect_sig[i]);
+        CHECK_OK(crypto_verify(key, &params, msg, sizeof(msg) - 1, sig,
+                               sig_len));
+
+        /* 关 IFMA（清 AVX512IFMA）后再验，确保与软路径一致 */
+        cl_cpu_features_override(1, CL_CPU_AESNI | CL_CPU_ADX | CL_CPU_BMI2);
+        CHECK_OK(crypto_verify(key, &params, msg, sizeof(msg) - 1, sig,
+                               sig_len));
+        cl_cpu_features_override(0, 0);
+
+        crypto_key_free(key);
     }
 }

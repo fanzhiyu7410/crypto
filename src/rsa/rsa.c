@@ -372,10 +372,11 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
         goto done;
     }
 
-    if (cl_mont_mul1024_ifma_available() && key->mont_p.mod_u64_n == 16 &&
-        key->mont_q.mod_u64_n == 16 && key->mont_p.n0inv64 != 0 &&
-        key->mont_q.n0inv64 != 0) {
-        /* p/q 两条模幂交织，摊掉 IFMA 每轮的串行链 */
+    if (cl_mont_ifma_available() &&
+        key->mont_p.mod_u64_n == key->mont_q.mod_u64_n &&
+        cl_ifma_n52_for_n64(key->mont_p.mod_u64_n) > 0 &&
+        key->mont_p.n0inv64 != 0 && key->mont_q.n0inv64 != 0) {
+        /* p/q 双流 IFMA（n52==20 交织；其它档两次单流） */
         rc = bn_mod_exp_mont_crt2(&m1, &m2, &cp, &cq, &key->dp, &key->dq,
                                   &key->mont_p, &key->mont_q);
         if (rc != CryptoOK)

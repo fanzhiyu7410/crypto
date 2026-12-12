@@ -102,7 +102,7 @@ int bn_mod_exp_mont(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx);
 /*
  * CRT 双流：两条 1024 位模幂同步推进（radix 2^52 / IFMA 时更划算），
  * rp = bp^ep mod (ctxp 的模数)，rq = bq^eq mod (ctxq 的模数)。
- * 两条上下文都必须是 mod_u64_n == 16 且模数互素（RSA p/q）。
+ * 两条上下文都必须同宽 mod_u64_n ∈ {8,16,24,32}（RSA CRT p/q）。
  */
 int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
                          const Bn *ep, const Bn *eq, const Mont *ctxp,
