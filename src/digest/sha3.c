@@ -1,8 +1,15 @@
 #include "digest/digest_internal.h"
 #include "common/common.h"
+#include "common/cpu.h"
 #include "common/mem.h"
 
 #include <string.h>
+
+#if defined(__x86_64__) || defined(_M_X64)
+#define CL_SHA3_AVX2 1
+/* AVX2 单流 Keccak-f[1600]，入参为 XKCP mapState 置换布局 */
+void cl_keccak_f1600_avx2(uint64_t p[25]);
+#endif
 
 /* χ：~a & b；开启 -mbmi2 时编译器常生成 ANDN */
 #define CL_KECCAK_ANDN(x, y) (~(x) & (y))
@@ -18,6 +25,37 @@ static const uint64_t KECCAK_RC[24] = {
     0x000000000000800aULL, 0x800000008000000aULL, 0x8000000080008081ULL,
     0x8000000000008080ULL, 0x0000000080000001ULL, 0x8000000080008008ULL
 };
+
+/*
+ * XKCP AVX2 状态布局：mapState[k] 把标准 lane k 映射到内部槽位，
+ * 即 p[mapState[k]] = s[k]，等价于 p[i] = s[inv[i]]。
+ * CL_KECCAK_MAP 是 mapState，CL_KECCAK_INV 是其逆。
+ */
+static const uint8_t CL_KECCAK_MAP[25] = {
+    0, 1, 2, 3, 4,
+    7, 21, 10, 15, 20,
+    5, 13, 22, 19, 12,
+    8, 9, 18, 23, 16,
+    6, 17, 14, 11, 24
+};
+
+static const uint8_t CL_KECCAK_INV[25] = {
+    0, 1, 2, 3, 4,
+    10, 20, 5, 15, 16,
+    7, 23, 14, 11, 22,
+    8, 19, 21, 17, 13,
+    9, 6, 12, 18, 24
+};
+
+static int sha3_avx2_enabled(void)
+{
+#if defined(CL_SHA3_AVX2)
+    return (cl_cpu_features() & CL_CPU_AVX2) != 0;
+#else
+    return 0;
+#endif
+}
+
 
 /*
  * 一轮：θ → ρπ → χ → ι。状态在 25 个局部变量中，供 FastLoop 跨块复用。
@@ -130,7 +168,7 @@ static const uint64_t KECCAK_RC[24] = {
         }                                                                      \
     } while (0)
 
-static void keccak_f1600(uint64_t s[25])
+static void keccak_f1600_soft(uint64_t s[25])
 {
     uint64_t a00 = s[0], a01 = s[1], a02 = s[2], a03 = s[3], a04 = s[4];
     uint64_t a05 = s[5], a06 = s[6], a07 = s[7], a08 = s[8], a09 = s[9];
@@ -169,6 +207,36 @@ static void keccak_f1600(uint64_t s[25])
     s[24] = a24;
 }
 
+#if defined(CL_SHA3_AVX2)
+static void keccak_to_avx2(uint64_t p[25], const uint64_t s[25])
+{
+    int i;
+    for (i = 0; i < 25; i++)
+        p[i] = s[CL_KECCAK_INV[i]];
+}
+
+static void keccak_from_avx2(uint64_t s[25], const uint64_t p[25])
+{
+    int i;
+    for (i = 0; i < 25; i++)
+        s[CL_KECCAK_INV[i]] = p[i];
+}
+#endif
+
+static void keccak_f1600(uint64_t s[25])
+{
+#if defined(CL_SHA3_AVX2)
+    if (sha3_avx2_enabled()) {
+        uint64_t p[25];
+        keccak_to_avx2(p, s);
+        cl_keccak_f1600_avx2(p);
+        keccak_from_avx2(s, p);
+        return;
+    }
+#endif
+    keccak_f1600_soft(s);
+}
+
 CL_INLINE uint64_t keccak_load_lane(const uint8_t *p)
 {
     uint64_t v;
@@ -195,8 +263,8 @@ CL_INLINE void keccak_xor_bytes(uint64_t s[25], size_t pos, const uint8_t *data,
 }
 
 /* 状态留在寄存器：连续整块吸收 + 置换，末尾写回 */
-static size_t keccak_fastloop(uint64_t s[25], const uint8_t *data, size_t len,
-                              size_t rate)
+static size_t keccak_fastloop_soft(uint64_t s[25], const uint8_t *data,
+                                   size_t len, size_t rate)
 {
     uint64_t a00 = s[0], a01 = s[1], a02 = s[2], a03 = s[3], a04 = s[4];
     uint64_t a05 = s[5], a06 = s[6], a07 = s[7], a08 = s[8], a09 = s[9];
@@ -264,6 +332,40 @@ static size_t keccak_fastloop(uint64_t s[25], const uint8_t *data, size_t len,
     s[23] = a23;
     s[24] = a24;
     return done;
+}
+
+#if defined(CL_SHA3_AVX2)
+/* 整块吸收走 AVX2 置换：状态保持置换布局，块间只做 lane 索引异或 */
+static size_t keccak_fastloop_avx2(uint64_t s[25], const uint8_t *data,
+                                   size_t len, size_t rate)
+{
+    uint64_t p[25];
+    size_t done = 0;
+    unsigned lanes = (unsigned)(rate / 8u);
+    unsigned i;
+
+    keccak_to_avx2(p, s);
+    while (len >= rate) {
+        for (i = 0; i < lanes; i++)
+            p[CL_KECCAK_MAP[i]] ^= keccak_load_lane(data + 8u * i);
+        cl_keccak_f1600_avx2(p);
+        data += rate;
+        len -= rate;
+        done += rate;
+    }
+    keccak_from_avx2(s, p);
+    return done;
+}
+#endif
+
+static size_t keccak_fastloop(uint64_t s[25], const uint8_t *data, size_t len,
+                              size_t rate)
+{
+#if defined(CL_SHA3_AVX2)
+    if (sha3_avx2_enabled())
+        return keccak_fastloop_avx2(s, data, len, rate);
+#endif
+    return keccak_fastloop_soft(s, data, len, rate);
 }
 
 static void sha3_init(DigestCtx *ctx)

@@ -550,6 +550,14 @@ int main(int argc, char **argv)
     if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
                      &iters) == 0)
         print_mibs("software", nbytes, sec, iters);
+    if (native & CL_CPU_AVX2) {
+        cl_cpu_features_override(1, CL_CPU_AVX2);
+        if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("AVX2", nbytes, sec, iters);
+    } else {
+        printf("  %-28s %s\n", "AVX2", "unavailable");
+    }
 
     printf("\n[SM3]\n");
     cl_cpu_features_override(1, 0);
