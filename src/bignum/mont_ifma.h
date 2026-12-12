@@ -6,19 +6,21 @@
 /*
  * AVX512-IFMA Montgomery 模乘（radix 2^52），多档定长。
  *
- * 档位（RSA CRT 因子）：
- *   n64=8  → n52=10  (RSA-1024)
- *   n64=16 → n52=20  (RSA-2048)
- *   n64=24 → n52=30  (RSA-3072)
- *   n64=32 → n52=40  (RSA-4096)
+ * 档位：
+ *   n64=8  → n52=10  (RSA-1024 CRT)
+ *   n64=16 → n52=20  (RSA-2048 CRT / RSA-1024 全模)
+ *   n64=24 → n52=30  (RSA-3072 CRT)
+ *   n64=32 → n52=40  (RSA-4096 CRT / RSA-2048 全模)
+ *   n64=48 → n52=60  (RSA-3072 全模 verify)
+ *   n64=64 → n52=79  (RSA-4096 全模 verify)
  *
  * R' = 2^(52*n52)；与 64 位肢 R = 2^(64*n64) 相差
  * extra = 52*n52 - 64*n64  bit，模幂边界用 mod_double 换基。
  */
 
 #define CL_IFMA_LIMBS 20      /* 兼容旧 1024 位 API */
-#define CL_IFMA_LIMBS_MAX 40  /* 最大有效 52 肢（RSA-4096 因子） */
-#define CL_IFMA_N64_MAX 32
+#define CL_IFMA_LIMBS_MAX 80  /* 最大有效 52 肢（含 RSA-4096 全模） */
+#define CL_IFMA_N64_MAX 64
 
 /* AVX512F + AVX512IFMA 且 OS 已开启 ZMM */
 int cl_mont_ifma_available(void);

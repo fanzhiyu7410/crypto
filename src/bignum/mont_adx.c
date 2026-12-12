@@ -204,7 +204,7 @@ void cl_mont_sqr256(uint32_t r[8], const uint32_t a[8], const uint32_t m[8],
     cl_mont_mul256(r, a, a, m, n0);
 }
 
-#define CL_MONT_U64_MAX 32
+#define CL_MONT_U64_MAX 64
 
 static void cond_sub_u64_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
                            int n)

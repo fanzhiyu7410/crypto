@@ -80,7 +80,7 @@ typedef struct {
     int n;
     uint32_t n0inv;   /* -m^{-1} mod 2^32 */
     uint64_t n0inv64; /* -m^{-1} mod 2^64（n==8 时 4×64 CIOS） */
-    uint64_t mod_u64[32]; /* n=32/64 时缓存的模数 uint64 肢 */
+    uint64_t mod_u64[64]; /* ≤4096 位模数的 uint64 肢缓存 */
     int mod_u64_n;        /* = n/2；0 表示未缓存 */
 } Mont;
 

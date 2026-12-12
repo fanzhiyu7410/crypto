@@ -51,6 +51,10 @@ int cl_ifma_n52_for_n64(int n64)
         return 30;
     case 32:
         return 40;
+    case 48:
+        return 60; /* RSA-3072 全模 */
+    case 64:
+        return 79; /* RSA-4096 全模 */
     default:
         return 0;
     }
@@ -212,19 +216,26 @@ static __m512i ifma_load_limbs(const uint64_t *p, int off, int n52)
                                     (const void *)(p + off));
 }
 
-/* 通用单流：最多 6×ZMM（48 槽），覆盖 n52<=40 及进位肢 */
+/* 通用单流：按 n52 选用 ZMM 路数（最多 10×80 槽） */
 CL_IFMA_TGT
 static void ifma_mul52_vec_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
                              const uint64_t *m, int n52, uint64_t n0_52)
 {
-    enum { NREG = 6 };
+    enum { NREG_MAX = 10 };
     const __m512i zero = _mm512_setzero_si512();
-    __m512i A[NREG], Mv[NREG], T[NREG];
+    __m512i A[NREG_MAX], Mv[NREG_MAX], T[NREG_MAX];
     uint64_t t[IFMA_T_MAX];
     uint64_t m0 = m[0];
+    /* ceil((n52+1)/8)：留一肢进位槽 */
+    int nreg = (n52 + 8) / 8;
     int k, i;
 
-    for (k = 0; k < NREG; k++) {
+    if (nreg < 2)
+        nreg = 2;
+    if (nreg > NREG_MAX)
+        nreg = NREG_MAX;
+
+    for (k = 0; k < nreg; k++) {
         A[k] = ifma_load_limbs(a, k * 8, n52);
         Mv[k] = ifma_load_limbs(m, k * 8, n52);
         T[k] = zero;
@@ -232,12 +243,12 @@ static void ifma_mul52_vec_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
 
     for (i = 0; i < n52; i++) {
         __m512i bv = _mm512_set1_epi64((long long)b[i]);
-        __m512i H[NREG];
-        __m512i S[NREG];
+        __m512i H[NREG_MAX];
+        __m512i S[NREG_MAX];
         __m512i uv;
         uint64_t low, u, q;
 
-        for (k = 0; k < NREG; k++) {
+        for (k = 0; k < nreg; k++) {
             H[k] = _mm512_madd52hi_epu64(zero, A[k], bv);
             T[k] = _mm512_madd52lo_epu64(T[k], A[k], bv);
         }
@@ -246,25 +257,25 @@ static void ifma_mul52_vec_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
         u = ((low & IFMA_MASK52) * n0_52) & IFMA_MASK52;
         uv = _mm512_set1_epi64((long long)u);
 
-        for (k = 0; k < NREG; k++) {
+        for (k = 0; k < nreg; k++) {
             T[k] = _mm512_madd52lo_epu64(T[k], Mv[k], uv);
             H[k] = _mm512_madd52hi_epu64(H[k], Mv[k], uv);
         }
 
         q = (low + ((u * m0) & IFMA_MASK52)) >> 52;
 
-        for (k = 0; k < NREG - 1; k++)
+        for (k = 0; k < nreg - 1; k++)
             S[k] = _mm512_alignr_epi64(T[k + 1], T[k], 1);
-        S[NREG - 1] = _mm512_alignr_epi64(zero, T[NREG - 1], 1);
+        S[nreg - 1] = _mm512_alignr_epi64(zero, T[nreg - 1], 1);
 
         T[0] = _mm512_add_epi64(_mm512_add_epi64(S[0], H[0]),
                                 _mm512_maskz_set1_epi64(0x01, (long long)q));
-        for (k = 1; k < NREG; k++)
+        for (k = 1; k < nreg; k++)
             T[k] = _mm512_add_epi64(S[k], H[k]);
     }
 
-    memset(t, 0, sizeof(t));
-    for (k = 0; k < NREG; k++)
+    memset(t, 0, sizeof(uint64_t) * (size_t)(n52 + 2));
+    for (k = 0; k < nreg; k++)
         _mm512_storeu_si512((void *)(t + k * 8), T[k]);
 
     ifma_reduce52_n(r, t, m, n52);
