@@ -84,7 +84,7 @@ bn_mod_exp_mont
 
 ## 文档
 
-- 实现并成对重测后更新 `docs/本机基准.md`（含 RSA-1024/3072/4096 若 bench 已覆盖；至少 3072）。
+- 实现并成对重测后更新 `docs/基准测试windows.md`（含 RSA-1024/3072/4096 若 bench 已覆盖；至少 3072）。
 - bench：现有 `RSA-3072` 保留；可选加 RSA-4096（若实现周期允许）。
 
 ## 风险与缓解
@@ -102,4 +102,4 @@ bn_mod_exp_mont
 - [ ] IFMA on/off 与 OpenSSL/自洽向量一致
 - [ ] RSA-2048 性能不回退
 - [ ] RSA-3072（及 4096 若启用）sign 大幅改善
-- [ ] `docs/本机基准.md` 已用成对结果更新
+- [ ] `docs/基准测试windows.md` 已用成对结果更新

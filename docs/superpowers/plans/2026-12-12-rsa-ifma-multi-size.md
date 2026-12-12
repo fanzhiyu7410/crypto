@@ -69,11 +69,11 @@
 
 **Files:**
 - Modify: `examples/bench_hw.c` / `bench_openssl.c`（若缺 RSA-4096）
-- Modify: `docs/本机基准.md`
+- Modify: `docs/基准测试windows.md`
 - Run: `.\tools\bench_pair.ps1`
 
 - [ ] **Step 1:** 成对重测，确认 2048 不回退、3072/4096 数量级改善。
-- [ ] **Step 2:** 整表更新 `docs/本机基准.md`。
+- [ ] **Step 2:** 整表更新 `docs/基准测试windows.md`。
 
 ---
 
