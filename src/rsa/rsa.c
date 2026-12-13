@@ -184,10 +184,11 @@ int rsa_generate(RsaKey *key, uint32_t bits)
     bn_set_u32(&tmp.e, RSA_E);
 
     for (attempt = 0; attempt < 128; attempt++) {
-        rc = bn_random_prime(&tmp.p, (int)(bits / 2), 16);
+        /* rounds<=0：按位数自适应（见 bn_is_prime） */
+        rc = bn_random_prime(&tmp.p, (int)(bits / 2), 0);
         if (rc != CryptoOK)
             goto fail;
-        rc = bn_random_prime(&tmp.q, (int)(bits / 2), 16);
+        rc = bn_random_prime(&tmp.q, (int)(bits / 2), 0);
         if (rc != CryptoOK)
             goto fail;
 

@@ -338,6 +338,8 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
     sp.scheme = scheme;
     if (algo == AsymmetricECC384)
         sp.digest = DigestSHA384;
+    else if (algo == AsymmetricECC512)
+        sp.digest = DigestSHA512;
 
     (void)crypto_sign(key, &sp, msg, sizeof(msg), sig, sizeof(sig), &sig_len);
     ops = 0;
@@ -368,8 +370,8 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
 {
     CryptoKey *a = NULL;
     CryptoKey *b = NULL;
-    uint8_t s1[66];
-    uint8_t s2[66];
+    uint8_t s1[96];
+    uint8_t s2[96];
     size_t n1 = 0, n2 = 0;
     int ops;
     double t0, t1;
@@ -538,20 +540,6 @@ int main(int argc, char **argv)
         printf("  %-28s %s\n", "SHA-NI", "unavailable");
     }
 
-    printf("\n[SHA-512]\n");
-    cl_cpu_features_override(1, 0);
-    if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
-                     &iters) == 0)
-        print_mibs("software", nbytes, sec, iters);
-    if (native & CL_CPU_BMI2) {
-        cl_cpu_features_override(1, CL_CPU_BMI2);
-        if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
-                         &iters) == 0)
-            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
-    } else {
-        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
-    }
-
     printf("\n[SHA-384]\n");
     cl_cpu_features_override(1, 0);
     if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
@@ -560,6 +548,20 @@ int main(int argc, char **argv)
     if (native & CL_CPU_BMI2) {
         cl_cpu_features_override(1, CL_CPU_BMI2);
         if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
+    } else {
+        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+    }
+
+    printf("\n[SHA-512]\n");
+    cl_cpu_features_override(1, 0);
+    if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
+                     &iters) == 0)
+        print_mibs("software", nbytes, sec, iters);
+    if (native & CL_CPU_BMI2) {
+        cl_cpu_features_override(1, CL_CPU_BMI2);
+        if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
                          &iters) == 0)
             print_mibs("x64-asm-BMI2", nbytes, sec, iters);
     } else {
@@ -627,11 +629,13 @@ int main(int argc, char **argv)
                       min_sec);
     bench_sign_verify(AsymmetricECC256, SignatureECDSA, "ECDSA P-256", min_sec);
     bench_sign_verify(AsymmetricECC384, SignatureECDSA, "ECDSA P-384", min_sec);
+    bench_sign_verify(AsymmetricECC512, SignatureECDSA, "ECDSA P-521", min_sec);
     bench_sign_verify(AsymmetricSM2, SignatureSM2, "SM2 sign", min_sec);
     bench_sign_verify(AsymmetricEd25519, SignatureEd25519, "Ed25519", min_sec);
 
     bench_agree_pair(AsymmetricECC256, "ECDH P-256", min_sec);
     bench_agree_pair(AsymmetricECC384, "ECDH P-384", min_sec);
+    bench_agree_pair(AsymmetricECC512, "ECDH P-521", min_sec);
     bench_agree_pair(AsymmetricX25519, "X25519", min_sec);
     bench_sm2_exchange(min_sec);
 

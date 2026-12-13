@@ -242,6 +242,11 @@ static EVP_PKEY *ossl_gen_p384(void)
     EVP_PKEY *p = EVP_EC_gen("P-384");
     return p ? p : EVP_EC_gen("secp384r1");
 }
+static EVP_PKEY *ossl_gen_p521(void)
+{
+    EVP_PKEY *p = EVP_EC_gen("P-521");
+    return p ? p : EVP_EC_gen("secp521r1");
+}
 static EVP_PKEY *ossl_gen_sm2(void)
 {
     return EVP_PKEY_Q_keygen(NULL, NULL, "SM2");
@@ -363,6 +368,7 @@ static void run_asymmetric(double min_sec)
                       min_sec);
     bench_sign_verify("ECDSA P-256", ossl_gen_p256, EVP_sha256(), 0, min_sec);
     bench_sign_verify("ECDSA P-384", ossl_gen_p384, EVP_sha384(), 0, min_sec);
+    bench_sign_verify("ECDSA P-521", ossl_gen_p521, EVP_sha512(), 0, min_sec);
 
     sm3 = EVP_MD_fetch(NULL, "SM3", NULL);
     if (sm3 == NULL) {
@@ -378,6 +384,7 @@ static void run_asymmetric(double min_sec)
 
     bench_ecdh_named("ECDH P-256", "P-256", "prime256v1", min_sec);
     bench_ecdh_named("ECDH P-384", "P-384", "secp384r1", min_sec);
+    bench_ecdh_named("ECDH P-521", "P-521", "secp521r1", min_sec);
     bench_agree_pair("X25519", "X25519", min_sec);
 
     /* 上游 OpenSSL 无 GM/T KAP 一键 API，与 cryptolib SM2 exchange 不对齐 */
@@ -612,8 +619,8 @@ int main(int argc, char **argv)
 
     printf("\n== Digests / MAC ==\n");
     run_digest("SHA-256", EVP_sha256(), data, bytes, min_sec);
-    run_digest("SHA-512", EVP_sha512(), data, bytes, min_sec);
     run_digest("SHA-384", EVP_sha384(), data, bytes, min_sec);
+    run_digest("SHA-512", EVP_sha512(), data, bytes, min_sec);
     run_digest("SHA3-256", EVP_sha3_256(), data, bytes, min_sec);
 
     printf("\n[SM3]\n");

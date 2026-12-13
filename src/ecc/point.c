@@ -1,6 +1,7 @@
 #include "ecc/ecc.h"
 #include "ecc/fe256.h"
 #include "ecc/fe384.h"
+#include "ecc/fe521.h"
 
 #include "common/mem.h"
 
@@ -278,6 +279,8 @@ int ecc_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
         return fe256_point_mul(r, k, p, curve);
     if (fe384_curve_ok(curve) && curve->a_is_minus3)
         return fe384_point_mul(r, k, p, curve);
+    if (fe521_curve_ok(curve) && curve->a_is_minus3)
+        return fe521_point_mul(r, k, p, curve);
 
     /* 5-bit 窗口：预计算 1P..31P */
     enum { WIN = 5, TAB = 1 << WIN };
@@ -377,6 +380,12 @@ int ecc_build_g_window(EccCurve *c)
         c->g_win_ready = 1;
         return 0;
     }
+    if (fe521_curve_ok(c) && c->a_is_minus3) {
+        if (fe521_build_g_window(c) != 0)
+            return -1;
+        c->g_win_ready = 1;
+        return 0;
+    }
     if (c->g_win_ready)
         return 0;
 
@@ -451,6 +460,8 @@ int ecc_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve)
         return fe256_point_mul_g(r, k, curve);
     if (fe384_curve_ok(curve) && curve->a_is_minus3)
         return fe384_point_mul_g(r, k, curve);
+    if (fe521_curve_ok(curve) && curve->a_is_minus3)
+        return fe521_point_mul_g(r, k, curve);
 
     if (bn_is_zero(k)) {
         ecc_point_set_infinity(r);
@@ -496,6 +507,8 @@ int ecc_point_mul2(EccPoint *r, const Bn *k1, const EccPoint *p1,
         return fe256_point_mul2(r, k1, p1, k2, p2, curve);
     if (fe384_curve_ok(curve) && curve->a_is_minus3)
         return fe384_point_mul2(r, k1, p1, k2, p2, curve);
+    if (fe521_curve_ok(curve) && curve->a_is_minus3)
+        return fe521_point_mul2(r, k1, p1, k2, p2, curve);
 
     /*
      * 联合 2-bit 窗口 Shamir：表 tab[i*4+j] = i*P1 + j*P2（i,j=0..3）。

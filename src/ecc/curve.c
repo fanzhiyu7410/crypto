@@ -248,7 +248,7 @@ static int init_curves(void)
 
     /* 预建固定基表，避免首次 keygen/签名吞掉建表成本 */
     if (ecc_build_g_window(&g_p256) != 0 || ecc_build_g_window(&g_p384) != 0 ||
-        ecc_build_g_window(&g_sm2) != 0)
+        ecc_build_g_window(&g_p521) != 0 || ecc_build_g_window(&g_sm2) != 0)
         return -1;
 
     g_ready = 1;
