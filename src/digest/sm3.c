@@ -39,7 +39,7 @@ static const uint32_t SM3_TJ[64] = {
 #define SM3_GG0(x, y, z) ((x) ^ (y) ^ (z))
 #define SM3_GG1(x, y, z) (((x) & (y)) | (~(x) & (z)))
 
-/* w1 现算：w[j]^w[j+4]，去掉第二遍扫描 */
+/* w1 现算：w[j]^w[j+4]，去掉第二遍扫描；w[68] 全展开利于 aarch64 流水 */
 #define SM3_RND0(a, b, c, d, e, f, g, h, j)                                    \
     do {                                                                       \
         uint32_t a12_ = cl_rotl32((a), 12);                                    \
@@ -76,49 +76,63 @@ static const uint32_t SM3_TJ[64] = {
         (e) = sm3_p0(tt2_);                                                    \
     } while (0)
 
+/* 多块时 a..h 常驻寄存器，少每块读写 state（对齐 sha256_transform_soft） */
+static void sm3_transform_soft(uint32_t state[8], const uint8_t *data,
+                               size_t blocks)
+{
+    uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
+    uint32_t e = state[4], f = state[5], g = state[6], h = state[7];
+    size_t bi;
+
+    for (bi = 0; bi < blocks; bi++, data += 64) {
+        uint32_t w[68];
+        uint32_t a0 = a, b0 = b, c0 = c, d0 = d;
+        uint32_t e0 = e, f0 = f, g0 = g, h0 = h;
+        int j;
+
+        for (j = 0; j < 16; j++)
+            w[j] = cl_load_be32(data + j * 4);
+        for (j = 16; j < 68; j++) {
+            uint32_t x = w[j - 16] ^ w[j - 9] ^ cl_rotl32(w[j - 3], 15);
+            w[j] = sm3_p1(x) ^ cl_rotl32(w[j - 13], 7) ^ w[j - 6];
+        }
+
+        for (j = 0; j < 16; j += 4) {
+            SM3_RND0(a, b, c, d, e, f, g, h, j + 0);
+            SM3_RND0(a, b, c, d, e, f, g, h, j + 1);
+            SM3_RND0(a, b, c, d, e, f, g, h, j + 2);
+            SM3_RND0(a, b, c, d, e, f, g, h, j + 3);
+        }
+        for (j = 16; j < 64; j += 4) {
+            SM3_RND1(a, b, c, d, e, f, g, h, j + 0);
+            SM3_RND1(a, b, c, d, e, f, g, h, j + 1);
+            SM3_RND1(a, b, c, d, e, f, g, h, j + 2);
+            SM3_RND1(a, b, c, d, e, f, g, h, j + 3);
+        }
+
+        a ^= a0;
+        b ^= b0;
+        c ^= c0;
+        d ^= d0;
+        e ^= e0;
+        f ^= f0;
+        g ^= g0;
+        h ^= h0;
+    }
+
+    state[0] = a;
+    state[1] = b;
+    state[2] = c;
+    state[3] = d;
+    state[4] = e;
+    state[5] = f;
+    state[6] = g;
+    state[7] = h;
+}
+
 static void sm3_compress_soft(uint32_t v[8], const uint8_t block[64])
 {
-    uint32_t w[68];
-    uint32_t a, b, c, d, e, f, g, h;
-    int j;
-
-    for (j = 0; j < 16; j++)
-        w[j] = cl_load_be32(block + j * 4);
-    for (j = 16; j < 68; j++) {
-        uint32_t x = w[j - 16] ^ w[j - 9] ^ cl_rotl32(w[j - 3], 15);
-        w[j] = sm3_p1(x) ^ cl_rotl32(w[j - 13], 7) ^ w[j - 6];
-    }
-
-    a = v[0];
-    b = v[1];
-    c = v[2];
-    d = v[3];
-    e = v[4];
-    f = v[5];
-    g = v[6];
-    h = v[7];
-
-    for (j = 0; j < 16; j += 4) {
-        SM3_RND0(a, b, c, d, e, f, g, h, j + 0);
-        SM3_RND0(a, b, c, d, e, f, g, h, j + 1);
-        SM3_RND0(a, b, c, d, e, f, g, h, j + 2);
-        SM3_RND0(a, b, c, d, e, f, g, h, j + 3);
-    }
-    for (j = 16; j < 64; j += 4) {
-        SM3_RND1(a, b, c, d, e, f, g, h, j + 0);
-        SM3_RND1(a, b, c, d, e, f, g, h, j + 1);
-        SM3_RND1(a, b, c, d, e, f, g, h, j + 2);
-        SM3_RND1(a, b, c, d, e, f, g, h, j + 3);
-    }
-
-    v[0] ^= a;
-    v[1] ^= b;
-    v[2] ^= c;
-    v[3] ^= d;
-    v[4] ^= e;
-    v[5] ^= f;
-    v[6] ^= g;
-    v[7] ^= h;
+    sm3_transform_soft(v, block, 1);
 }
 
 static void sm3_compress(uint32_t v[8], const uint8_t block[64])
@@ -174,11 +188,11 @@ void sm3_update(DigestCtx *ctx, const uint8_t *data, size_t len)
             data += done;
             len -= done;
         } else {
-            while (len >= 64) {
-                sm3_compress_soft(ctx->u.sm3.v, data);
-                data += 64;
-                len -= 64;
-            }
+            size_t blocks = len / 64u;
+
+            sm3_transform_soft(ctx->u.sm3.v, data, blocks);
+            data += blocks * 64u;
+            len -= blocks * 64u;
         }
     }
 

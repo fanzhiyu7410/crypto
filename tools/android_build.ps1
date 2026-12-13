@@ -1,8 +1,9 @@
 ﻿# NDK 交叉构建 arm64-v8a（软实现 + 可选 Crypto 扩展）。
-# 用法: .\tools\android_build.ps1 [-Api 28] [-Clean]
+# 用法: .\tools\android_build.ps1 [-Api 28] [-Clean] [-MontAsm]
 param(
     [int]$Api = 28,
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$MontAsm  # 启用 mont_arm64.S（默认关；慢于内联 C，仅对比用）
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,13 +32,19 @@ if ($Clean -and (Test-Path $buildDir)) {
     Remove-Item -Recurse -Force $buildDir
 }
 
-Write-Host "NDK=$ndk  API=$Api  ABI=arm64-v8a  build=$buildDir"
-cmake -S . -B $buildDir -G Ninja `
-    -DCMAKE_TOOLCHAIN_FILE="$toolchain" `
-    -DANDROID_ABI=arm64-v8a `
-    -DANDROID_PLATFORM="android-$Api" `
-    -DANDROID_STL=c++_static `
-    -DCMAKE_BUILD_TYPE=Release
+$montAsmFlag = "OFF"
+if ($MontAsm) { $montAsmFlag = "ON" }
+Write-Host "NDK=$ndk  API=$Api  ABI=arm64-v8a  build=$buildDir  ARM64_MONT_ASM=$montAsmFlag"
+$cmakeArgs = @(
+    "-S", ".", "-B", $buildDir, "-G", "Ninja",
+    "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
+    "-DANDROID_ABI=arm64-v8a",
+    "-DANDROID_PLATFORM=android-$Api",
+    "-DANDROID_STL=c++_static",
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DCRYPTOLIB_ARM64_MONT_ASM=$montAsmFlag"
+)
+& cmake @cmakeArgs
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
 
 cmake --build $buildDir --config Release --target cryptolib cryptolib_tests bench_hw -j 8

@@ -1,11 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
 project(cryptolib VERSION 0.3.0 LANGUAGES C)
 
-# GCC/Clang 用 .S（经 cpp）；仅 x86_64 启用
+# GCC/Clang 用 .S（经 cpp）
 set(CRYPTOLIB_ASM_SOURCES "")
+set(CRYPTOLIB_ASM_X86 FALSE)
+set(CRYPTOLIB_ASM_AARCH64 FALSE)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         enable_language(ASM)
+        set(CRYPTOLIB_ASM_X86 TRUE)
         list(APPEND CRYPTOLIB_ASM_SOURCES
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_x64.S"
@@ -18,12 +21,22 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_1024_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_2048_x64.S")
     endif()
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQUAL "arm64-v8a")
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        enable_language(ASM)
+        set(CRYPTOLIB_ASM_AARCH64 TRUE)
+        list(APPEND CRYPTOLIB_ASM_SOURCES
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_arm64.S"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_arm64.S")
+    endif()
 endif()
 
 option(CRYPTOLIB_BUILD_TESTS    "构建单元测试" ON)
 option(CRYPTOLIB_BUILD_SHARED   "构建动态库" OFF)
 option(CRYPTOLIB_BUILD_EXAMPLES "构建示例程序" ON)
 option(CRYPTOLIB_SANITIZE       "启用 ASan/UBSan (GCC/Clang)" OFF)
+# aarch64：独立 mont_arm64.S 慢于内联 C，默认关；ON 时供 soft vs asm 对比
+option(CRYPTOLIB_ARM64_MONT_ASM "启用 aarch64 mont_arm64.S（默认关）" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -46,6 +59,8 @@ if(CRYPTOLIB_ASM_SOURCES)
     set_source_files_properties(${CRYPTOLIB_ASM_SOURCES} PROPERTIES LANGUAGE ASM)
     target_compile_options(cryptolib PRIVATE
         $<$<COMPILE_LANGUAGE:ASM>:-xassembler-with-cpp>)
+endif()
+if(CRYPTOLIB_ASM_X86)
     # RSA CIOS（mont_adx.c）在 BMI2 下可吐 MULX；运行时仍按 CPU 特征走 256 ASM
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_adx.c"
@@ -68,6 +83,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQ
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/gcm_hw.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm.c"
         PROPERTIES COMPILE_OPTIONS "-march=armv8-a+crypto")
+    if(CRYPTOLIB_ARM64_MONT_ASM)
+        target_compile_definitions(cryptolib PRIVATE CRYPTOLIB_ARM64_MONT_ASM=1)
+    endif()
 endif()
 
 add_library(cryptolib::cryptolib ALIAS cryptolib)

@@ -377,8 +377,11 @@ static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len
         if (ctx->stream_off == 0) {
             size_t avail = in_len - off;
 
+            /* AES-NI / ARMv8-AES：寄存器计数器 CTR，避免每批 memcpy 造表 */
             if (ctx->vt == &aes_vtable &&
-                aes_is_ni((const AesCtx *)ctx->ctx_ptr) && avail >= 128) {
+                (aes_is_ni((const AesCtx *)ctx->ctx_ptr) ||
+                 aes_is_arm((const AesCtx *)ctx->ctx_ptr)) &&
+                avail >= 128) {
                 size_t nblocks = (avail / 16u) & ~(size_t)7u;
                 if (nblocks >= 8u) {
                     aes_ctr_xor_blocks((const AesCtx *)ctx->ctx_ptr,

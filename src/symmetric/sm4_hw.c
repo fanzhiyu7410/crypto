@@ -16,6 +16,9 @@
 #if defined(__x86_64__) || defined(_M_X64)
 #include <immintrin.h>
 #endif
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 static const uint8_t SM4_SBOX[256] = {
     0xd6, 0x90, 0xe9, 0xfe, 0xcc, 0xe1, 0x3d, 0xb7, 0x16, 0xb6, 0x14, 0xc2,
@@ -180,15 +183,25 @@ static void sm4_crypt8(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
         x2[b] = cl_load_be32(in + b * 16 + 8);
         x3[b] = cl_load_be32(in + b * 16 + 12);
     }
+    /* 内层 8 路全展开：隐藏 T 表加载延迟 */
     for (i = 0; i < 32; i++) {
         uint32_t r = rk[i];
-        for (b = 0; b < 8; b++) {
-            uint32_t v = x0[b] ^ sm4_t_fn(x1[b] ^ x2[b] ^ x3[b] ^ r);
-            x0[b] = x1[b];
-            x1[b] = x2[b];
-            x2[b] = x3[b];
-            x3[b] = v;
-        }
+        uint32_t v0 = x0[0] ^ sm4_t_fn(x1[0] ^ x2[0] ^ x3[0] ^ r);
+        uint32_t v1 = x0[1] ^ sm4_t_fn(x1[1] ^ x2[1] ^ x3[1] ^ r);
+        uint32_t v2 = x0[2] ^ sm4_t_fn(x1[2] ^ x2[2] ^ x3[2] ^ r);
+        uint32_t v3 = x0[3] ^ sm4_t_fn(x1[3] ^ x2[3] ^ x3[3] ^ r);
+        uint32_t v4 = x0[4] ^ sm4_t_fn(x1[4] ^ x2[4] ^ x3[4] ^ r);
+        uint32_t v5 = x0[5] ^ sm4_t_fn(x1[5] ^ x2[5] ^ x3[5] ^ r);
+        uint32_t v6 = x0[6] ^ sm4_t_fn(x1[6] ^ x2[6] ^ x3[6] ^ r);
+        uint32_t v7 = x0[7] ^ sm4_t_fn(x1[7] ^ x2[7] ^ x3[7] ^ r);
+        x0[0] = x1[0]; x1[0] = x2[0]; x2[0] = x3[0]; x3[0] = v0;
+        x0[1] = x1[1]; x1[1] = x2[1]; x2[1] = x3[1]; x3[1] = v1;
+        x0[2] = x1[2]; x1[2] = x2[2]; x2[2] = x3[2]; x3[2] = v2;
+        x0[3] = x1[3]; x1[3] = x2[3]; x2[3] = x3[3]; x3[3] = v3;
+        x0[4] = x1[4]; x1[4] = x2[4]; x2[4] = x3[4]; x3[4] = v4;
+        x0[5] = x1[5]; x1[5] = x2[5]; x2[5] = x3[5]; x3[5] = v5;
+        x0[6] = x1[6]; x1[6] = x2[6]; x2[6] = x3[6]; x3[6] = v6;
+        x0[7] = x1[7]; x1[7] = x2[7]; x2[7] = x3[7]; x3[7] = v7;
     }
     for (b = 0; b < 8; b++) {
         cl_store_be32(out + b * 16, x3[b]);
@@ -197,6 +210,7 @@ static void sm4_crypt8(const uint32_t rk[32], const uint8_t *in, uint8_t *out)
         cl_store_be32(out + b * 16 + 12, x0[b]);
     }
 }
+
 #endif /* !x86_64 */
 
 #if (defined(__x86_64__) || defined(_M_X64)) && \
@@ -242,7 +256,13 @@ const char *cl_sm4_accel_name(void)
 #if defined(__x86_64__) || defined(_M_X64)
     return cl_cpu_soft_forced() ? "scalar" : "x64-ttable";
 #else
-    return cl_cpu_soft_forced() ? "scalar" : "ttable";
+    if (cl_cpu_soft_forced())
+        return "scalar";
+#if defined(__aarch64__)
+    return "neon-ttable";
+#else
+    return "ttable";
+#endif
 #endif
 }
 
@@ -323,11 +343,10 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
     }
 #else
     sm4_init_tables();
-    if (nblocks >= 16u) {
-        while (i + 8u <= nblocks) {
-            sm4_crypt8(rk, in + i * 16, out + i * 16);
-            i += 8u;
-        }
+    /* 8 路最稳：16 路在 Cortex-A75 上寄存器压力过大反而更慢 */
+    while (i + 8u <= nblocks) {
+        sm4_crypt8(rk, in + i * 16, out + i * 16);
+        i += 8u;
     }
     while (i + 4u <= nblocks) {
         sm4_crypt4(rk, in + i * 16, out + i * 16);
@@ -386,10 +405,25 @@ void sm4_cbc_encrypt_blocks(const Sm4Ctx *ctx, uint8_t iv[16],
         }
         _mm_storeu_si128((__m128i *)(void *)iv, cv);
     }
+#elif defined(__aarch64__)
+    {
+        uint8x16_t cv = vld1q_u8(iv);
+
+        sm4_init_tables();
+        for (i = 0; i < nblocks; i++) {
+            uint8_t tmp[16];
+
+            vst1q_u8(tmp, veorq_u8(vld1q_u8(in + i * 16u), cv));
+            sm4_crypt1_ttable(rk, tmp, out + i * 16u);
+            cv = vld1q_u8(out + i * 16u);
+        }
+        vst1q_u8(iv, cv);
+    }
 #else
     for (i = 0; i < nblocks; i++) {
         uint8_t tmp[16];
         size_t j;
+
         for (j = 0; j < 16; j++)
             tmp[j] = (uint8_t)(in[i * 16u + j] ^ iv[j]);
         cl_sm4_crypt_blocks(rk, tmp, out + i * 16u, 1);

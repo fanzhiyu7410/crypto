@@ -235,7 +235,8 @@ static void gcm_ctr_crypt(const BlockCipherVTable *vt, const void *ctx,
 
     memcpy(counter, j0, 16);
 
-    if (vt == &aes_vtable && aes_is_ni((const AesCtx *)ctx)) {
+    if (vt == &aes_vtable &&
+        (aes_is_ni((const AesCtx *)ctx) || aes_is_arm((const AesCtx *)ctx))) {
         size_t nblocks = len / 16u;
         if (nblocks > 0) {
             aes_ctr32_xor_blocks((const AesCtx *)ctx, counter, buf, buf,
@@ -537,7 +538,7 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
         if (gs->stream_off >= gs->stream_len)
             gs->stream_off = 0;
 
-        /* AES-NI+PCLMUL：CTR32 寄存器计数器 + GHASH 同批 */
+        /* AES-NI+PCLMUL：CTR32 + GHASH 同批 */
         if (gs->stream_off == 0 && gs->vt == &aes_vtable &&
             aes_is_ni((const AesCtx *)gs->cipher_ctx) && gs->use_clmul &&
             (in_len - off) >= 128) {
@@ -548,6 +549,28 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
             if (n > 0) {
                 gs->ct_len += n;
                 off += n;
+                gs->stream_len = 0;
+                continue;
+            }
+        }
+
+        /* ARMv8-AES（±PMULL GHASH）：CTR32 寄存器热路径 */
+        if (gs->stream_off == 0 && gs->vt == &aes_vtable &&
+            aes_is_arm((const AesCtx *)gs->cipher_ctx) &&
+            (in_len - off) >= 128) {
+            size_t nblocks = ((in_len - off) / 16u) & ~(size_t)7u;
+            size_t nbytes;
+
+            if (nblocks >= 8u) {
+                nbytes = nblocks * 16u;
+                if (!gs->encrypt)
+                    gcm_stream_ghash_update(gs, in + off, nbytes);
+                aes_ctr32_xor_blocks((const AesCtx *)gs->cipher_ctx,
+                                     gs->counter, in + off, out + off, nblocks);
+                if (gs->encrypt)
+                    gcm_stream_ghash_update(gs, out + off, nbytes);
+                gs->ct_len += nbytes;
+                off += nbytes;
                 gs->stream_len = 0;
                 continue;
             }

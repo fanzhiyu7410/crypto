@@ -1192,10 +1192,11 @@ static void u64_to_bn_limbs(uint32_t *out, const uint64_t *in, int nw)
 static int bn_mod_exp_mont_u64(Bn *r, const Bn *base, const Bn *exp,
                                const Mont *ctx)
 {
-    enum { WIN = 6, TAB = 1 << (WIN - 1) };
+    /* nw≥16（RSA-2048+ CRT）用 7 位窗；其余 6 位 */
+    enum { WIN_MAX = 7, TAB = 1 << (WIN_MAX - 1) };
     const int nw = ctx->mod_u64_n;
-    const int win = WIN;
-    const int tab_n = TAB;
+    const int win = (nw >= 16) ? 7 : 6;
+    const int tab_n = 1 << (win - 1);
     const uint64_t *m = ctx->mod_u64;
     const uint64_t n0 = ctx->n0inv64;
     uint64_t tab[TAB][64];

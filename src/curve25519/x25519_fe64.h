@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* BMI2+ADX 且本目标编进了 fe64 汇编时为 1，否则走 fe51 阶梯。 */
+/* x86：BMI2+ADX 汇编为 1；其它 64 位且支持 __int128 的 C 实现为 1；否则走 fe51。 */
 int x25519_fe64_available(void);
 
 /* Montgomery 阶梯，域元素为 4×64 位（2^256 ≡ 38）。 */

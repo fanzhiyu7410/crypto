@@ -542,6 +542,360 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
     cl_secure_zero(z, sizeof(z));
 }
 
+#elif defined(__SIZEOF_INT128__) && __SIZEOF_INT128__ == 16
+
+#if 0 /* C fe64 草案：域运算+asm 同序阶梯，待 RFC7748 通过后打开 */
+/*
+ * 可移植 4x64 fe64（模 2^256-38 部分约简），对齐 OpenSSL/crown 不变量。
+ * tobytes 先折 bit255（2^255\equiv19）再条件减 p。
+ */
+
+static uint64_t c_fe64_load_le64(const uint8_t *p)
+{
+    uint64_t v;
+    memcpy(&v, p, 8);
+    return v;
+}
+
+static void c_fe64_store_le64(uint8_t *p, uint64_t v)
+{
+    memcpy(p, &v, 8);
+}
+
+static void c_fe64_fold38(uint64_t h[4], uint64_t c)
+{
+    unsigned __int128 u;
+
+    u = (unsigned __int128)h[0] + (unsigned __int128)c * 38ULL;
+    h[0] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)h[1] + c;
+    h[1] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)h[2] + c;
+    h[2] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)h[3] + c;
+    h[3] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    /* 剩余进位必为 0/1 */
+    u = (unsigned __int128)h[0] + ((0ULL - c) & 38ULL);
+    h[0] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)h[1] + c;
+    h[1] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)h[2] + c;
+    h[2] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    h[3] += (uint64_t)c;
+}
+
+static void c_fe64_fold38_sub(uint64_t h[4], uint64_t c)
+{
+    unsigned __int128 u;
+    uint64_t br;
+
+    u = (unsigned __int128)h[0] - (unsigned __int128)c;
+    h[0] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    u = (unsigned __int128)h[1] - br;
+    h[1] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    u = (unsigned __int128)h[2] - br;
+    h[2] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    u = (unsigned __int128)h[3] - br;
+    h[3] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    /* 再借则再减 38（与 asm FE_SUB 二次修正同构） */
+    u = (unsigned __int128)h[0] - ((0ULL - br) & 38ULL);
+    h[0] = (uint64_t)u;
+}
+
+static void c_fe64_reduce_wide(uint64_t out[4], const uint64_t t[8])
+{
+    unsigned __int128 u;
+    uint64_t c;
+
+    u = (unsigned __int128)t[0] + (unsigned __int128)t[4] * 38ULL;
+    out[0] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)t[1] + (unsigned __int128)t[5] * 38ULL + c;
+    out[1] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)t[2] + (unsigned __int128)t[6] * 38ULL + c;
+    out[2] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)t[3] + (unsigned __int128)t[7] * 38ULL + c;
+    out[3] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    c_fe64_fold38(out, c);
+}
+
+static void c_fe64_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+{
+    uint64_t t[8];
+    int i, j;
+
+    memset(t, 0, sizeof(t));
+    for (i = 0; i < 4; i++) {
+        unsigned __int128 carry = 0;
+        for (j = 0; j < 4; j++) {
+            carry += (unsigned __int128)t[i + j] +
+                     (unsigned __int128)a[i] * b[j];
+            t[i + j] = (uint64_t)carry;
+            carry >>= 64;
+        }
+        t[i + 4] = (uint64_t)carry;
+    }
+    c_fe64_reduce_wide(r, t);
+}
+
+static void c_fe64_sqr(uint64_t r[4], const uint64_t a[4])
+{
+    c_fe64_mul(r, a, a);
+}
+
+static void c_fe64_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+{
+    unsigned __int128 u;
+    uint64_t c;
+
+    u = (unsigned __int128)a[0] + b[0];
+    r[0] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)a[1] + b[1] + c;
+    r[1] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)a[2] + b[2] + c;
+    r[2] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)a[3] + b[3] + c;
+    r[3] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    c_fe64_fold38(r, c);
+}
+
+static void c_fe64_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+{
+    unsigned __int128 u;
+    uint64_t br;
+
+    u = (unsigned __int128)a[0] - b[0];
+    r[0] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    u = (unsigned __int128)a[1] - b[1] - br;
+    r[1] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    u = (unsigned __int128)a[2] - b[2] - br;
+    r[2] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    u = (unsigned __int128)a[3] - b[3] - br;
+    r[3] = (uint64_t)u;
+    br = (uint64_t)(u >> 64) & 1u;
+    if (br)
+        c_fe64_fold38_sub(r, 38);
+}
+
+static void c_fe64_mul121665(uint64_t r[4], const uint64_t a[4])
+{
+    unsigned __int128 u;
+    uint64_t c;
+
+    u = (unsigned __int128)a[0] * 121665ULL;
+    r[0] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)a[1] * 121665ULL + c;
+    r[1] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)a[2] * 121665ULL + c;
+    r[2] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    u = (unsigned __int128)a[3] * 121665ULL + c;
+    r[3] = (uint64_t)u;
+    c = (uint64_t)(u >> 64);
+    c_fe64_fold38(r, c);
+}
+
+static void c_fe64_cswap(uint64_t p[4], uint64_t q[4], uint64_t mask)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        uint64_t x = (p[i] ^ q[i]) & mask;
+        p[i] ^= x;
+        q[i] ^= x;
+    }
+}
+
+static void c_fe64_frombytes(uint64_t r[4], const uint8_t s[32])
+{
+    r[0] = c_fe64_load_le64(s);
+    r[1] = c_fe64_load_le64(s + 8);
+    r[2] = c_fe64_load_le64(s + 16);
+    r[3] = c_fe64_load_le64(s + 24) & 0x7fffffffffffffffULL;
+}
+
+/* 全约简到 [0,p)：先折 bit255（*19），再条件减 p */
+static void c_fe64_tobytes(uint8_t s[32], const uint64_t a[4])
+{
+    uint64_t n[4], t[4];
+    unsigned __int128 u;
+    uint64_t c, top;
+    int i;
+
+    n[0] = a[0];
+    n[1] = a[1];
+    n[2] = a[2];
+    n[3] = a[3];
+    top = n[3] >> 63;
+    n[3] &= 0x7fffffffffffffffULL;
+    c = 19ULL * top;
+    for (i = 0; i < 4; i++) {
+        u = (unsigned __int128)n[i] + c;
+        n[i] = (uint64_t)u;
+        c = (uint64_t)(u >> 64);
+    }
+
+    /* t = n + 19；若 t 的 bit255 置位则 n >= p，取 t 清顶位 */
+    c = 19;
+    for (i = 0; i < 4; i++) {
+        u = (unsigned __int128)n[i] + c;
+        t[i] = (uint64_t)u;
+        c = (uint64_t)(u >> 64);
+    }
+    if ((t[3] >> 63) != 0) {
+        t[3] &= 0x7fffffffffffffffULL;
+        n[0] = t[0];
+        n[1] = t[1];
+        n[2] = t[2];
+        n[3] = t[3];
+    }
+
+    c_fe64_store_le64(s, n[0]);
+    c_fe64_store_le64(s + 8, n[1]);
+    c_fe64_store_le64(s + 16, n[2]);
+    c_fe64_store_le64(s + 24, n[3]);
+}
+
+static void c_fe64_sqn(uint64_t r[4], const uint64_t a[4], int n)
+{
+    int i;
+    c_fe64_sqr(r, a);
+    for (i = 1; i < n; i++)
+        c_fe64_sqr(r, r);
+}
+
+/* z^(2^255-21)，链与 asm/donna crecip 一致 */
+static void c_fe64_inv(uint64_t o[4], const uint64_t z[4])
+{
+    uint64_t a[4], b[4], c[4], t[4];
+
+    c_fe64_sqr(a, z);           /* 2 */
+    c_fe64_sqn(t, a, 2);        /* 8 */
+    c_fe64_mul(b, t, z);        /* 9 */
+    c_fe64_mul(a, b, a);        /* 11 */
+    c_fe64_sqr(t, a);           /* 22 */
+    c_fe64_mul(b, t, b);        /* 31 = 2^5-1 */
+    c_fe64_sqn(t, b, 5);
+    c_fe64_mul(b, t, b);        /* 2^10-1 */
+    c_fe64_sqn(t, b, 10);
+    c_fe64_mul(c, t, b);        /* 2^20-1 */
+    c_fe64_sqn(t, c, 20);
+    c_fe64_mul(t, t, c);        /* 2^40-1 */
+    c_fe64_sqn(t, t, 10);
+    c_fe64_mul(b, t, b);        /* 2^50-1 */
+    c_fe64_sqn(t, b, 50);
+    c_fe64_mul(c, t, b);        /* 2^100-1 */
+    c_fe64_sqn(t, c, 100);
+    c_fe64_mul(t, t, c);        /* 2^200-1 */
+    c_fe64_sqn(t, t, 50);
+    c_fe64_mul(t, t, b);        /* 2^250-1 */
+    c_fe64_sqn(t, t, 5);
+    c_fe64_mul(o, t, a);        /* 2^255-21 */
+}
+
+#endif /* C fe64 草案 */
+
+/*
+
+ * C fe64 阶梯仍未过 RFC7748；域运算已重写，待宿主机对照后再 available=1。
+ * 当前回退 curve25519.c 的 fe51。
+ */
+int x25519_fe64_available(void)
+{
+    return 0;
+}
+
+void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
+                            const uint8_t p[32])
+{
+    (void)q;
+    (void)n;
+    (void)p;
+}
+
+#if 0 /* 启用时：改 available=1，并换用下方 scalarmult */
+void x25519_scalarmult_fe64_c(uint8_t q[32], const uint8_t n[32],
+                              const uint8_t p[32])
+{
+    uint64_t a[4], b[4], c[4], d[4], e[4], f[4], x[4];
+    uint8_t z[32];
+    int i, swap;
+
+    memset(a, 0, sizeof(a));
+    memset(b, 0, sizeof(b));
+    memset(c, 0, sizeof(c));
+    memset(d, 0, sizeof(d));
+    memset(e, 0, sizeof(e));
+    memset(f, 0, sizeof(f));
+    memcpy(z, n, 32);
+    z[0] &= 248;
+    z[31] &= 127;
+    z[31] |= 64;
+    c_fe64_frombytes(x, p);
+    memcpy(b, x, 32);
+    a[0] = 1;
+    d[0] = 1;
+    swap = 0;
+    for (i = 254; i >= 0; i--) {
+        int bit = (z[i >> 3] >> (i & 7)) & 1;
+        uint64_t mask = (uint64_t)(0 - (uint32_t)(swap ^ bit));
+        c_fe64_cswap(a, b, mask);
+        c_fe64_cswap(c, d, mask);
+        swap = bit;
+        /* 与 x86 asm 阶梯同序 */
+        c_fe64_add(e, a, c);
+        c_fe64_sub(a, a, c);
+        c_fe64_add(c, b, d);
+        c_fe64_sub(b, b, d);
+        c_fe64_sqr(d, e);
+        c_fe64_sqr(f, a);
+        c_fe64_mul(a, c, a);
+        c_fe64_mul(c, b, e);
+        c_fe64_add(e, a, c);
+        c_fe64_sub(a, a, c);
+        c_fe64_sqr(b, a);
+        c_fe64_sub(c, d, f);
+        c_fe64_mul121665(a, c);
+        c_fe64_add(a, a, d);
+        c_fe64_mul(c, c, a);
+        c_fe64_mul(a, d, f);
+        c_fe64_mul(d, b, x);
+        c_fe64_sqr(b, e);
+    }
+    {
+        uint64_t mask = (uint64_t)(0 - (uint32_t)swap);
+        c_fe64_cswap(a, b, mask);
+        c_fe64_cswap(c, d, mask);
+    }
+    c_fe64_inv(c, c);
+    c_fe64_mul(a, a, c);
+    c_fe64_tobytes(q, a);
+    cl_secure_zero(z, sizeof(z));
+}
+#endif
+
 #else
 
 int x25519_fe64_available(void)

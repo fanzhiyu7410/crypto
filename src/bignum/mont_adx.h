@@ -6,10 +6,12 @@
 /* -m0^{-1} mod 2^64 */
 uint64_t cl_mont_n0_u64(uint64_t m0);
 
-/* BMI2+ADX 时可用；否则 cl_mont_mul256 走 C */
+/* BMI2+ADX / aarch64 mont 汇编可用；soft_forced 时为 0 */
 int cl_mont_mul256_adx_available(void);
 int cl_mont_mul1024_adx_available(void);
 int cl_mont_mul2048_adx_available(void);
+/* 当前加速标签：ADX / AVX512-IFMA / arm64-mont；无加速返回 NULL */
+const char *cl_mont_accel_name(void);
 
 /* ASM：4×uint64 CIOS + MULX/ADX（仅 x86_64 汇编目标） */
 void cl_mont_mul256_adx(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
@@ -26,9 +28,6 @@ void cl_mont_mul2048_adx(uint64_t r[32], const uint64_t a[32],
 /* 4×uint64 Montgomery 乘（ADX 优先，否则 C CIOS） */
 void cl_mont_mul256_u64(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
                         const uint64_t m[4], uint64_t n0);
-void cl_mont_mul256_adx(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
-                        const uint64_t m[4], uint64_t n0);
-int cl_mont_mul256_adx_available(void);
 void cl_mont_mul4_c(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
                     const uint64_t m[4], uint64_t n0);
 

@@ -5,6 +5,10 @@
 
 #include <string.h>
 
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 #if defined(__x86_64__) || defined(_M_X64)
 #define CL_SHA3_AVX2 1
 /* AVX2 单流 Keccak-f[1600]，入参为 XKCP mapState 置换布局 */
@@ -13,6 +17,7 @@ void cl_keccak_f1600_avx2(uint64_t p[25]);
 
 /* χ：~a & b；开启 -mbmi2 时编译器常生成 ANDN */
 #define CL_KECCAK_ANDN(x, y) (~(x) & (y))
+/* aarch64：ROR/ROL 常降成本机 ror；置换主循环与 x64 软路径共用 */
 #define CL_ROL64(x, n) cl_rotl64((x), (n))
 
 static const uint64_t KECCAK_RC[24] = {
@@ -254,10 +259,43 @@ CL_INLINE void keccak_xor_byte(uint64_t s[25], size_t pos, uint8_t v)
     s[pos / 8] ^= (uint64_t)v << (8 * (pos % 8));
 }
 
+#if defined(__aarch64__)
+/* rate 对齐时整块 lane 异或；SHA3-256 等 136 字节 rate 走 8 对 uint64x2 */
+static void keccak_xor_lanes_a64(uint64_t s[25], size_t lane_off,
+                                 const uint8_t *data, unsigned lanes)
+{
+    unsigned i = 0;
+
+    for (; i + 2u <= lanes; i += 2) {
+        size_t li = lane_off + (size_t)i;
+        uint64x2_t st = vld1q_u64(s + li);
+        uint64x2_t dt = vld1q_u64((const uint64_t *)(const void *)(data + i * 8));
+
+        vst1q_u64(s + li, veorq_u64(st, dt));
+    }
+    for (; i < lanes; i++)
+        s[lane_off + i] ^= keccak_load_lane(data + i * 8);
+}
+#endif
+
 CL_INLINE void keccak_xor_bytes(uint64_t s[25], size_t pos, const uint8_t *data,
                                 size_t len)
 {
     size_t i;
+
+#if defined(__aarch64__)
+    if ((pos & 7u) == 0 && len >= 16) {
+        unsigned lanes = (unsigned)(len / 8u);
+        size_t tail = len & 7u;
+
+        keccak_xor_lanes_a64(s, pos / 8u, data, lanes);
+        if (tail == 0)
+            return;
+        pos += (size_t)lanes * 8u;
+        data += (size_t)lanes * 8u;
+        len = tail;
+    }
+#endif
     for (i = 0; i < len; i++)
         keccak_xor_byte(s, pos + i, data[i]);
 }
@@ -275,6 +313,41 @@ static size_t keccak_fastloop_soft(uint64_t s[25], const uint8_t *data,
     unsigned lanes = (unsigned)(rate / 8u);
 
     while (len >= rate) {
+#if defined(__aarch64__)
+        if (lanes == 17u) {
+            /* SHA3-256：136 字节 rate，uint64x2 成对取数异或 */
+            const uint64_t *kd = (const uint64_t *)(const void *)data;
+            uint64x2_t k;
+
+            k = vld1q_u64(kd + 0);
+            a00 ^= vgetq_lane_u64(k, 0);
+            a01 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 2);
+            a02 ^= vgetq_lane_u64(k, 0);
+            a03 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 4);
+            a04 ^= vgetq_lane_u64(k, 0);
+            a05 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 6);
+            a06 ^= vgetq_lane_u64(k, 0);
+            a07 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 8);
+            a08 ^= vgetq_lane_u64(k, 0);
+            a09 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 10);
+            a10 ^= vgetq_lane_u64(k, 0);
+            a11 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 12);
+            a12 ^= vgetq_lane_u64(k, 0);
+            a13 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 14);
+            a14 ^= vgetq_lane_u64(k, 0);
+            a15 ^= vgetq_lane_u64(k, 1);
+            k = vld1q_u64(kd + 16);
+            a16 ^= vgetq_lane_u64(k, 0);
+        } else
+#endif
+        {
         a00 ^= keccak_load_lane(data + 0);
         a01 ^= keccak_load_lane(data + 8);
         a02 ^= keccak_load_lane(data + 16);
@@ -297,6 +370,7 @@ static size_t keccak_fastloop_soft(uint64_t s[25], const uint8_t *data,
                 if (lanes > 17u)
                     a17 ^= keccak_load_lane(data + 136);
             }
+        }
         }
         KECCAK_ROUNDS24(a00, a01, a02, a03, a04, a05, a06, a07, a08, a09, a10,
                         a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21,

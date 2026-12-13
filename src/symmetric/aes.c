@@ -770,6 +770,12 @@ void aes_cbc_decrypt_blocks(const AesCtx *ctx, uint8_t iv[16],
         return;
     }
 #endif
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_cbc_decrypt(ctx, iv, in, out, nblocks);
+        return;
+    }
+#endif
     for (i = 0; i < nblocks; i++, in += 16, out += 16) {
         uint8_t next[16];
         size_t j;
@@ -910,7 +916,12 @@ static void aes_decrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out
         return;
     }
 #endif
-    /* ARMv8 解密轮序与 x86 rk_dec 不同；ECB/CBC 解密暂走软路径（加密/CTR 仍用 AES） */
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_decrypt_block(ctx, in, out);
+        return;
+    }
+#endif
     {
         uint8_t s[16];
         int round;
@@ -941,6 +952,12 @@ static void aes_decrypt_blocks(const AesCtx *ctx, const uint8_t *in,
 #if defined(CL_AES_HW)
     if (ctx->use_aesni) {
         aes_decrypt_blocks_ni(ctx, in, out, nblocks);
+        return;
+    }
+#endif
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_decrypt_blocks(ctx, in, out, nblocks);
         return;
     }
 #endif

@@ -7,10 +7,11 @@
  *   固定 rounds 在 AES-HW 上往往只有 0.1–0.2s，睿频会把数字打出数倍抖动。
  *
  * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = AVX2 S-box or x64 T-table.
- * Asymmetric: software with mont/window optimizations (no dedicated ISA).
+ * Asymmetric: software（soft_forced）vs ADX/IFMA/arm64-mont。
  */
 #include "cryptolib.h"
 #include "common/cpu.h"
+#include "bignum/mont_adx.h"
 #include "symmetric/sm4_hw.h"
 
 #include <stdio.h>
@@ -278,6 +279,11 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
         uint32_t hw = CL_CPU_ARM_AES | CL_CPU_ARM_ASIMD;
         const char *label = "ARMv8-AES";
 
+        /* GCM：叠加 PMULL GHASH（对齐 x86 AES-NI+PCLMUL） */
+        if (cc->gcm && (native & CL_CPU_ARM_PMULL)) {
+            hw |= CL_CPU_ARM_PMULL;
+            label = "ARMv8-AES+PMULL";
+        }
         cl_cpu_features_override(1, hw);
         if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_hw,
                          &bytes_hw, &iters_hw) != 0)
@@ -300,8 +306,19 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
     }
 }
 
-static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
-                              const char *title, double min_sec)
+static void print_ops_labeled(const char *path, const char *op, int ops,
+                              double sec)
+{
+    char label[48];
+
+    snprintf(label, sizeof(label), "%s %s", path, op);
+    print_ops(label, ops, sec);
+}
+
+/* path: "software" 或加速名；返回 sign/agree ops/s 供 speedup */
+static double bench_sign_verify_once(AsymmetricAlgorithm algo,
+                                     SignatureScheme scheme, const char *title,
+                                     const char *path, double min_sec)
 {
     CryptoKey *key = NULL;
     SignatureParams sp;
@@ -309,17 +326,15 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
     uint8_t sig[512];
     size_t sig_len = 0;
     int ops;
-    double t0, t1;
+    double t0, t1, sign_ops = 0;
     int rc;
 
     fill_pattern(msg, sizeof(msg));
-    printf("\n[%s]\n", title);
 
-    /* 预热（曲线表/IFMA 等），再按 min_sec 循环测 keygen */
     rc = crypto_key_generate(algo, 0, &key);
     if (rc != CryptoOK) {
         fprintf(stderr, "keygen %s failed: %s\n", title, crypto_status_string(rc));
-        return;
+        return 0;
     }
     crypto_key_free(key);
     key = NULL;
@@ -330,19 +345,19 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
         if (rc != CryptoOK) {
             fprintf(stderr, "keygen %s failed: %s\n", title,
                     crypto_status_string(rc));
-            return;
+            return 0;
         }
         crypto_key_free(key);
         key = NULL;
         ops++;
         t1 = now_sec();
     } while ((t1 - t0) < min_sec);
-    print_ops("keygen", ops, t1 - t0);
+    print_ops_labeled(path, "keygen", ops, t1 - t0);
 
     rc = crypto_key_generate(algo, 0, &key);
     if (rc != CryptoOK) {
         fprintf(stderr, "keygen %s failed: %s\n", title, crypto_status_string(rc));
-        return;
+        return 0;
     }
 
     crypto_signature_params_init(&sp);
@@ -361,7 +376,8 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
         ops++;
         t1 = now_sec();
     } while ((t1 - t0) < min_sec);
-    print_ops("sign", ops, t1 - t0);
+    print_ops_labeled(path, "sign", ops, t1 - t0);
+    sign_ops = (double)ops / (t1 - t0);
 
     ops = 0;
     t0 = now_sec();
@@ -370,14 +386,35 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
         ops++;
         t1 = now_sec();
     } while ((t1 - t0) < min_sec);
-    print_ops("verify", ops, t1 - t0);
-    printf("  %-28s %s\n", "note", "software mont/window");
+    print_ops_labeled(path, "verify", ops, t1 - t0);
 
     crypto_key_free(key);
+    return sign_ops;
 }
 
-static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
-                             double min_sec)
+static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
+                              const char *title, double min_sec)
+{
+    const char *accel;
+    double soft_sign, hw_sign;
+
+    printf("\n[%s]\n", title);
+    cl_cpu_features_override(1, 0);
+    soft_sign = bench_sign_verify_once(algo, scheme, title, "software", min_sec);
+
+    cl_cpu_features_override(0, 0);
+    accel = cl_mont_accel_name();
+    if (accel == NULL) {
+        printf("  %-28s %s\n", "accel", "unavailable");
+        return;
+    }
+    hw_sign = bench_sign_verify_once(algo, scheme, title, accel, min_sec);
+    if (soft_sign > 0 && hw_sign > 0)
+        printf("  %-28s %8.2fx\n", "speedup(sign)", hw_sign / soft_sign);
+}
+
+static double bench_agree_pair_once(AsymmetricAlgorithm algo, const char *title,
+                                    const char *path, double min_sec)
 {
     CryptoKey *a = NULL;
     CryptoKey *b = NULL;
@@ -387,13 +424,12 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
     int ops;
     double t0, t1;
 
-    printf("\n[%s]\n", title);
     if (crypto_key_generate(algo, 0, &a) != CryptoOK ||
         crypto_key_generate(algo, 0, &b) != CryptoOK) {
         fprintf(stderr, "keygen %s failed\n", title);
         crypto_key_free(a);
         crypto_key_free(b);
-        return;
+        return 0;
     }
 
     (void)crypto_agree(a, b, s1, sizeof(s1), &n1);
@@ -405,22 +441,42 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
         ops++;
         t1 = now_sec();
     } while ((t1 - t0) < min_sec);
-    print_ops("agree (pair)", ops, t1 - t0);
-    printf("  %-28s %s\n", "note", "software mont/window");
+    print_ops_labeled(path, "agree", ops, t1 - t0);
 
     crypto_key_free(a);
     crypto_key_free(b);
+    return (double)ops / (t1 - t0);
 }
 
-static void bench_sm2_exchange(double min_sec)
+static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
+                             double min_sec)
+{
+    const char *accel;
+    double soft_r, hw_r;
+
+    printf("\n[%s]\n", title);
+    cl_cpu_features_override(1, 0);
+    soft_r = bench_agree_pair_once(algo, title, "software", min_sec);
+
+    cl_cpu_features_override(0, 0);
+    accel = cl_mont_accel_name();
+    if (accel == NULL) {
+        printf("  %-28s %s\n", "accel", "unavailable");
+        return;
+    }
+    hw_r = bench_agree_pair_once(algo, title, accel, min_sec);
+    if (soft_r > 0 && hw_r > 0)
+        printf("  %-28s %8.2fx\n", "speedup", hw_r / soft_r);
+}
+
+static double bench_sm2_exchange_once(const char *path, double min_sec)
 {
     CryptoKey *a = NULL, *b = NULL, *ra = NULL, *rb = NULL;
     Sm2ExchangeParams pa, pb;
     uint8_t ka[16], kb[16], sa[32], sb[32];
     int ops;
-    double t0, t1;
+    double t0, t1, rate = 0;
 
-    printf("\n[SM2 key exchange KAP]\n");
     if (crypto_key_generate(AsymmetricSM2, 0, &a) != CryptoOK ||
         crypto_key_generate(AsymmetricSM2, 0, &b) != CryptoOK ||
         crypto_key_generate(AsymmetricSM2, 0, &ra) != CryptoOK ||
@@ -445,14 +501,35 @@ static void bench_sm2_exchange(double min_sec)
         ops++;
         t1 = now_sec();
     } while ((t1 - t0) < min_sec);
-    print_ops("exchange (A+B)", ops, t1 - t0);
-    printf("  %-28s %s\n", "note", "software mont/window");
+    print_ops_labeled(path, "exchange", ops, t1 - t0);
+    rate = (double)ops / (t1 - t0);
 
 done:
     crypto_key_free(a);
     crypto_key_free(b);
     crypto_key_free(ra);
     crypto_key_free(rb);
+    return rate;
+}
+
+static void bench_sm2_exchange(double min_sec)
+{
+    const char *accel;
+    double soft_r, hw_r;
+
+    printf("\n[SM2 key exchange KAP]\n");
+    cl_cpu_features_override(1, 0);
+    soft_r = bench_sm2_exchange_once("software", min_sec);
+
+    cl_cpu_features_override(0, 0);
+    accel = cl_mont_accel_name();
+    if (accel == NULL) {
+        printf("  %-28s %s\n", "accel", "unavailable");
+        return;
+    }
+    hw_r = bench_sm2_exchange_once(accel, min_sec);
+    if (soft_r > 0 && hw_r > 0)
+        printf("  %-28s %8.2fx\n", "speedup", hw_r / soft_r);
 }
 
 int main(int argc, char **argv)
@@ -521,7 +598,7 @@ int main(int argc, char **argv)
            (native & CL_CPU_ARM_ASIMD) ? "yes" : "no",
            (native & CL_CPU_ARM_CRC32) ? "yes" : "no");
     printf("Accel: AES-NI/VAES 或 ARMv8 AES; GHASH PCLMUL/soft; SHA-NI 或 ARMv8 SHA2\n");
-    printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont cache/window)\n");
+    printf("       RSA/ECC/SM2: soft vs ADX/IFMA/arm64-mont; Ed/X25519: soft vs fe64\n");
 
     out_cap = bytes + 32;
     data = (uint8_t *)malloc(bytes);
@@ -573,8 +650,16 @@ int main(int argc, char **argv)
         if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
                          &iters) == 0)
             print_mibs("x64-asm-BMI2", nbytes, sec, iters);
+#if defined(__aarch64__)
+    } else {
+        cl_cpu_features_override(0, 0);
+        if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("arm64-asm", nbytes, sec, iters);
+#else
     } else {
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+#endif
     }
 
     printf("\n[SHA-512]\n");
@@ -587,8 +672,16 @@ int main(int argc, char **argv)
         if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
                          &iters) == 0)
             print_mibs("x64-asm-BMI2", nbytes, sec, iters);
+#if defined(__aarch64__)
+    } else {
+        cl_cpu_features_override(0, 0);
+        if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("arm64-asm", nbytes, sec, iters);
+#else
     } else {
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+#endif
     }
 
     printf("\n[SHA3-256]\n");
@@ -645,7 +738,8 @@ int main(int argc, char **argv)
     if (g_sink == 0xdeadbeefULL)
         fprintf(stderr, "sink\n");
 
-    printf("\n== Asymmetric (software mont/window) ==\n");
+    printf("\n== Asymmetric ==\n");
+    printf("  (software=soft_forced; accel=ADX/IFMA/arm64-mont)\n");
     printf("  (asym also uses min_sec=%.1f wall; avoid short-burst turbo bias)\n",
            min_sec);
     bench_sign_verify(AsymmetricRSA2048, SignaturePKCS1v15, "RSA-2048 PKCS1v15",

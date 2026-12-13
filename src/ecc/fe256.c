@@ -8,6 +8,7 @@
 #include "ecc/fe256.h"
 
 #include "bignum/mont_adx.h"
+#include "bignum/mont_inline.h"
 #include "common/mem.h"
 
 #include <stdatomic.h>
@@ -112,10 +113,15 @@ static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
 
 FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
-    if (cl_mont_mul256_adx_available())
+    if (cl_mont_mul256_adx_available()) {
         cl_mont_mul256_adx(r->v, a->v, b->v, c->mod, c->n0);
-    else
-        cl_mont_mul4_c(r->v, a->v, b->v, c->mod, c->n0);
+        return;
+    }
+#if defined(__GNUC__) || defined(__clang__)
+    cl_mont_mul4_inline(r->v, a->v, b->v, c->mod, c->n0);
+#else
+    cl_mont_mul4_c(r->v, a->v, b->v, c->mod, c->n0);
+#endif
 }
 
 FE_ALWAYS_INLINE void fe_sqr(Fe *r, const Fe *a, const FeCtx *c)
