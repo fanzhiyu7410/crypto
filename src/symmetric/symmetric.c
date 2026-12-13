@@ -403,7 +403,7 @@ static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len
                 ctx->vt->encrypt_blocks(ctx->ctx_ptr, ctrs, ctx->stream, 16);
                 cl_xor_bytes(out + off, in + off, ctx->stream, 256);
                 off += 256;
-                cl_secure_zero(ctrs, sizeof(ctrs));
+                /* ctrs/stream 只是公开计数器与密钥流，不参与清零 */
                 ctx->stream_len = 0;
                 continue;
             }
@@ -418,7 +418,6 @@ static int stream_ctr_update(CryptoCipher *ctx, const uint8_t *in, size_t in_len
                 ctx->vt->encrypt_blocks(ctx->ctx_ptr, ctrs, ctx->stream, 8);
                 cl_xor_bytes(out + off, in + off, ctx->stream, 128);
                 off += 128;
-                cl_secure_zero(ctrs, sizeof(ctrs));
                 ctx->stream_len = 0;
                 continue;
             }

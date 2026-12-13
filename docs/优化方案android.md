@@ -1,0 +1,189 @@
+# Android / arm64 优化方案
+
+基于当前 `build-android-arm64`（Pixel 3 XL / sdm845，API 31，`-march=armv8-a+crypto`）
+的实测数据与代码走读，按“收益 / 风险 / 工作量”排序。所有数字单位 MiB/s（摘要、对称）
+或 ops/s（非对称），预期值以真机复测为准。
+
+## 1. 瓶颈定位（代码级）
+
+### 1.1 AES-CTR 只跑出 ECB 的 39%（已修复，2.0×）
+
+数据（修复前）：ECB 3536，CTR 1384，GCM 1383。
+
+一次性 CTR 实际走 `stream_ctr_update()`（`src/symmetric/symmetric.c:366`）：AES 已有
+融合分支 `aes_ctr_xor_blocks()`，但 **128 位计数器是逐块标量生成**：
+`ctr_fill8()` 对每块做一次 16 B `vld1` + 逐字节进位循环（`src/symmetric/aes_arm.c:315`）。
+微基准拆分：`ctr-32bit` 3012 MiB/s，`ctr-128bit` 1364 MiB/s（ECB 3524）。
+
+结论：差距来自计数器生成，不是 AES 核；把 128 位计数改成一次 `vrev64` + 向量加
+（仅低 64 位溢出时回退逐字节）即可。**已实现，实测 2819 / 2477 / 2201 MiB/s（128/192/256-CTR）。**
+
+### 1.2 GCM：CTR 与 GHASH 完全串行，已接近理论上限
+
+实测（修复后）：CTR32 2985，GHASH 3058，GCM 1517。
+`1/(1/2985 + 1/3058) = 1508`，与 1517 吻合 —— 两段在同一条关键路径上，没有重叠。
+
+对 GHASH 做过三种改写并在真机对比：
+
+| 变体 | MiB/s |
+| --- | ---: |
+| 库内现有 8 块聚合 | **3058** |
+| 纯向量乘积（去掉 lane→GPR 往返） | 3043（无差异） |
+| 幂预表存向量 | 2657（更慢） |
+| Karatsuba 3×pmull | 2640（更慢） |
+
+再试 C 级“CTR(i+1) 与 GHASH(i) 同循环体”的软件流水：**1420 MiB/s**，比串行还差。
+Cortex-A75 上 AESE 与 PMULL 争同一组 SIMD 发射端口，没有可重叠的空闲算力。
+
+结论：现实现已到 93% 的串行上限；GCM 要再快只能换 GHASH 归约算法
+（4 块 Montgomery 归约可减少移位/异或）或等新核，不是简单调度问题。
+
+### 1.3 SHA-512 汇编只比软实现快 11%
+
+`src/digest/sha512_arm64.S`（`tools/gen_sha512_arm64.py` 生成）：
+
+- 每轮 20+ 条指令，Maj 用 `and/and/and/eor/eor` 5 条；
+- 每轮一次 `mov`、一次 W 环栈加载、一次 K 加载；
+- 80 轮全展开，但没有做指令级调度（xor 链与 add 链串行）。
+
+237 MiB/s ≈ 11.9 cycle/轮。同架构公开实现约 9~10 cycle/轮，仍有 1.3~1.6× 空间。
+另外 SoC 若有 ARMv8.2-SHA512（`sha512h/sha512su`），是 3~4× 量级的另一条路。
+
+### 1.4 CBC 加密受延迟限制
+
+868 MiB/s ≈ 32 cycle/块（10 轮 AESE，每轮 4 cycle 延迟）。理论下界约 40 cycle/块，
+当前已经接近，但每块的 load/store、IV 转发、轮密钥重载仍可省。提升空间约 1.2~1.35×。
+
+### 1.5 SM4 仍是标量 T 表
+
+`sm4_crypt8()`（`src/symmetric/sm4_hw.c:175`）是 8 路 C 展开 + 4 张 T 表查表，
+没有 aarch64 专用路径；CTR/GCM 还要再吃一次 1.1 节的 `xor_bytes` + `secure_zero` 开销。
+NEON 位切片（4 块 4×u32 + nibble 表 S 盒）是 3~4× 量级。
+
+### 1.6 非对称
+
+| 项 | 现状 | 热路径 |
+| --- | --- | --- |
+| P-256 / SM2 | sign 11410 / 9927 | `fe256.c` 通用 4 肢 Montgomery（`cl_mont_mul4_inline`），未用 Solinas |
+| P-521 | sign 1086 | `fe521.c` 数组路径，无 9 肢 CIOS |
+| X25519 | agree 2779 | `x25519_fe64_available()` 只认 x86 BMI2+ADX，arm64 回落到 fe51 |
+| Ed25519 | verify 2955 | 同上，fe51 |
+| RSA-2048 | sign 285.5，keygen 3.8 | 通用 Montgomery，无 arm64 1024/2048 汇编 |
+
+`src/curve25519/x25519_fe64.c:547` 的 `#if 0` 里已有一份完整的 C fe64 草案，
+在 aarch64（`__int128` + `umulh`）上补完即可绕开 fe51 的进位开销。
+
+### 1.7 测量方法
+
+`bench_hw` 没有绑核，sdm845 有 4×A75 + 4×A55，调度到小核或降频会让数字漂移
+10~30%。所有优化前后必须同一绑核、同一 governor、同一 `-Bulk/-MinSec` 才可比。
+
+## 2. 分阶段方案
+
+### P0 测量基线（0.5 天，先做）
+
+| 事项 | 文件 |
+| --- | --- |
+| bench 绑大核：`sched_setaffinity`（`-Pin` 参数，默认绑最后一个大核） | `examples/bench_hw.c` |
+| 构建 OpenSSL arm64 静态 `bench_openssl` 并 push（当前只能 soft vs hw 对比） | `tools/android_build.ps1`、`tools/adb_bench.ps1` |
+| 跑分前写 `scaling_governor=performance`（无 root 时至少固定 CPU）| `tools/adb_bench.ps1` |
+| 输出机器可读 JSON，便于逐次对比 | `examples/bench_hw.c`、`tools/` |
+
+### P1 低风险高收益（进行中）
+
+1. ✅ **AES-CTR 计数器向量化**（已完成）：`ctr_fill8()` 改 `vrev64` + 向量加，
+   低 64 位将溢出时回退逐字节；`ctr32_fill8()` 同步用 `vrev32` + `vaddq_u32`。
+   实测 AES-128/192/256-CTR **1394/1334/1265 → 2819/2477/2201**（约 2.0×）。
+2. ✅ **公开缓冲清零与异或路径**：去掉 CTR 每批 256B 对计数器/密钥流的
+   `cl_secure_zero`；`cl_xor_bytes` 增加 aarch64 NEON 分支。
+   SM4-CTR ~110 → **120**（异或本身不是瓶颈，剩余是 SM4 轮函数）。
+3. ❌ **GHASH 汇编重写**（已否决）：真机对比 4 种实现，库内现有 8 块聚合最快
+   （3058），纯向量乘积 3043、向量幂表 2657、Karatsuba 2640。不做。
+4. ❌ **CTR+GHASH 融合**（已否决）：C 级软件流水实测 1420 < 串行 1517；
+   A75 上 AESE 与 PMULL 争同一组端口，无重叠收益。若换核需重测。
+5. **SHA-512 调度重写**：Maj 改 4 条（`(a^b)&c ^ a&b`）、去掉每轮 `mov`、
+   W 环优先留寄存器、K 用基址 + 立即偏移、xor/add 链交错。
+   预期 239 → **300~350**。
+6. **CBC 加密汇编**：轮密钥常驻寄存器，单块 10 轮展开，减少 IV 转发。
+   预期 865 → **1000~1150**。
+7. **构建选项 A/B**：`-O3`、`-fomit-frame-pointer`、`-fno-semantic-interposition`；
+   LTO 单独评估（可能放大代码体积，收益不确定）。
+
+### P2 算法级（3~6 天）
+
+8. **SM4 NEON 位切片**：4 块并行（4×u32 装 4 个块），S 盒用 nibble 表 + `vqtbl1q_u8`，
+   CTR/CBC/GCM 共用。预期 88/115 → **400~600**。
+9. **P-256 / SM2 专用域乘**：`fe256.c` 增加 Solinas（P-256）与 SM2 素域快速约化，
+   保留通用 Montgomery 作回退。预期 sign 11410 → **14000~17000**。
+10. **X25519 / Ed25519 fe64**：补完 `x25519_fe64.c` 的 `#if 0` 草案，在
+    `x25519_fe64_available()` 增加 `__aarch64__ && __SIZEOF_INT128__` 分支，
+    用 RFC 7748 向量 + 现有交叉测试验证。预期 X25519 2779 → **6000~9000**，
+    Ed25519 verify 2955 → **5000~7000**。
+11. **P-521 9 肢 CIOS**：`fe521.c` 专用 9×64 模乘，替代数组路径。
+    预期 sign 1086 → **1500~1800**。
+12. **RSA arm64 模幂**：1024 位半模（16 肢）汇编或 4-bit 窗口 + 无分支条件减，
+    RSA-2048 sign 285 → **380~450**；keygen 主要是素数搜索，单独评估。
+
+### P3 新硬件覆盖
+
+13. **HWCAP 扩充**：`src/common/cpu.c` 增加 `SHA3(17)/SM3(18)/SM4(19)/SHA512(21)`
+    与 HWCAP2 的 `SVE2/I8MM/BF16/DOTPROD`，`cpu.h` 增加对应位。
+    用 `getauxval(AT_HWCAP/AT_HWCAP2)`，保留 override。
+14. **SHA-512 ISA 路径**：`vsha512hq_u64` 等内建函数实现 2 块流水，
+    在支持 ARMv8.2-SHA512 的机器上 **800~1200**；不支持时保持现有汇编。
+15. **SHA3 补充**：新 SoC 的 `eor3/rax1/bcax`（ARMv8.2-SHA3）可做 Keccak 两路；
+    当前 220 MiB/s 优先级低于上面各项，视需求再做。
+16. **`mont_arm64.S` 维持默认关闭**：只有重写为“a/b/m 常驻、无栈溢出”并实测超过
+    内联 C 才切换，否则不再投入。
+
+## 3. 目标汇总
+
+| 项目 | 现状 | P1 后 | P2/P3 后 |
+| --- | ---: | ---: | ---: |
+| AES-128-CTR | 2819 | — | — |
+| AES-128-GCM | 1517 | 1517（串行上限 ~1630） | 视归约算法 |
+| AES-128-CBC | 865 | 1000~1150 | — |
+| SHA-512 | 239 | 300~350 | 800~1200（新机 ISA） |
+| SM4-CTR | 120 | 120 | 400~600 |
+| ECDSA P-256 sign | 11410 | — | 14000~17000 |
+| X25519 agree | 2779 | — | 6000~9000 |
+| Ed25519 verify | 2955 | — | 5000~7000 |
+| ECDSA P-521 sign | 1086 | — | 1500~1800 |
+| RSA-2048 sign | 285 | — | 380~450 |
+
+## 4. 每步验证流程
+
+```powershell
+# 1. 构建 + 设备单测
+.\tools\android_build.ps1 -Clean
+.\tools\adb_bench.ps1 -TestsOnly          # 89 passed / 15 skipped 不允许回退
+
+# 2. 绑核复测（同一 -Bulk/-MinSec，至少 3 次取中位数）
+.\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 2 -Pin
+
+# 3. 与优化前、与 OpenSSL 成对比较；更新 docs\基准测试android.md
+```
+
+约束：
+
+- 每个优化点单独提交，提交前必须过单测 + 一次前后成对复测；
+- 同一设备、同一绑核、同一 governor 才能比较；跨设备数据单独列表；
+- 软路径（`cl_cpu_features_override(1, 0)`）结果不得回退；
+- 新汇编必须同时提供 C 回退，且 HWCAP 不满足时不进入。
+
+## 5. 风险与回退
+
+| 风险 | 处理 |
+| --- | --- |
+| GHASH 汇编寄存器分配出错 | 保留 `gcm_hw.c` C 版，`#if` 切回；用现有 GCM 交叉与单测覆盖 |
+| NEON 位切片 SM4 侧信道属性变化 | 仅在 bulk 接口启用，单块/CBC 保留 T 表；文档标注 |
+| fe64 引入 RFC 7748 不一致 | 先过 `test_ed25519` / X25519 向量与 OpenSSL 交叉，再切默认 |
+| 绑核后小核数据缺失 | 输出 CPU 号与频率，保留不绑核对照组 |
+| 新 ISA 路径在老设备崩溃 | 全部走 `cl_cpu_features()` 运行时判定，编译期不做假设 |
+
+## 6. 明确不做
+
+- 不重试 GCM “预计算全部 GHASH 块 / 去掉 want 启发式” 的改法（Windows 已实测回退）；
+- 不在没有稳定测量手段时改 SHA-512 的自定义 AVX2/pre 变体（Windows 已回退）；
+- 不把 `mont_arm64.S` 打开作为默认，除非重写后实测超过内联 C；
+- 不为 benchmark 单独加“特判分支”绕过正常 API 路径。

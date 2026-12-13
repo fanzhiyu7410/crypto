@@ -264,24 +264,24 @@ static void aes_arm_dec4(const AesCtx *ctx, uint8x16_t b[4])
     b[3] = veorq_u8(b[3], k);
 }
 
-/* GCM CTR32：先 +1 再加密（与 aes_ctr32_xor_ni / gcm_fill_ctr32 一致） */
+/* GCM CTR32：先 +1 再加密（与 aes_ctr32_xor_ni / gcm_fill_ctr32 一致）
+ * 只对最后一个 32 位字做 BE 递增：整字 vrev32 一次 → 向量加 → 再翻回，
+ * 避免每块 bswap + vsetq_lane 的通用寄存器往返。 */
 static void ctr32_fill8(uint8_t counter[16], uint8x16_t ctrs[8])
 {
-    uint32_t n = ((uint32_t)counter[12] << 24) | ((uint32_t)counter[13] << 16) |
-                 ((uint32_t)counter[14] << 8) | (uint32_t)counter[15];
-    uint32x4_t base = vreinterpretq_u32_u8(vld1q_u8(counter));
+    uint8x16_t base = vld1q_u8(counter);
+    const uint32x4_t one =
+        vsetq_lane_u32(1u, vdupq_n_u32(0), 3);
+    uint32x4_t ctr = vreinterpretq_u32_u8(vrev32q_u8(base));
     int i;
 
     for (i = 0; i < 8; i++) {
-        uint32_t ni = ++n;
-        /* LE 上 lane3 = 字节 12..15；计数器按大端存放 */
-        ctrs[i] = vreinterpretq_u8_u32(
-            vsetq_lane_u32(__builtin_bswap32(ni), base, 3));
+        ctr = vaddq_u32(ctr, one);
+        ctrs[i] = vreinterpretq_u8_u32(vrev32q_u8(vreinterpretq_u8_u32(ctr)));
     }
-    counter[12] = (uint8_t)(n >> 24);
-    counter[13] = (uint8_t)(n >> 16);
-    counter[14] = (uint8_t)(n >> 8);
-    counter[15] = (uint8_t)n;
+    /* counter = 最后一次使用的值（+8）；前面的 nonce 字节经两次 vrev32 不变 */
+    vst1q_u8(counter,
+             vreinterpretq_u8_u32(vrev32q_u8(vreinterpretq_u8_u32(ctr))));
 }
 
 void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t counter[16],
@@ -314,11 +314,34 @@ void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t counter[16],
 
 static void ctr_fill8(uint8_t counter[16], uint8x16_t ctrs[8])
 {
+    /*
+     * 大端 128 位计数器：整字 rev64 后 lane0=高 64、lane1=低 64。
+     * 常规路径 8 个计数器独立向量加（无标量逐字节进位），
+     * 仅当低 64 位加 8 会溢出时回退到逐字节递增。
+     */
+    static const uint64_t inc[9][2] = {
+        { 0, 0 }, { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 },
+        { 0, 5 }, { 0, 6 }, { 0, 7 }, { 0, 8 }
+    };
+    uint64x2_t base = vreinterpretq_u64_u8(vrev64q_u8(vld1q_u8(counter)));
+    uint64_t lo = vgetq_lane_u64(base, 1);
     int i;
 
+    if (lo > UINT64_MAX - 8u) {
+        for (i = 0; i < 8; i++) {
+            ctrs[i] = vld1q_u8(counter);
+            ctr_be_inc(counter);
+        }
+        return;
+    }
     for (i = 0; i < 8; i++) {
-        ctrs[i] = vld1q_u8(counter);
-        ctr_be_inc(counter);
+        uint64x2_t n = vaddq_u64(base, vld1q_u64(inc[i]));
+        ctrs[i] = vreinterpretq_u8_u64(vrev64q_u8(vreinterpretq_u8_u64(n)));
+    }
+    {
+        uint64x2_t n = vaddq_u64(base, vld1q_u64(inc[8]));
+        vst1q_u8(counter,
+                 vreinterpretq_u8_u64(vrev64q_u8(vreinterpretq_u8_u64(n))));
     }
 }
 

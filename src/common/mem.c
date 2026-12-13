@@ -6,6 +6,9 @@
 #if defined(__x86_64__) || defined(_M_X64)
 #include <emmintrin.h>
 #define CL_XOR_SSE2 1
+#elif defined(__aarch64__)
+#include <arm_neon.h>
+#define CL_XOR_NEON 1
 #endif
 
 void cl_secure_zero(void *p, size_t n)
@@ -41,6 +44,12 @@ void cl_xor_bytes(uint8_t *out, const uint8_t *a, const uint8_t *b, size_t n)
         __m128i x = _mm_loadu_si128((const __m128i *)(a + i));
         __m128i y = _mm_loadu_si128((const __m128i *)(b + i));
         _mm_storeu_si128((__m128i *)(out + i), _mm_xor_si128(x, y));
+    }
+#elif defined(CL_XOR_NEON)
+    for (; i + 16u <= n; i += 16u) {
+        uint8x16_t x = vld1q_u8(a + i);
+        uint8x16_t y = vld1q_u8(b + i);
+        vst1q_u8(out + i, veorq_u8(x, y));
     }
 #else
     for (; i + 8u <= n; i += 8u) {
