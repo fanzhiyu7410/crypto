@@ -236,7 +236,7 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 | --- | --- | --- |
 | Intel / AMD x86_64 | 已有：AES-NI/VAES、SHA-NI、PCLMUL/VPCLMUL、BMI2/ADX、AVX2 Keccak、AVX512、GFNI、IFMA 多档 | 本文 |
 | 苹果 Apple Silicon | aarch64：NEON + AES/SHA2/SHA3/PMULL | [`基准测试macOS.md`](基准测试macOS.md) |
-| 高通等 Arm | 同 aarch64；按 HWCAP 选择 | [`基准测试android.md`](基准测试android.md) |
+| 高通等 Arm | aarch64 HWCAP：AES/SHA2 已落地；PMULL GHASH 待开 | [`基准测试android.md`](基准测试android.md) |
 | 构建 | CMake 按 arch 编入可选单元；缺 ISA 软回退 | — |
 
 原则：同一 API；热路径 `if (feat) asm else soft`；CI 覆盖 x86_64 + 一种 aarch64。

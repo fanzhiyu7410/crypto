@@ -10,9 +10,18 @@ target_include_directories(cryptolib_tests PRIVATE
 
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tmp")
 
+if(ANDROID)
+    # 设备侧路径：与 tools/adb_bench.ps1 推送布局一致
+    set(_CL_TEST_DATA "/data/local/tmp/cryptolib/data")
+    set(_CL_TEST_TMP "/data/local/tmp/cryptolib/tmp")
+else()
+    set(_CL_TEST_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
+    set(_CL_TEST_TMP "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+endif()
+
 target_compile_definitions(cryptolib_tests PRIVATE
-    CRYPTOLIB_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
-    CRYPTOLIB_TEST_TMP_DIR="${CMAKE_CURRENT_BINARY_DIR}/tmp")
+    CRYPTOLIB_TEST_DATA_DIR="${_CL_TEST_DATA}"
+    CRYPTOLIB_TEST_TMP_DIR="${_CL_TEST_TMP}")
 
 # AES-GCM 与 OpenSSL EVP 互通（可选）
 find_package(OpenSSL)

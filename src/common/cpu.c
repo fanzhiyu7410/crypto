@@ -101,10 +101,61 @@ static uint32_t detect_x86(void)
 
 #endif
 
+#if defined(__aarch64__) || defined(_M_ARM64)
+#if defined(__linux__) || defined(__ANDROID__)
+#include <sys/auxv.h>
+#ifndef HWCAP_AES
+#define HWCAP_AES (1 << 3)
+#endif
+#ifndef HWCAP_PMULL
+#define HWCAP_PMULL (1 << 4)
+#endif
+#ifndef HWCAP_SHA1
+#define HWCAP_SHA1 (1 << 5)
+#endif
+#ifndef HWCAP_SHA2
+#define HWCAP_SHA2 (1 << 6)
+#endif
+#ifndef HWCAP_CRC32
+#define HWCAP_CRC32 (1 << 7)
+#endif
+#ifndef HWCAP_ASIMD
+#define HWCAP_ASIMD (1 << 1)
+#endif
+#endif
+
+static uint32_t detect_arm(void)
+{
+    uint32_t feats = 0;
+#if defined(__linux__) || defined(__ANDROID__)
+    unsigned long hwcap = getauxval(AT_HWCAP);
+
+    if (hwcap & HWCAP_ASIMD)
+        feats |= CL_CPU_ARM_ASIMD;
+    if (hwcap & HWCAP_AES)
+        feats |= CL_CPU_ARM_AES;
+    if (hwcap & HWCAP_PMULL)
+        feats |= CL_CPU_ARM_PMULL;
+    if (hwcap & HWCAP_SHA1)
+        feats |= CL_CPU_ARM_SHA1;
+    if (hwcap & HWCAP_SHA2)
+        feats |= CL_CPU_ARM_SHA2;
+    if (hwcap & HWCAP_CRC32)
+        feats |= CL_CPU_ARM_CRC32;
+#endif
+    return feats;
+}
+#else
+static uint32_t detect_arm(void)
+{
+    return 0;
+}
+#endif
+
 uint32_t cl_cpu_features_native(void)
 {
     if (!g_features_ready) {
-        g_features = detect_x86();
+        g_features = detect_x86() | detect_arm();
         g_features_ready = 1;
     }
     return g_features;

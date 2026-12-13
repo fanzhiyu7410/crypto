@@ -14,7 +14,8 @@ typedef struct {
     uint8_t rk[AES_MAX_ROUND_KEYS * 4];     /* 加密轮密钥 */
     uint8_t rk_dec[AES_MAX_ROUND_KEYS * 4]; /* AES-NI 解密轮密钥（含 IMC） */
     int rounds;
-    int use_aesni;
+    int use_aesni;   /* x86 AES-NI */
+    int use_arm_aes; /* ARMv8 Crypto AES */
 } AesCtx;
 
 typedef struct {
@@ -44,8 +45,9 @@ void sm4_cbc_encrypt_blocks(const Sm4Ctx *ctx, uint8_t iv[16],
 void sm4_cbc_decrypt_blocks(const Sm4Ctx *ctx, uint8_t iv[16],
                             const uint8_t *in, uint8_t *out, size_t nblocks);
 
-/* AES-NI 专用：就地 CTR 加密并 XOR；更新 counter。无 NI 时回退软路径。 */
+/* AES-NI / ARMv8 AES：就地 CTR 加密并 XOR；更新 counter。无硬件时回退软路径。 */
 int aes_is_ni(const AesCtx *ctx);
+int aes_is_arm(const AesCtx *ctx);
 void aes_ctr32_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
                           const uint8_t *in, uint8_t *out, size_t nblocks);
 void aes_ctr_xor_blocks(const AesCtx *ctx, uint8_t counter[16],

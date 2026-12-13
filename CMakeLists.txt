@@ -61,6 +61,15 @@ if(CRYPTOLIB_ASM_SOURCES)
         PROPERTIES COMPILE_OPTIONS "-mbmi2")
 endif()
 
+# aarch64：AES/SHA2/PMULL 内建函数需 +crypto（运行时仍按 HWCAP 分发）
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQUAL "arm64-v8a")
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_arm.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/gcm_hw.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm.c"
+        PROPERTIES COMPILE_OPTIONS "-march=armv8-a+crypto")
+endif()
+
 add_library(cryptolib::cryptolib ALIAS cryptolib)
 
 target_include_directories(cryptolib

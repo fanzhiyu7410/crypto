@@ -1,5 +1,6 @@
 #include "symmetric/cipher_internal.h"
 #include "symmetric/aes_vaes.h"
+#include "symmetric/aes_arm.h"
 #include "common/common.h"
 #include "common/cpu.h"
 #include "common/mem.h"
@@ -549,6 +550,11 @@ int aes_is_ni(const AesCtx *ctx)
     return ctx != NULL && ctx->use_aesni;
 }
 
+int aes_is_arm(const AesCtx *ctx)
+{
+    return ctx != NULL && ctx->use_arm_aes;
+}
+
 static void aes_encrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out);
 static void aes_decrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out);
 
@@ -635,6 +641,12 @@ void aes_ctr32_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
 #if defined(CL_AES_HW)
     if (ctx->use_aesni) {
         aes_ctr32_xor_ni(ctx, counter, in, out, nblocks);
+        return;
+    }
+#endif
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_ctr32_xor(ctx, counter, in, out, nblocks);
         return;
     }
 #endif
@@ -729,6 +741,12 @@ void aes_cbc_encrypt_blocks(const AesCtx *ctx, uint8_t iv[16],
         return;
     }
 #endif
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_cbc_encrypt(ctx, iv, in, out, nblocks);
+        return;
+    }
+#endif
     for (i = 0; i < nblocks; i++, in += 16, out += 16) {
         size_t j;
         uint8_t tmp[16];
@@ -773,6 +791,12 @@ void aes_ctr_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
 #if defined(CL_AES_HW)
     if (ctx->use_aesni) {
         aes_ctr_xor_ni(ctx, counter, in, out, nblocks);
+        return;
+    }
+#endif
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_ctr_xor(ctx, counter, in, out, nblocks);
         return;
     }
 #endif
@@ -823,6 +847,8 @@ void aes_set_key(AesCtx *ctx, const uint8_t *key, size_t key_len)
 
     memcpy(ctx->rk, w, total * 4);
     ctx->rounds = (int)nk + 6;
+    ctx->use_aesni = 0;
+    ctx->use_arm_aes = 0;
     cl_secure_zero(w, sizeof(w));
 
 #if defined(CL_AES_HW)
@@ -831,6 +857,10 @@ void aes_set_key(AesCtx *ctx, const uint8_t *key, size_t key_len)
         ctx->use_aesni = 1;
     }
 #endif
+#if defined(__aarch64__)
+    if (cl_aes_arm_available())
+        ctx->use_arm_aes = 1;
+#endif
 }
 
 static void aes_encrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out)
@@ -838,6 +868,12 @@ static void aes_encrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out
 #if defined(CL_AES_HW)
     if (ctx->use_aesni) {
         aes_encrypt_block_ni(ctx, in, out);
+        return;
+    }
+#endif
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_encrypt_block(ctx, in, out);
         return;
     }
 #endif
@@ -850,6 +886,12 @@ static void aes_encrypt_blocks(const AesCtx *ctx, const uint8_t *in,
 #if defined(CL_AES_HW)
     if (ctx->use_aesni) {
         aes_encrypt_blocks_ni(ctx, in, out, nblocks);
+        return;
+    }
+#endif
+#if defined(__aarch64__)
+    if (ctx->use_arm_aes) {
+        cl_aes_arm_encrypt_blocks(ctx, in, out, nblocks);
         return;
     }
 #endif
@@ -868,6 +910,7 @@ static void aes_decrypt_block(const AesCtx *ctx, const uint8_t *in, uint8_t *out
         return;
     }
 #endif
+    /* ARMv8 解密轮序与 x86 rk_dec 不同；ECB/CBC 解密暂走软路径（加密/CTR 仍用 AES） */
     {
         uint8_t s[16];
         int round;

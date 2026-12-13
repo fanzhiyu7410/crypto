@@ -246,7 +246,13 @@ int cl_sha256_compress_hw(uint32_t h[8], const uint8_t block[64])
         return 1;
     }
 #endif
-#if !defined(CL_SHA_HW) && !defined(CL_SHA256_ASM)
+#if defined(__aarch64__)
+    if (cl_sha256_arm_available()) {
+        cl_sha256_arm_blocks(h, block, 1);
+        return 1;
+    }
+#endif
+#if !defined(CL_SHA_HW) && !defined(CL_SHA256_ASM) && !defined(__aarch64__)
     (void)h;
     (void)block;
 #endif
@@ -273,7 +279,13 @@ size_t cl_sha256_update_hw(uint32_t h[8], const uint8_t *data, size_t len)
         return blocks * 64u;
     }
 #endif
-#if !defined(CL_SHA_HW) && !defined(CL_SHA256_ASM)
+#if defined(__aarch64__)
+    if (cl_sha256_arm_available()) {
+        cl_sha256_arm_blocks(h, data, blocks);
+        return blocks * 64u;
+    }
+#endif
+#if !defined(CL_SHA_HW) && !defined(CL_SHA256_ASM) && !defined(__aarch64__)
     (void)h;
     (void)blocks;
 #endif

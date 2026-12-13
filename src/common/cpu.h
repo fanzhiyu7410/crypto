@@ -16,8 +16,15 @@
 #define CL_CPU_AVX512IFMA (1u << 10)
 #define CL_CPU_GFNI   (1u << 11)
 #define CL_CPU_AVX512BW (1u << 12)
+/* aarch64 / Android：ARMv8 Crypto + ASIMD（与 x86 位不重叠） */
+#define CL_CPU_ARM_AES   (1u << 16)
+#define CL_CPU_ARM_PMULL (1u << 17)
+#define CL_CPU_ARM_SHA1  (1u << 18)
+#define CL_CPU_ARM_SHA2  (1u << 19)
+#define CL_CPU_ARM_ASIMD (1u << 20)
+#define CL_CPU_ARM_CRC32 (1u << 21)
 
-/* 惰性探测并缓存；非 x86 恒为 0。可被 override 覆盖。 */
+/* 惰性探测并缓存。可被 override 覆盖。 */
 uint32_t cl_cpu_features(void);
 
 /* 始终返回本机探测结果（不受 override 影响） */

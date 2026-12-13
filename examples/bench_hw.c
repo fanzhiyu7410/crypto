@@ -274,6 +274,17 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
         print_mibs(label, bytes_hw, sec_hw, iters_hw);
         printf("  %-28s %8.2fx\n", "speedup",
                ((double)bytes_hw / sec_hw) / ((double)bytes_soft / sec_soft));
+    } else if (aes && (native & CL_CPU_ARM_AES)) {
+        uint32_t hw = CL_CPU_ARM_AES | CL_CPU_ARM_ASIMD;
+        const char *label = "ARMv8-AES";
+
+        cl_cpu_features_override(1, hw);
+        if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_hw,
+                         &bytes_hw, &iters_hw) != 0)
+            return;
+        print_mibs(label, bytes_hw, sec_hw, iters_hw);
+        printf("  %-28s %8.2fx\n", "speedup",
+               ((double)bytes_hw / sec_hw) / ((double)bytes_soft / sec_soft));
     } else if (sm4) {
         /* software=标量 S 盒；加速=x64 T 表汇编（无 SM4 ISA） */
         cl_cpu_features_override(0, 0);
@@ -502,7 +513,14 @@ int main(int argc, char **argv)
            (native & CL_CPU_VAES) ? "yes" : "no",
            (native & CL_CPU_AVX512) ? "yes" : "no",
            (native & CL_CPU_GFNI) ? "yes" : "no");
-    printf("Accel: AES-NI/VAES ECB/CTR/GCM; soft GHASH tab; SM4 AVX2 S-box/T-asm\n");
+    printf("ARM:  AES=%s PMULL=%s SHA1=%s SHA2=%s ASIMD=%s CRC32=%s\n",
+           (native & CL_CPU_ARM_AES) ? "yes" : "no",
+           (native & CL_CPU_ARM_PMULL) ? "yes" : "no",
+           (native & CL_CPU_ARM_SHA1) ? "yes" : "no",
+           (native & CL_CPU_ARM_SHA2) ? "yes" : "no",
+           (native & CL_CPU_ARM_ASIMD) ? "yes" : "no",
+           (native & CL_CPU_ARM_CRC32) ? "yes" : "no");
+    printf("Accel: AES-NI/VAES 或 ARMv8 AES; GHASH PCLMUL/soft; SHA-NI 或 ARMv8 SHA2\n");
     printf("       RSA/ECC/SM2/Ed25519/X25519 = software (mont cache/window)\n");
 
     out_cap = bytes + 32;
@@ -536,8 +554,13 @@ int main(int argc, char **argv)
         if (bench_digest(DigestSHA256, data, bytes, min_sec, &sec, &nbytes,
                          &iters) == 0)
             print_mibs("SHA-NI", nbytes, sec, iters);
+    } else if (native & CL_CPU_ARM_SHA2) {
+        cl_cpu_features_override(1, CL_CPU_ARM_SHA2 | CL_CPU_ARM_ASIMD);
+        if (bench_digest(DigestSHA256, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("ARMv8-SHA2", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "SHA-NI", "unavailable");
+        printf("  %-28s %s\n", "SHA-NI/ARMv8-SHA2", "unavailable");
     }
 
     printf("\n[SHA-384]\n");
@@ -604,8 +627,12 @@ int main(int argc, char **argv)
         cl_cpu_features_override(1, CL_CPU_SHANI);
         if (bench_hmac(data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
             print_mibs("SHA-NI", nbytes, sec, iters);
+    } else if (native & CL_CPU_ARM_SHA2) {
+        cl_cpu_features_override(1, CL_CPU_ARM_SHA2 | CL_CPU_ARM_ASIMD);
+        if (bench_hmac(data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
+            print_mibs("ARMv8-SHA2", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "SHA-NI", "unavailable");
+        printf("  %-28s %s\n", "SHA-NI/ARMv8-SHA2", "unavailable");
     }
 
     printf("\n== Symmetric ==\n");
