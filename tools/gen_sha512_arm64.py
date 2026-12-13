@@ -29,53 +29,61 @@ regs = ["x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17"]
 
 
 def emit_rnd(out, i, schedule):
+    """
+    每轮：T1 = h + S1(e) + Ch(e,f,g) + K[i] + W[i]，
+    e' = d + T1，a' = T1 + S0(a) + Maj(a,b,c)。
+
+    T1 直接累加到 h 的寄存器（h 的旧值此后不再使用），轮末无需 mov，
+    寄存器轮转即完成重命名。Maj 用 (a^b)&c ^ (a&b)：4 条，原先 6 条。
+    消息调度与轮函数都只用 x3~x8，S0/S1 提前发射以填补延迟。
+    """
     a, b, c, d, e, f, g, h = regs
     wi = i & 15
     if schedule:
         out.append(f"    /* schedule W[{i}] */")
-        out.append(f"    ldr     x3, [sp, #{((i - 2) & 15) * 8}]")
-        out.append("    ror     x4, x3, #19")
-        out.append("    eor     x4, x4, x3, ror #61")
-        out.append("    eor     x4, x4, x3, lsr #6")
-        out.append(f"    ldr     x5, [sp, #{((i - 15) & 15) * 8}]")
-        out.append("    ror     x6, x5, #1")
-        out.append("    eor     x6, x6, x5, ror #8")
-        out.append("    eor     x6, x6, x5, lsr #7")
+        if wi != 15:
+            # W[i-16]、W[i-15] 在环形缓冲中相邻，一次 ldp 取回
+            out.append(f"    ldp     x5, x6, [sp, #{((i - 16) & 15) * 8}]")
+        else:
+            out.append(f"    ldr     x5, [sp, #{((i - 16) & 15) * 8}]")
+            out.append(f"    ldr     x6, [sp, #{((i - 15) & 15) * 8}]")
+        out.append(f"    ldr     x4, [sp, #{((i - 2) & 15) * 8}]")
         out.append(f"    ldr     x3, [sp, #{((i - 7) & 15) * 8}]")
-        out.append(f"    ldr     x5, [sp, #{((i - 16) & 15) * 8}]")
-        out.append("    add     x4, x4, x3")
-        out.append("    add     x6, x6, x5")
-        out.append("    add     x4, x4, x6")
-        out.append(f"    str     x4, [sp, #{wi * 8}]")
-        wreg = "x4"
+        out.append("    ror     x8, x4, #19")
+        out.append("    ror     x7, x6, #1")
+        out.append("    eor     x8, x8, x4, ror #61")
+        out.append("    eor     x7, x7, x6, ror #8")
+        out.append("    eor     x8, x8, x4, lsr #6")
+        out.append("    eor     x7, x7, x6, lsr #7")
+        out.append("    add     x5, x5, x3")
+        out.append("    add     x5, x5, x7")
+        out.append("    add     x7, x5, x8")
+        out.append(f"    str     x7, [sp, #{wi * 8}]")
     else:
-        out.append(f"    ldr     x4, [sp, #{wi * 8}]")
-        wreg = "x4"
+        out.append(f"    ldr     x7, [sp, #{wi * 8}]")
 
     out.append(f"    /* round {i} */")
     out.append(f"    ror     x3, {e}, #14")
-    out.append(f"    eor     x3, x3, {e}, ror #18")
-    out.append(f"    eor     x3, x3, {e}, ror #41")
-    out.append(f"    bic     x5, {g}, {e}")
-    out.append(f"    and     x6, {e}, {f}")
-    out.append("    eor     x5, x5, x6")
-    out.append(f"    ldr     x6, [x23, #{i * 8}]")  # K base in x23
-    out.append(f"    add     x3, x3, {h}")
-    out.append("    add     x3, x3, x5")
-    out.append("    add     x3, x3, x6")
-    out.append(f"    add     x3, x3, {wreg}")
     out.append(f"    ror     x5, {a}, #28")
+    out.append(f"    eor     x3, x3, {e}, ror #18")
+    out.append(f"    bic     x8, {g}, {e}")
     out.append(f"    eor     x5, x5, {a}, ror #34")
+    out.append(f"    and     x6, {e}, {f}")
+    out.append(f"    eor     x3, x3, {e}, ror #41")
+    out.append("    eor     x8, x8, x6")
     out.append(f"    eor     x5, x5, {a}, ror #39")
+    out.append(f"    ldr     x6, [x23, #{i * 8}]")  # K base in x23
+    out.append(f"    add     {h}, {h}, x3")
+    out.append(f"    add     {h}, {h}, x8")
+    out.append(f"    add     {h}, {h}, x6")
+    out.append(f"    add     {h}, {h}, x7")
+    out.append(f"    add     {d}, {d}, {h}")
+    out.append(f"    eor     x8, {a}, {b}")
+    out.append(f"    and     x8, x8, {c}")
     out.append(f"    and     x6, {a}, {b}")
-    out.append(f"    and     x7, {a}, {c}")
-    out.append(f"    and     x8, {b}, {c}")
-    out.append("    eor     x6, x6, x7")
-    out.append("    eor     x6, x6, x8")
-    out.append("    add     x5, x5, x6")
-    out.append(f"    add     {d}, {d}, x3")
-    out.append("    add     x3, x3, x5")
-    out.append(f"    mov     {h}, x3")
+    out.append("    eor     x8, x8, x6")
+    out.append(f"    add     {h}, {h}, x5")
+    out.append(f"    add     {h}, {h}, x8")
     regs[:] = [h, a, b, c, d, e, f, g]
 
 
@@ -126,10 +134,11 @@ def main():
         "",
         ".Lsha512_block:",
     ]
-    for i in range(16):
-        out.append(f"    ldr     x3, [x20, #{i * 8}]")
+    for i in range(0, 16, 2):
+        out.append(f"    ldp     x3, x4, [x20, #{i * 8}]")
         out.append("    rev     x3, x3")
-        out.append(f"    str     x3, [sp, #{i * 8}]")
+        out.append("    rev     x4, x4")
+        out.append(f"    stp     x3, x4, [sp, #{i * 8}]")
 
     out += [
         "    ldp     x10, x11, [x19]",
@@ -189,7 +198,7 @@ def main():
 
     root = Path(__file__).resolve().parents[1]
     path = root / "src" / "digest" / "sha512_arm64.S"
-    path.write_text("\n".join(out), encoding="utf-8")
+    path.write_text("\n".join(out), encoding="utf-8", newline="\n")
     print(f"wrote {path} ({len(out)} lines), final regs={regs}")
 
 

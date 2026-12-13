@@ -54,54 +54,38 @@ cl_sha512_blocks_arm:
     add     x23, x23, :lo12:.Lsha512_k
 
 .Lsha512_block:
-    ldr     x3, [x20, #0]
+    ldp     x3, x4, [x20, #0]
     rev     x3, x3
-    str     x3, [sp, #0]
-    ldr     x3, [x20, #8]
+    rev     x4, x4
+    stp     x3, x4, [sp, #0]
+    ldp     x3, x4, [x20, #16]
     rev     x3, x3
-    str     x3, [sp, #8]
-    ldr     x3, [x20, #16]
+    rev     x4, x4
+    stp     x3, x4, [sp, #16]
+    ldp     x3, x4, [x20, #32]
     rev     x3, x3
-    str     x3, [sp, #16]
-    ldr     x3, [x20, #24]
+    rev     x4, x4
+    stp     x3, x4, [sp, #32]
+    ldp     x3, x4, [x20, #48]
     rev     x3, x3
-    str     x3, [sp, #24]
-    ldr     x3, [x20, #32]
+    rev     x4, x4
+    stp     x3, x4, [sp, #48]
+    ldp     x3, x4, [x20, #64]
     rev     x3, x3
-    str     x3, [sp, #32]
-    ldr     x3, [x20, #40]
+    rev     x4, x4
+    stp     x3, x4, [sp, #64]
+    ldp     x3, x4, [x20, #80]
     rev     x3, x3
-    str     x3, [sp, #40]
-    ldr     x3, [x20, #48]
+    rev     x4, x4
+    stp     x3, x4, [sp, #80]
+    ldp     x3, x4, [x20, #96]
     rev     x3, x3
-    str     x3, [sp, #48]
-    ldr     x3, [x20, #56]
+    rev     x4, x4
+    stp     x3, x4, [sp, #96]
+    ldp     x3, x4, [x20, #112]
     rev     x3, x3
-    str     x3, [sp, #56]
-    ldr     x3, [x20, #64]
-    rev     x3, x3
-    str     x3, [sp, #64]
-    ldr     x3, [x20, #72]
-    rev     x3, x3
-    str     x3, [sp, #72]
-    ldr     x3, [x20, #80]
-    rev     x3, x3
-    str     x3, [sp, #80]
-    ldr     x3, [x20, #88]
-    rev     x3, x3
-    str     x3, [sp, #88]
-    ldr     x3, [x20, #96]
-    rev     x3, x3
-    str     x3, [sp, #96]
-    ldr     x3, [x20, #104]
-    rev     x3, x3
-    str     x3, [sp, #104]
-    ldr     x3, [x20, #112]
-    rev     x3, x3
-    str     x3, [sp, #112]
-    ldr     x3, [x20, #120]
-    rev     x3, x3
-    str     x3, [sp, #120]
+    rev     x4, x4
+    stp     x3, x4, [sp, #112]
     ldp     x10, x11, [x19]
     ldp     x12, x13, [x19, #16]
     ldp     x14, x15, [x19, #32]
@@ -111,2902 +95,2682 @@ cl_sha512_blocks_arm:
     stp     x14, x15, [sp, #160]
     stp     x16, x17, [sp, #176]
 
-    ldr     x4, [sp, #0]
+    ldr     x7, [sp, #0]
     /* round 0 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #0]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #0]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
-    ldr     x4, [sp, #8]
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
+    ldr     x7, [sp, #8]
     /* round 1 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #8]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #8]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
-    ldr     x4, [sp, #16]
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
+    ldr     x7, [sp, #16]
     /* round 2 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #16]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #16]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
-    ldr     x4, [sp, #24]
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
+    ldr     x7, [sp, #24]
     /* round 3 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #24]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #24]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
-    ldr     x4, [sp, #32]
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
+    ldr     x7, [sp, #32]
     /* round 4 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #32]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #32]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
-    ldr     x4, [sp, #40]
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
+    ldr     x7, [sp, #40]
     /* round 5 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #40]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #40]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
-    ldr     x4, [sp, #48]
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
+    ldr     x7, [sp, #48]
     /* round 6 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #48]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #48]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
-    ldr     x4, [sp, #56]
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
+    ldr     x7, [sp, #56]
     /* round 7 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #56]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #56]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
-    ldr     x4, [sp, #64]
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
+    ldr     x7, [sp, #64]
     /* round 8 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #64]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #64]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
-    ldr     x4, [sp, #72]
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
+    ldr     x7, [sp, #72]
     /* round 9 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #72]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #72]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
-    ldr     x4, [sp, #80]
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
+    ldr     x7, [sp, #80]
     /* round 10 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #80]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #80]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
-    ldr     x4, [sp, #88]
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
+    ldr     x7, [sp, #88]
     /* round 11 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #88]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #88]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
-    ldr     x4, [sp, #96]
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
+    ldr     x7, [sp, #96]
     /* round 12 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #96]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #96]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
-    ldr     x4, [sp, #104]
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
+    ldr     x7, [sp, #104]
     /* round 13 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #104]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #104]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
-    ldr     x4, [sp, #112]
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
+    ldr     x7, [sp, #112]
     /* round 14 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #112]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #112]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
-    ldr     x4, [sp, #120]
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
+    ldr     x7, [sp, #120]
     /* round 15 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #120]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #120]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[16] */
-    ldr     x3, [sp, #112]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #8]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #0]
+    ldr     x4, [sp, #112]
     ldr     x3, [sp, #72]
-    ldr     x5, [sp, #0]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #0]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #0]
     /* round 16 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #128]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #128]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[17] */
-    ldr     x3, [sp, #120]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #16]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #8]
+    ldr     x4, [sp, #120]
     ldr     x3, [sp, #80]
-    ldr     x5, [sp, #8]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #8]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #8]
     /* round 17 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #136]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #136]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[18] */
-    ldr     x3, [sp, #0]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #24]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #16]
+    ldr     x4, [sp, #0]
     ldr     x3, [sp, #88]
-    ldr     x5, [sp, #16]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #16]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #16]
     /* round 18 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #144]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #144]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[19] */
-    ldr     x3, [sp, #8]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #32]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #24]
+    ldr     x4, [sp, #8]
     ldr     x3, [sp, #96]
-    ldr     x5, [sp, #24]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #24]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #24]
     /* round 19 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #152]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #152]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[20] */
-    ldr     x3, [sp, #16]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #40]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #32]
+    ldr     x4, [sp, #16]
     ldr     x3, [sp, #104]
-    ldr     x5, [sp, #32]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #32]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #32]
     /* round 20 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #160]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #160]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[21] */
-    ldr     x3, [sp, #24]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #48]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #40]
+    ldr     x4, [sp, #24]
     ldr     x3, [sp, #112]
-    ldr     x5, [sp, #40]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #40]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #40]
     /* round 21 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #168]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #168]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[22] */
-    ldr     x3, [sp, #32]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #56]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #48]
+    ldr     x4, [sp, #32]
     ldr     x3, [sp, #120]
-    ldr     x5, [sp, #48]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #48]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #48]
     /* round 22 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #176]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #176]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[23] */
-    ldr     x3, [sp, #40]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #64]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #56]
+    ldr     x4, [sp, #40]
     ldr     x3, [sp, #0]
-    ldr     x5, [sp, #56]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #56]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #56]
     /* round 23 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #184]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #184]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[24] */
-    ldr     x3, [sp, #48]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #72]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #64]
+    ldr     x4, [sp, #48]
     ldr     x3, [sp, #8]
-    ldr     x5, [sp, #64]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #64]
     /* round 24 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #192]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #192]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[25] */
-    ldr     x3, [sp, #56]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #80]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #72]
+    ldr     x4, [sp, #56]
     ldr     x3, [sp, #16]
-    ldr     x5, [sp, #72]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #72]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #72]
     /* round 25 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #200]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #200]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[26] */
-    ldr     x3, [sp, #64]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #88]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #80]
+    ldr     x4, [sp, #64]
     ldr     x3, [sp, #24]
-    ldr     x5, [sp, #80]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #80]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #80]
     /* round 26 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #208]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #208]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[27] */
-    ldr     x3, [sp, #72]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #96]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #88]
+    ldr     x4, [sp, #72]
     ldr     x3, [sp, #32]
-    ldr     x5, [sp, #88]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #88]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #88]
     /* round 27 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #216]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #216]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[28] */
-    ldr     x3, [sp, #80]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #104]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #96]
+    ldr     x4, [sp, #80]
     ldr     x3, [sp, #40]
-    ldr     x5, [sp, #96]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #96]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #96]
     /* round 28 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #224]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #224]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[29] */
-    ldr     x3, [sp, #88]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #112]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #104]
+    ldr     x4, [sp, #88]
     ldr     x3, [sp, #48]
-    ldr     x5, [sp, #104]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #104]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #104]
     /* round 29 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #232]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #232]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[30] */
-    ldr     x3, [sp, #96]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #120]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #112]
+    ldr     x4, [sp, #96]
     ldr     x3, [sp, #56]
-    ldr     x5, [sp, #112]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #112]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #112]
     /* round 30 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #240]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #240]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[31] */
-    ldr     x3, [sp, #104]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #0]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
-    ldr     x3, [sp, #64]
     ldr     x5, [sp, #120]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #120]
+    ldr     x6, [sp, #0]
+    ldr     x4, [sp, #104]
+    ldr     x3, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #120]
     /* round 31 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #248]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #248]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[32] */
-    ldr     x3, [sp, #112]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #8]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #0]
+    ldr     x4, [sp, #112]
     ldr     x3, [sp, #72]
-    ldr     x5, [sp, #0]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #0]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #0]
     /* round 32 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #256]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #256]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[33] */
-    ldr     x3, [sp, #120]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #16]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #8]
+    ldr     x4, [sp, #120]
     ldr     x3, [sp, #80]
-    ldr     x5, [sp, #8]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #8]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #8]
     /* round 33 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #264]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #264]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[34] */
-    ldr     x3, [sp, #0]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #24]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #16]
+    ldr     x4, [sp, #0]
     ldr     x3, [sp, #88]
-    ldr     x5, [sp, #16]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #16]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #16]
     /* round 34 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #272]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #272]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[35] */
-    ldr     x3, [sp, #8]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #32]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #24]
+    ldr     x4, [sp, #8]
     ldr     x3, [sp, #96]
-    ldr     x5, [sp, #24]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #24]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #24]
     /* round 35 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #280]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #280]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[36] */
-    ldr     x3, [sp, #16]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #40]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #32]
+    ldr     x4, [sp, #16]
     ldr     x3, [sp, #104]
-    ldr     x5, [sp, #32]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #32]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #32]
     /* round 36 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #288]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #288]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[37] */
-    ldr     x3, [sp, #24]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #48]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #40]
+    ldr     x4, [sp, #24]
     ldr     x3, [sp, #112]
-    ldr     x5, [sp, #40]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #40]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #40]
     /* round 37 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #296]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #296]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[38] */
-    ldr     x3, [sp, #32]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #56]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #48]
+    ldr     x4, [sp, #32]
     ldr     x3, [sp, #120]
-    ldr     x5, [sp, #48]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #48]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #48]
     /* round 38 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #304]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #304]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[39] */
-    ldr     x3, [sp, #40]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #64]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #56]
+    ldr     x4, [sp, #40]
     ldr     x3, [sp, #0]
-    ldr     x5, [sp, #56]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #56]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #56]
     /* round 39 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #312]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #312]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[40] */
-    ldr     x3, [sp, #48]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #72]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #64]
+    ldr     x4, [sp, #48]
     ldr     x3, [sp, #8]
-    ldr     x5, [sp, #64]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #64]
     /* round 40 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #320]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #320]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[41] */
-    ldr     x3, [sp, #56]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #80]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #72]
+    ldr     x4, [sp, #56]
     ldr     x3, [sp, #16]
-    ldr     x5, [sp, #72]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #72]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #72]
     /* round 41 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #328]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #328]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[42] */
-    ldr     x3, [sp, #64]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #88]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #80]
+    ldr     x4, [sp, #64]
     ldr     x3, [sp, #24]
-    ldr     x5, [sp, #80]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #80]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #80]
     /* round 42 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #336]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #336]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[43] */
-    ldr     x3, [sp, #72]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #96]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #88]
+    ldr     x4, [sp, #72]
     ldr     x3, [sp, #32]
-    ldr     x5, [sp, #88]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #88]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #88]
     /* round 43 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #344]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #344]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[44] */
-    ldr     x3, [sp, #80]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #104]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #96]
+    ldr     x4, [sp, #80]
     ldr     x3, [sp, #40]
-    ldr     x5, [sp, #96]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #96]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #96]
     /* round 44 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #352]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #352]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[45] */
-    ldr     x3, [sp, #88]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #112]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #104]
+    ldr     x4, [sp, #88]
     ldr     x3, [sp, #48]
-    ldr     x5, [sp, #104]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #104]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #104]
     /* round 45 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #360]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #360]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[46] */
-    ldr     x3, [sp, #96]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #120]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #112]
+    ldr     x4, [sp, #96]
     ldr     x3, [sp, #56]
-    ldr     x5, [sp, #112]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #112]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #112]
     /* round 46 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #368]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #368]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[47] */
-    ldr     x3, [sp, #104]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #0]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
-    ldr     x3, [sp, #64]
     ldr     x5, [sp, #120]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #120]
+    ldr     x6, [sp, #0]
+    ldr     x4, [sp, #104]
+    ldr     x3, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #120]
     /* round 47 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #376]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #376]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[48] */
-    ldr     x3, [sp, #112]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #8]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #0]
+    ldr     x4, [sp, #112]
     ldr     x3, [sp, #72]
-    ldr     x5, [sp, #0]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #0]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #0]
     /* round 48 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #384]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #384]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[49] */
-    ldr     x3, [sp, #120]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #16]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #8]
+    ldr     x4, [sp, #120]
     ldr     x3, [sp, #80]
-    ldr     x5, [sp, #8]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #8]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #8]
     /* round 49 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #392]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #392]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[50] */
-    ldr     x3, [sp, #0]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #24]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #16]
+    ldr     x4, [sp, #0]
     ldr     x3, [sp, #88]
-    ldr     x5, [sp, #16]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #16]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #16]
     /* round 50 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #400]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #400]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[51] */
-    ldr     x3, [sp, #8]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #32]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #24]
+    ldr     x4, [sp, #8]
     ldr     x3, [sp, #96]
-    ldr     x5, [sp, #24]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #24]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #24]
     /* round 51 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #408]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #408]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[52] */
-    ldr     x3, [sp, #16]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #40]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #32]
+    ldr     x4, [sp, #16]
     ldr     x3, [sp, #104]
-    ldr     x5, [sp, #32]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #32]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #32]
     /* round 52 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #416]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #416]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[53] */
-    ldr     x3, [sp, #24]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #48]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #40]
+    ldr     x4, [sp, #24]
     ldr     x3, [sp, #112]
-    ldr     x5, [sp, #40]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #40]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #40]
     /* round 53 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #424]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #424]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[54] */
-    ldr     x3, [sp, #32]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #56]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #48]
+    ldr     x4, [sp, #32]
     ldr     x3, [sp, #120]
-    ldr     x5, [sp, #48]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #48]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #48]
     /* round 54 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #432]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #432]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[55] */
-    ldr     x3, [sp, #40]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #64]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #56]
+    ldr     x4, [sp, #40]
     ldr     x3, [sp, #0]
-    ldr     x5, [sp, #56]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #56]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #56]
     /* round 55 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #440]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #440]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[56] */
-    ldr     x3, [sp, #48]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #72]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #64]
+    ldr     x4, [sp, #48]
     ldr     x3, [sp, #8]
-    ldr     x5, [sp, #64]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #64]
     /* round 56 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #448]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #448]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[57] */
-    ldr     x3, [sp, #56]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #80]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #72]
+    ldr     x4, [sp, #56]
     ldr     x3, [sp, #16]
-    ldr     x5, [sp, #72]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #72]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #72]
     /* round 57 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #456]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #456]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[58] */
-    ldr     x3, [sp, #64]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #88]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #80]
+    ldr     x4, [sp, #64]
     ldr     x3, [sp, #24]
-    ldr     x5, [sp, #80]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #80]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #80]
     /* round 58 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #464]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #464]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[59] */
-    ldr     x3, [sp, #72]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #96]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #88]
+    ldr     x4, [sp, #72]
     ldr     x3, [sp, #32]
-    ldr     x5, [sp, #88]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #88]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #88]
     /* round 59 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #472]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #472]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[60] */
-    ldr     x3, [sp, #80]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #104]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #96]
+    ldr     x4, [sp, #80]
     ldr     x3, [sp, #40]
-    ldr     x5, [sp, #96]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #96]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #96]
     /* round 60 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #480]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #480]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[61] */
-    ldr     x3, [sp, #88]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #112]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #104]
+    ldr     x4, [sp, #88]
     ldr     x3, [sp, #48]
-    ldr     x5, [sp, #104]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #104]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #104]
     /* round 61 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #488]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #488]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[62] */
-    ldr     x3, [sp, #96]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #120]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #112]
+    ldr     x4, [sp, #96]
     ldr     x3, [sp, #56]
-    ldr     x5, [sp, #112]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #112]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #112]
     /* round 62 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #496]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #496]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[63] */
-    ldr     x3, [sp, #104]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #0]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
-    ldr     x3, [sp, #64]
     ldr     x5, [sp, #120]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #120]
+    ldr     x6, [sp, #0]
+    ldr     x4, [sp, #104]
+    ldr     x3, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #120]
     /* round 63 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #504]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #504]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[64] */
-    ldr     x3, [sp, #112]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #8]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #0]
+    ldr     x4, [sp, #112]
     ldr     x3, [sp, #72]
-    ldr     x5, [sp, #0]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #0]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #0]
     /* round 64 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #512]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #512]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[65] */
-    ldr     x3, [sp, #120]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #16]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #8]
+    ldr     x4, [sp, #120]
     ldr     x3, [sp, #80]
-    ldr     x5, [sp, #8]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #8]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #8]
     /* round 65 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #520]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #520]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[66] */
-    ldr     x3, [sp, #0]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #24]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #16]
+    ldr     x4, [sp, #0]
     ldr     x3, [sp, #88]
-    ldr     x5, [sp, #16]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #16]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #16]
     /* round 66 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #528]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #528]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[67] */
-    ldr     x3, [sp, #8]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #32]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #24]
+    ldr     x4, [sp, #8]
     ldr     x3, [sp, #96]
-    ldr     x5, [sp, #24]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #24]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #24]
     /* round 67 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #536]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #536]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[68] */
-    ldr     x3, [sp, #16]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #40]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #32]
+    ldr     x4, [sp, #16]
     ldr     x3, [sp, #104]
-    ldr     x5, [sp, #32]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #32]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #32]
     /* round 68 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #544]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #544]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[69] */
-    ldr     x3, [sp, #24]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #48]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #40]
+    ldr     x4, [sp, #24]
     ldr     x3, [sp, #112]
-    ldr     x5, [sp, #40]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #40]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #40]
     /* round 69 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #552]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #552]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[70] */
-    ldr     x3, [sp, #32]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #56]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #48]
+    ldr     x4, [sp, #32]
     ldr     x3, [sp, #120]
-    ldr     x5, [sp, #48]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #48]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #48]
     /* round 70 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #560]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #560]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[71] */
-    ldr     x3, [sp, #40]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #64]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #56]
+    ldr     x4, [sp, #40]
     ldr     x3, [sp, #0]
-    ldr     x5, [sp, #56]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #56]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #56]
     /* round 71 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #568]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #568]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     /* schedule W[72] */
-    ldr     x3, [sp, #48]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #72]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #64]
+    ldr     x4, [sp, #48]
     ldr     x3, [sp, #8]
-    ldr     x5, [sp, #64]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #64]
     /* round 72 */
     ror     x3, x14, #14
-    eor     x3, x3, x14, ror #18
-    eor     x3, x3, x14, ror #41
-    bic     x5, x16, x14
-    and     x6, x14, x15
-    eor     x5, x5, x6
-    ldr     x6, [x23, #576]
-    add     x3, x3, x17
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x10, #28
+    eor     x3, x3, x14, ror #18
+    bic     x8, x16, x14
     eor     x5, x5, x10, ror #34
+    and     x6, x14, x15
+    eor     x3, x3, x14, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x10, ror #39
+    ldr     x6, [x23, #576]
+    add     x17, x17, x3
+    add     x17, x17, x8
+    add     x17, x17, x6
+    add     x17, x17, x7
+    add     x13, x13, x17
+    eor     x8, x10, x11
+    and     x8, x8, x12
     and     x6, x10, x11
-    and     x7, x10, x12
-    and     x8, x11, x12
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x13, x13, x3
-    add     x3, x3, x5
-    mov     x17, x3
+    eor     x8, x8, x6
+    add     x17, x17, x5
+    add     x17, x17, x8
     /* schedule W[73] */
-    ldr     x3, [sp, #56]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #80]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #72]
+    ldr     x4, [sp, #56]
     ldr     x3, [sp, #16]
-    ldr     x5, [sp, #72]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #72]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #72]
     /* round 73 */
     ror     x3, x13, #14
-    eor     x3, x3, x13, ror #18
-    eor     x3, x3, x13, ror #41
-    bic     x5, x15, x13
-    and     x6, x13, x14
-    eor     x5, x5, x6
-    ldr     x6, [x23, #584]
-    add     x3, x3, x16
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x17, #28
+    eor     x3, x3, x13, ror #18
+    bic     x8, x15, x13
     eor     x5, x5, x17, ror #34
+    and     x6, x13, x14
+    eor     x3, x3, x13, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x17, ror #39
+    ldr     x6, [x23, #584]
+    add     x16, x16, x3
+    add     x16, x16, x8
+    add     x16, x16, x6
+    add     x16, x16, x7
+    add     x12, x12, x16
+    eor     x8, x17, x10
+    and     x8, x8, x11
     and     x6, x17, x10
-    and     x7, x17, x11
-    and     x8, x10, x11
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x12, x12, x3
-    add     x3, x3, x5
-    mov     x16, x3
+    eor     x8, x8, x6
+    add     x16, x16, x5
+    add     x16, x16, x8
     /* schedule W[74] */
-    ldr     x3, [sp, #64]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #88]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #80]
+    ldr     x4, [sp, #64]
     ldr     x3, [sp, #24]
-    ldr     x5, [sp, #80]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #80]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #80]
     /* round 74 */
     ror     x3, x12, #14
-    eor     x3, x3, x12, ror #18
-    eor     x3, x3, x12, ror #41
-    bic     x5, x14, x12
-    and     x6, x12, x13
-    eor     x5, x5, x6
-    ldr     x6, [x23, #592]
-    add     x3, x3, x15
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x16, #28
+    eor     x3, x3, x12, ror #18
+    bic     x8, x14, x12
     eor     x5, x5, x16, ror #34
+    and     x6, x12, x13
+    eor     x3, x3, x12, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x16, ror #39
+    ldr     x6, [x23, #592]
+    add     x15, x15, x3
+    add     x15, x15, x8
+    add     x15, x15, x6
+    add     x15, x15, x7
+    add     x11, x11, x15
+    eor     x8, x16, x17
+    and     x8, x8, x10
     and     x6, x16, x17
-    and     x7, x16, x10
-    and     x8, x17, x10
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x11, x11, x3
-    add     x3, x3, x5
-    mov     x15, x3
+    eor     x8, x8, x6
+    add     x15, x15, x5
+    add     x15, x15, x8
     /* schedule W[75] */
-    ldr     x3, [sp, #72]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #96]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #88]
+    ldr     x4, [sp, #72]
     ldr     x3, [sp, #32]
-    ldr     x5, [sp, #88]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #88]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #88]
     /* round 75 */
     ror     x3, x11, #14
-    eor     x3, x3, x11, ror #18
-    eor     x3, x3, x11, ror #41
-    bic     x5, x13, x11
-    and     x6, x11, x12
-    eor     x5, x5, x6
-    ldr     x6, [x23, #600]
-    add     x3, x3, x14
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x15, #28
+    eor     x3, x3, x11, ror #18
+    bic     x8, x13, x11
     eor     x5, x5, x15, ror #34
+    and     x6, x11, x12
+    eor     x3, x3, x11, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x15, ror #39
+    ldr     x6, [x23, #600]
+    add     x14, x14, x3
+    add     x14, x14, x8
+    add     x14, x14, x6
+    add     x14, x14, x7
+    add     x10, x10, x14
+    eor     x8, x15, x16
+    and     x8, x8, x17
     and     x6, x15, x16
-    and     x7, x15, x17
-    and     x8, x16, x17
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x10, x10, x3
-    add     x3, x3, x5
-    mov     x14, x3
+    eor     x8, x8, x6
+    add     x14, x14, x5
+    add     x14, x14, x8
     /* schedule W[76] */
-    ldr     x3, [sp, #80]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #104]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #96]
+    ldr     x4, [sp, #80]
     ldr     x3, [sp, #40]
-    ldr     x5, [sp, #96]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #96]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #96]
     /* round 76 */
     ror     x3, x10, #14
-    eor     x3, x3, x10, ror #18
-    eor     x3, x3, x10, ror #41
-    bic     x5, x12, x10
-    and     x6, x10, x11
-    eor     x5, x5, x6
-    ldr     x6, [x23, #608]
-    add     x3, x3, x13
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x14, #28
+    eor     x3, x3, x10, ror #18
+    bic     x8, x12, x10
     eor     x5, x5, x14, ror #34
+    and     x6, x10, x11
+    eor     x3, x3, x10, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x14, ror #39
+    ldr     x6, [x23, #608]
+    add     x13, x13, x3
+    add     x13, x13, x8
+    add     x13, x13, x6
+    add     x13, x13, x7
+    add     x17, x17, x13
+    eor     x8, x14, x15
+    and     x8, x8, x16
     and     x6, x14, x15
-    and     x7, x14, x16
-    and     x8, x15, x16
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x17, x17, x3
-    add     x3, x3, x5
-    mov     x13, x3
+    eor     x8, x8, x6
+    add     x13, x13, x5
+    add     x13, x13, x8
     /* schedule W[77] */
-    ldr     x3, [sp, #88]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #112]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #104]
+    ldr     x4, [sp, #88]
     ldr     x3, [sp, #48]
-    ldr     x5, [sp, #104]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #104]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #104]
     /* round 77 */
     ror     x3, x17, #14
-    eor     x3, x3, x17, ror #18
-    eor     x3, x3, x17, ror #41
-    bic     x5, x11, x17
-    and     x6, x17, x10
-    eor     x5, x5, x6
-    ldr     x6, [x23, #616]
-    add     x3, x3, x12
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x13, #28
+    eor     x3, x3, x17, ror #18
+    bic     x8, x11, x17
     eor     x5, x5, x13, ror #34
+    and     x6, x17, x10
+    eor     x3, x3, x17, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x13, ror #39
+    ldr     x6, [x23, #616]
+    add     x12, x12, x3
+    add     x12, x12, x8
+    add     x12, x12, x6
+    add     x12, x12, x7
+    add     x16, x16, x12
+    eor     x8, x13, x14
+    and     x8, x8, x15
     and     x6, x13, x14
-    and     x7, x13, x15
-    and     x8, x14, x15
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x16, x16, x3
-    add     x3, x3, x5
-    mov     x12, x3
+    eor     x8, x8, x6
+    add     x12, x12, x5
+    add     x12, x12, x8
     /* schedule W[78] */
-    ldr     x3, [sp, #96]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #120]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
+    ldp     x5, x6, [sp, #112]
+    ldr     x4, [sp, #96]
     ldr     x3, [sp, #56]
-    ldr     x5, [sp, #112]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #112]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #112]
     /* round 78 */
     ror     x3, x16, #14
-    eor     x3, x3, x16, ror #18
-    eor     x3, x3, x16, ror #41
-    bic     x5, x10, x16
-    and     x6, x16, x17
-    eor     x5, x5, x6
-    ldr     x6, [x23, #624]
-    add     x3, x3, x11
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x12, #28
+    eor     x3, x3, x16, ror #18
+    bic     x8, x10, x16
     eor     x5, x5, x12, ror #34
+    and     x6, x16, x17
+    eor     x3, x3, x16, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x12, ror #39
+    ldr     x6, [x23, #624]
+    add     x11, x11, x3
+    add     x11, x11, x8
+    add     x11, x11, x6
+    add     x11, x11, x7
+    add     x15, x15, x11
+    eor     x8, x12, x13
+    and     x8, x8, x14
     and     x6, x12, x13
-    and     x7, x12, x14
-    and     x8, x13, x14
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x15, x15, x3
-    add     x3, x3, x5
-    mov     x11, x3
+    eor     x8, x8, x6
+    add     x11, x11, x5
+    add     x11, x11, x8
     /* schedule W[79] */
-    ldr     x3, [sp, #104]
-    ror     x4, x3, #19
-    eor     x4, x4, x3, ror #61
-    eor     x4, x4, x3, lsr #6
-    ldr     x5, [sp, #0]
-    ror     x6, x5, #1
-    eor     x6, x6, x5, ror #8
-    eor     x6, x6, x5, lsr #7
-    ldr     x3, [sp, #64]
     ldr     x5, [sp, #120]
-    add     x4, x4, x3
-    add     x6, x6, x5
-    add     x4, x4, x6
-    str     x4, [sp, #120]
+    ldr     x6, [sp, #0]
+    ldr     x4, [sp, #104]
+    ldr     x3, [sp, #64]
+    ror     x8, x4, #19
+    ror     x7, x6, #1
+    eor     x8, x8, x4, ror #61
+    eor     x7, x7, x6, ror #8
+    eor     x8, x8, x4, lsr #6
+    eor     x7, x7, x6, lsr #7
+    add     x5, x5, x3
+    add     x5, x5, x7
+    add     x7, x5, x8
+    str     x7, [sp, #120]
     /* round 79 */
     ror     x3, x15, #14
-    eor     x3, x3, x15, ror #18
-    eor     x3, x3, x15, ror #41
-    bic     x5, x17, x15
-    and     x6, x15, x16
-    eor     x5, x5, x6
-    ldr     x6, [x23, #632]
-    add     x3, x3, x10
-    add     x3, x3, x5
-    add     x3, x3, x6
-    add     x3, x3, x4
     ror     x5, x11, #28
+    eor     x3, x3, x15, ror #18
+    bic     x8, x17, x15
     eor     x5, x5, x11, ror #34
+    and     x6, x15, x16
+    eor     x3, x3, x15, ror #41
+    eor     x8, x8, x6
     eor     x5, x5, x11, ror #39
+    ldr     x6, [x23, #632]
+    add     x10, x10, x3
+    add     x10, x10, x8
+    add     x10, x10, x6
+    add     x10, x10, x7
+    add     x14, x14, x10
+    eor     x8, x11, x12
+    and     x8, x8, x13
     and     x6, x11, x12
-    and     x7, x11, x13
-    and     x8, x12, x13
-    eor     x6, x6, x7
-    eor     x6, x6, x8
-    add     x5, x5, x6
-    add     x14, x14, x3
-    add     x3, x3, x5
-    mov     x10, x3
+    eor     x8, x8, x6
+    add     x10, x10, x5
+    add     x10, x10, x8
     ldp     x3, x4, [sp, #128]
     ldp     x5, x6, [sp, #144]
     ldp     x7, x8, [sp, #160]
