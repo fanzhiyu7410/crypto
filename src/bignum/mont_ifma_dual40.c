@@ -100,13 +100,15 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
     const __m512i A22 = _mm512_loadu_si512((const void *)(a2 + 16));
     const __m512i A23 = _mm512_loadu_si512((const void *)(a2 + 24));
     const __m512i A24 = _mm512_loadu_si512((const void *)(a2 + 32));
-    /* 低 24 肢 M 常驻，高 16 肢按轮加载 → 少 6 次/轮 内存读 */
+    /* 低 32 肢 M 常驻，高 8 肢按轮加载（多驻 2×ZMM，少 2 次/轮读） */
     const __m512i M10c = _mm512_loadu_si512((const void *)m1);
     const __m512i M11c = _mm512_loadu_si512((const void *)(m1 + 8));
     const __m512i M12c = _mm512_loadu_si512((const void *)(m1 + 16));
+    const __m512i M13c = _mm512_loadu_si512((const void *)(m1 + 24));
     const __m512i M20c = _mm512_loadu_si512((const void *)m2);
     const __m512i M21c = _mm512_loadu_si512((const void *)(m2 + 8));
     const __m512i M22c = _mm512_loadu_si512((const void *)(m2 + 16));
+    const __m512i M23c = _mm512_loadu_si512((const void *)(m2 + 24));
     __m512i T10 = zero, T11 = zero, T12 = zero, T13 = zero, T14 = zero,
             T15 = zero;
     __m512i T20 = zero, T21 = zero, T22 = zero, T23 = zero, T24 = zero,
@@ -122,7 +124,7 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
         __m512i bv2 = _mm512_set1_epi64((long long)b2[i]);
         __m512i H10, H11, H12, H13, H14;
         __m512i H20, H21, H22, H23, H24;
-        __m512i M13, M14, M23, M24;
+        __m512i M14, M24;
         __m512i S10, S11, S12, S13, S14, S15;
         __m512i S20, S21, S22, S23, S24, S25;
         __m512i uv1, uv2;
@@ -196,31 +198,29 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
             low2 = (uint64_t)_mm_cvtsi128_si64(_mm512_castsi512_si128(T20));
         }
 
-        M13 = _mm512_loadu_si512((const void *)(m1 + 24));
         M14 = _mm512_loadu_si512((const void *)(m1 + 32));
-        M23 = _mm512_loadu_si512((const void *)(m2 + 24));
         M24 = _mm512_loadu_si512((const void *)(m2 + 32));
 
         T10 = _mm512_madd52lo_epu64(T10, M10c, uv1);
         T11 = _mm512_madd52lo_epu64(T11, M11c, uv1);
         T12 = _mm512_madd52lo_epu64(T12, M12c, uv1);
-        T13 = _mm512_madd52lo_epu64(T13, M13, uv1);
+        T13 = _mm512_madd52lo_epu64(T13, M13c, uv1);
         T14 = _mm512_madd52lo_epu64(T14, M14, uv1);
         H10 = _mm512_madd52hi_epu64(H10, M10c, uv1);
         H11 = _mm512_madd52hi_epu64(H11, M11c, uv1);
         H12 = _mm512_madd52hi_epu64(H12, M12c, uv1);
-        H13 = _mm512_madd52hi_epu64(H13, M13, uv1);
+        H13 = _mm512_madd52hi_epu64(H13, M13c, uv1);
         H14 = _mm512_madd52hi_epu64(H14, M14, uv1);
 
         T20 = _mm512_madd52lo_epu64(T20, M20c, uv2);
         T21 = _mm512_madd52lo_epu64(T21, M21c, uv2);
         T22 = _mm512_madd52lo_epu64(T22, M22c, uv2);
-        T23 = _mm512_madd52lo_epu64(T23, M23, uv2);
+        T23 = _mm512_madd52lo_epu64(T23, M23c, uv2);
         T24 = _mm512_madd52lo_epu64(T24, M24, uv2);
         H20 = _mm512_madd52hi_epu64(H20, M20c, uv2);
         H21 = _mm512_madd52hi_epu64(H21, M21c, uv2);
         H22 = _mm512_madd52hi_epu64(H22, M22c, uv2);
-        H23 = _mm512_madd52hi_epu64(H23, M23, uv2);
+        H23 = _mm512_madd52hi_epu64(H23, M23c, uv2);
         H24 = _mm512_madd52hi_epu64(H24, M24, uv2);
 
         q1 = (low1 + um1) >> 52;
@@ -270,8 +270,7 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
         }
     }
 
-    memset(t1b, 0, sizeof(t1b));
-    memset(t2b, 0, sizeof(t2b));
+    /* T10..T15 已覆盖 reduce 所需 42 肢；无需先 memset */
     _mm512_storeu_si512((void *)t1b, T10);
     _mm512_storeu_si512((void *)(t1b + 8), T11);
     _mm512_storeu_si512((void *)(t1b + 16), T12);
