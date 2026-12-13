@@ -56,9 +56,18 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
                         const uint64_t *m1, uint64_t n01, uint64_t *r2,
                         const uint64_t *a2, const uint64_t *b2,
                         const uint64_t *m2, uint64_t n02, int almost);
+void cl_ifma_sqr52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *m1,
+                        uint64_t n01, uint64_t *r2, const uint64_t *a2,
+                        const uint64_t *m2, uint64_t n02, int almost);
+void cl_ifma_sqr52x2_40_times(uint64_t *a1, const uint64_t *m1, uint64_t n01,
+                              uint64_t *a2, const uint64_t *m2, uint64_t n02,
+                              int times, int almost);
 void cl_ifma_sqr52x2_n(uint64_t *r1, const uint64_t *a1, const uint64_t *m1,
                        uint64_t n01, uint64_t *r2, const uint64_t *a2,
                        const uint64_t *m2, uint64_t n02, int n52, int almost);
+void cl_ifma_sqr52x2_n_times(uint64_t *a1, const uint64_t *m1, uint64_t n01,
+                             uint64_t *a2, const uint64_t *m2, uint64_t n02,
+                             int n52, int times, int almost);
 
 /* 标量 CIOS 参考（差分 / 无 IFMA） */
 void cl_ifma_mul52_c_n(uint64_t *r, const uint64_t *a, const uint64_t *b,

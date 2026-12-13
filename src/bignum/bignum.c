@@ -1358,8 +1358,8 @@ int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
     extra = 52 * n52 - 64 * n64;
     if (extra < 0)
         return CryptoErrInternal;
-    /* 20/40：WIN=5；30：WIN=6 */
-    WIN = (n52 == 30) ? 6 : 5;
+    /* 20：WIN=5；30/40：WIN=6（40 表项仍适于 L1） */
+    WIN = (n52 >= 30) ? 6 : 5;
     limb_bytes = sizeof(uint64_t) * (size_t)n52;
 
     n0p = cl_ifma_n0_52(ctxp->n0inv64);
@@ -1418,10 +1418,9 @@ int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
         lo = i - WIN + 1;
         if (lo < 0)
             lo = 0;
-        if (i != bits - 1) {
-            for (w = lo; w <= i; w++)
-                cl_ifma_sqr52x2_n(ap, ap, mp, n0p, aq, aq, mq, n0q, n52, 1);
-        }
+        if (i != bits - 1)
+            cl_ifma_sqr52x2_n_times(ap, mp, n0p, aq, mq, n0q, n52, i - lo + 1,
+                                    1);
         for (w = i; w >= lo; w--) {
             dp = (dp << 1) | bn_get_bit(ep, w);
             dq = (dq << 1) | bn_get_bit(eq, w);

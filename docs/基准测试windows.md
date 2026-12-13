@@ -8,15 +8,15 @@
 
 | 项 | 值 |
 | --- | --- |
-| 日期 | 2026-12-12 |
+| 日期 | 2026-12-13（RSA sign 同日专用成对复测；其余仍为 12-12 全套成对） |
 | OpenSSL | 3.5.9（`bench_openssl`） |
 | cryptolib | 0.3.0 **Release**（`bench_hw`） |
-| 口径 | **bulk=64 MiB，min_sec=3.0**（同次成对；非对称同 min_sec） |
+| 口径 | **bulk=64 MiB，min_sec=3.0**（同次成对；非对称同 min_sec；RSA sign 另见专用成对） |
 | CPU | Intel i7-11700（Rocket Lake，AVX-512 + VAES + VPCLMUL + GFNI） |
 | CPU 特征 | AES-NI / SHA-NI / PCLMUL / VAES / AVX512 / VPCLMUL / BMI2 / ADX / IFMA / GFNI |
 | OS | Windows 10（win32 10.0.26300） |
 | 原始输出 | `build/bench_openssl_out.txt`、`build/bench_out.txt` |
-| cryptolib 加速要点 | AES VAES ECB/CTR、VAES+VPCLMUL GCM；SHA-512/384 BMI2+AVX512VL 四车道调度与 T2 流水；SHA3 AVX2 Keccak-f[1600]；SM3 BMI2；SM4 GFNI；RSA IFMA 双流 20/30/40；P-256/SM2/P-384 紧凑域；Ed25519 comb；X25519 fe64 |
+| cryptolib 加速要点 | AES VAES ECB/CTR、VAES+VPCLMUL GCM；SHA-512/384 BMI2+AVX512VL 四车道调度与 T2 流水；SHA3 AVX2 Keccak-f[1600]；SM3 BMI2；SM4 GFNI；RSA IFMA 双流 20/30/40（CRT：20→WIN5，30/40→WIN6）；P-256/SM2/P-384 紧凑域；Ed25519 comb；X25519 fe64 |
 
 ## 对照方法
 
@@ -74,9 +74,9 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | keygen | sign / agree | verify |
 | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 16.2 | sign **3861.3** | **54497.5** |
-| RSA-3072 PKCS1v15 | 8.4 | sign **1406.0** | **28365.9** |
-| RSA-4096 PKCS1v15 | 5.4 | sign **697.4** | **17164.0** |
+| RSA-2048 PKCS1v15 | 25.1 | sign **3798.6** | **54497.5** |
+| RSA-3072 PKCS1v15 | 4.7 | sign **1314.7** | **28365.9** |
+| RSA-4096 PKCS1v15 | 1.3 | sign **673.6** | **17164.0** |
 | ECDSA P-256 | 5882.4 | sign **42604.6** | **16493.8** |
 | ECDSA P-384 | 1283.7 | sign **1237.1** | **1481.4** |
 | SM2 sign | 2816.9 | sign **2867.2** | **3179.6** |
@@ -116,9 +116,9 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | keygen | sign / agree | verify |
 | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 11.0 | sign **3917.1** | **77740.9** |
-| RSA-3072 PKCS1v15 | 6.7 | sign **1522.6** | **33795.4** |
-| RSA-4096 PKCS1v15 | 4.6 | sign **693.7** | **28722.2** |
+| RSA-2048 PKCS1v15 | 12.0 | sign **3950.6** | **77470.8** |
+| RSA-3072 PKCS1v15 | 3.2 | sign **1546.8** | **33613.4** |
+| RSA-4096 PKCS1v15 | 1.8 | sign **716.1** | **27061.6** |
 | ECDSA P-256 | 391.5 | sign **43415.9** | **30428.0** |
 | ECDSA P-384 | 56.8 | sign **6397.5** | **3952.6** |
 | SM2 sign | 421.1 | sign **30915.8** | **39188.5** |
@@ -165,18 +165,25 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 | 项目 | 指标 | OpenSSL | cryptolib | 约差 |
 | --- | ---: | ---: | ---: | ---: |
-| RSA-2048 | sign | 3861.3 | **3917.1** | 超 OpenSSL ~1.01× |
-| RSA-2048 | verify | 54497.5 | **77740.9** | 超 OpenSSL ~1.43× |
-| RSA-3072 | sign | 1406.0 | **1522.6** | 超 OpenSSL ~1.08× |
-| RSA-3072 | verify | 28365.9 | **33795.4** | 超 OpenSSL ~1.19× |
-| RSA-4096 | sign | 697.4 | 693.7 | ~0.995×（持平） |
-| RSA-4096 | verify | 17164.0 | **28722.2** | 超 OpenSSL ~1.67× |
+| RSA-2048 | keygen | **25.1** | 12.0 | ~0.48×（落后；单次采样抖动大） |
+| RSA-2048 | sign | 3798.6 | **3950.6** | 超 OpenSSL ~1.04× |
+| RSA-2048 | verify | 54497.5 | **77470.8** | 超 OpenSSL ~1.42× |
+| RSA-3072 | keygen | **4.7** | 3.2 | ~0.68×（落后；单次采样抖动大） |
+| RSA-3072 | sign | 1314.7 | **1546.8** | 超 OpenSSL ~1.18× |
+| RSA-3072 | verify | 28365.9 | **33613.4** | 超 OpenSSL ~1.19× |
+| RSA-4096 | keygen | 1.3 | **1.8** | 超 OpenSSL ~1.4×（单次采样抖动大） |
+| RSA-4096 | sign | 673.6 | **716.1** | 超 OpenSSL ~1.06× |
+| RSA-4096 | verify | 17164.0 | **27061.6** | 超 OpenSSL ~1.58× |
+| ECDSA P-256 | keygen | **5882.4** | 391.5 | ~0.067×（落后） |
 | ECDSA P-256 | sign | 42604.6 | **43415.9** | 超 OpenSSL ~1.02× |
 | ECDSA P-256 | verify | 16493.8 | **30428.0** | 超 OpenSSL ~1.84× |
+| ECDSA P-384 | keygen | **1283.7** | 56.8 | ~0.044×（落后） |
 | ECDSA P-384 | sign | 1237.1 | **6397.5** | 超 OpenSSL ~5.17× |
 | ECDSA P-384 | verify | 1481.4 | **3952.6** | 超 OpenSSL ~2.67× |
+| SM2 | keygen | **2816.9** | 421.1 | ~0.15×（落后） |
 | SM2 | sign | 2867.2 | **30915.8** | 超 OpenSSL ~10.78× |
 | SM2 | verify | 3179.6 | **39188.5** | 超 OpenSSL ~12.32× |
+| Ed25519 | keygen | **9689.9** | 6689.0 | ~0.69×（落后） |
 | Ed25519 | sign | 28869.9 | **48333.9** | 超 OpenSSL ~1.67× |
 | Ed25519 | verify | 10312.6 | **14076.5** | 超 OpenSSL ~1.36× |
 | ECDH P-256 | agree | 9829.1 | **28187.6** | 超 OpenSSL ~2.87× |
@@ -203,13 +210,14 @@ Remove-Item Env:OPENSSL_ia32cap -ErrorAction SilentlyContinue
 
 ## 解读要点
 
-1. **RSA sign**：2048/3072 超 OpenSSL，4096 持平；verify 全面领先（约 1.2–1.7×）。IFMA 双流 20/30/40 生效。
-2. **SHA3-256** AVX2 Keccak 与 OpenSSL 持平/略超（464.5 vs 458.9）。
-3. **AES-ECB / 192·256-CTR** 继续领先；CBC 持平；套件内个别 CTR/GCM 受降频拖累，以独立复测与成对倍数为准。
-4. **SHA-512/384** 已上 T2 流水 + 四车道调度（约 701/692 MiB/s），同次成对仍约 **0.88–0.90×** OpenSSL；本机试过双块 2-SMS（含 ZMM）无明显收益（Rocket Lake 降频/调度开销抵消）。
-5. **SM3 / SM4 CTR/GCM** 显著领先（SM3 ~1.8×，SM4-CTR/GCM ~6.7–6.9×）。
-6. **SM2 / ECDSA P-384 / ECDH / Ed25519** 显著超 OpenSSL；**X25519** 本轮持平。
-7. 绝对值受睿频影响，判断优化收益以 **同次成对倍数** 为准；GCM/CTR 请结合独立复测。
+1. **RSA sign**：2048/3072/4096 均超 OpenSSL（约 1.04× / 1.18× / 1.06×）；verify 全面领先（约 1.2–1.6×）。IFMA 双流 20/30/40；CRT 窗口 30/40 用 WIN=6。专用平方（schoolbook / CIOS 下三角）未快过交织 `mul(a,a)`，仍复用 mul。
+2. **keygen**：RSA / P-256 / P-384 / SM2 / Ed25519 均落后 OpenSSL（ECC 尤甚，约 0.04–0.15×；Ed25519 ~0.69×）。bench 中 keygen 多为单次或短采样，绝对值抖动大，对照以数量级为准。ECDH/X25519/SM2 KAP 表中无单独 keygen 行。
+3. **SHA3-256** AVX2 Keccak 与 OpenSSL 持平/略超（464.5 vs 458.9）。
+4. **AES-ECB / 192·256-CTR** 继续领先；CBC 持平；套件内个别 CTR/GCM 受降频拖累，以独立复测与成对倍数为准。
+5. **SHA-512/384** 已上 T2 流水 + 四车道调度（约 701/692 MiB/s），同次成对仍约 **0.88–0.90×** OpenSSL；本机试过双块 2-SMS（含 ZMM）无明显收益（Rocket Lake 降频/调度开销抵消）。
+6. **SM3 / SM4 CTR/GCM** 显著领先（SM3 ~1.8×，SM4-CTR/GCM ~6.7–6.9×）。
+7. **SM2 / ECDSA P-384 / ECDH / Ed25519** 的 sign/agree 显著超 OpenSSL；**X25519** 本轮持平。
+8. 绝对值受睿频影响，判断优化收益以 **同次成对倍数** 为准；GCM/CTR 请结合独立复测。
 
 ## 后续：多平台 ISA（规划）
 

@@ -1,6 +1,7 @@
 /*
  * RSA-4096 CRT 半模（n52=40）双流 IFMA，独立 TU（避免拖慢 n52=30）。
- * A 驻 ZMM；M 按轮加载；两路交织摊掉 u 串行链。
+ * mul：A 与 M 低 32 肢常驻；M 高 8 肢按轮加载（避免 ZMM 溢出）。
+ * sqr：复用 mul(a,a)；CIOS 下三角/schoolbook 均未快过交织 mul。
  */
 #include "bignum/mont_ifma.h"
 
@@ -287,6 +288,28 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
     ifma_reduce52_n(r2, t2b, m2, 40, almost);
 }
 
+CL_IFMA_TGT
+void cl_ifma_sqr52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *m1,
+                        uint64_t n01, uint64_t *r2, const uint64_t *a2,
+                        const uint64_t *m2, uint64_t n02, int almost)
+{
+    cl_ifma_mul52x2_40(r1, a1, a1, m1, n01, r2, a2, a2, m2, n02, almost);
+}
+
+CL_IFMA_TGT
+void cl_ifma_sqr52x2_40_times(uint64_t *a1, const uint64_t *m1, uint64_t n01,
+                              uint64_t *a2, const uint64_t *m2, uint64_t n02,
+                              int times, int almost)
+{
+    int k;
+
+    for (k = 0; k < times; k++) {
+        int al = (k + 1 == times) ? almost : 1;
+
+        cl_ifma_mul52x2_40(a1, a1, a1, m1, n01, a2, a2, a2, m2, n02, al);
+    }
+}
+
 #else
 
 void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
@@ -296,6 +319,28 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
 {
     cl_ifma_mul52_n(r1, a1, b1, m1, 40, n01, almost);
     cl_ifma_mul52_n(r2, a2, b2, m2, 40, n02, almost);
+}
+
+void cl_ifma_sqr52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *m1,
+                        uint64_t n01, uint64_t *r2, const uint64_t *a2,
+                        const uint64_t *m2, uint64_t n02, int almost)
+{
+    cl_ifma_mul52_n(r1, a1, a1, m1, 40, n01, almost);
+    cl_ifma_mul52_n(r2, a2, a2, m2, 40, n02, almost);
+}
+
+void cl_ifma_sqr52x2_40_times(uint64_t *a1, const uint64_t *m1, uint64_t n01,
+                              uint64_t *a2, const uint64_t *m2, uint64_t n02,
+                              int times, int almost)
+{
+    int k;
+
+    for (k = 0; k < times; k++) {
+        int al = (k + 1 == times) ? almost : 1;
+
+        cl_ifma_mul52_n(a1, a1, a1, m1, 40, n01, al);
+        cl_ifma_mul52_n(a2, a2, a2, m2, 40, n02, al);
+    }
 }
 
 #endif

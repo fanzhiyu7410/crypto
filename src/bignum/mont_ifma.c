@@ -814,7 +814,34 @@ void cl_ifma_sqr52x2_n(uint64_t *r1, const uint64_t *a1, const uint64_t *m1,
                        uint64_t n01, uint64_t *r2, const uint64_t *a2,
                        const uint64_t *m2, uint64_t n02, int n52, int almost)
 {
+#if CL_HAVE_IFMA_INTRIN
+    if (n52 == 40 && cl_mont_ifma_available()) {
+        cl_ifma_sqr52x2_40(r1, a1, m1, n01, r2, a2, m2, n02, almost);
+        return;
+    }
+#endif
     cl_ifma_mul52x2_n(r1, a1, a1, m1, n01, r2, a2, a2, m2, n02, n52, almost);
+}
+
+void cl_ifma_sqr52x2_n_times(uint64_t *a1, const uint64_t *m1, uint64_t n01,
+                             uint64_t *a2, const uint64_t *m2, uint64_t n02,
+                             int n52, int times, int almost)
+{
+    int k;
+
+    if (times <= 0)
+        return;
+#if CL_HAVE_IFMA_INTRIN
+    if (n52 == 40 && cl_mont_ifma_available()) {
+        cl_ifma_sqr52x2_40_times(a1, m1, n01, a2, m2, n02, times, almost);
+        return;
+    }
+#endif
+    for (k = 0; k < times; k++) {
+        int al = (k + 1 == times) ? almost : 1;
+
+        cl_ifma_mul52x2_n(a1, a1, a1, m1, n01, a2, a2, a2, m2, n02, n52, al);
+    }
 }
 
 /* -------- 旧固定 20 肢 API -------- */
