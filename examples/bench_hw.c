@@ -304,14 +304,35 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
     fill_pattern(msg, sizeof(msg));
     printf("\n[%s]\n", title);
 
-    t0 = now_sec();
+    /* 预热（曲线表/IFMA 等），再按 min_sec 循环测 keygen */
     rc = crypto_key_generate(algo, 0, &key);
-    t1 = now_sec();
     if (rc != CryptoOK) {
         fprintf(stderr, "keygen %s failed: %s\n", title, crypto_status_string(rc));
         return;
     }
-    print_ops("keygen", 1, t1 - t0);
+    crypto_key_free(key);
+    key = NULL;
+    ops = 0;
+    t0 = now_sec();
+    do {
+        rc = crypto_key_generate(algo, 0, &key);
+        if (rc != CryptoOK) {
+            fprintf(stderr, "keygen %s failed: %s\n", title,
+                    crypto_status_string(rc));
+            return;
+        }
+        crypto_key_free(key);
+        key = NULL;
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    print_ops("keygen", ops, t1 - t0);
+
+    rc = crypto_key_generate(algo, 0, &key);
+    if (rc != CryptoOK) {
+        fprintf(stderr, "keygen %s failed: %s\n", title, crypto_status_string(rc));
+        return;
+    }
 
     crypto_signature_params_init(&sp);
     sp.scheme = scheme;

@@ -136,9 +136,12 @@ done:
     return ok ? 0 : -1;
 }
 
-static void bench_sign_verify(const char *title, EVP_PKEY *pkey, const EVP_MD *md,
-                              int need_sm2_id, double min_sec, double keygen_sec)
+typedef EVP_PKEY *(*OsslKeygenFn)(void);
+
+static void bench_sign_verify(const char *title, OsslKeygenFn keygen,
+                              const EVP_MD *md, int need_sm2_id, double min_sec)
 {
+    EVP_PKEY *pkey = NULL;
     uint8_t msg[32];
     uint8_t sig[512];
     size_t sig_len = sizeof(sig);
@@ -147,12 +150,41 @@ static void bench_sign_verify(const char *title, EVP_PKEY *pkey, const EVP_MD *m
 
     fill_pattern(msg, sizeof(msg));
     printf("\n[%s]\n", title);
-    print_ops("keygen", 1, keygen_sec);
+
+    pkey = keygen();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl %s keygen failed\n", title);
+        ERR_print_errors_fp(stderr);
+        return;
+    }
+    EVP_PKEY_free(pkey);
+    ops = 0;
+    t0 = now_sec();
+    do {
+        pkey = keygen();
+        if (pkey == NULL) {
+            fprintf(stderr, "openssl %s keygen failed\n", title);
+            ERR_print_errors_fp(stderr);
+            return;
+        }
+        EVP_PKEY_free(pkey);
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    print_ops("keygen", ops, t1 - t0);
+
+    pkey = keygen();
+    if (pkey == NULL) {
+        fprintf(stderr, "openssl %s keygen failed\n", title);
+        ERR_print_errors_fp(stderr);
+        return;
+    }
 
     if (digest_sign(pkey, md, need_sm2_id, msg, sizeof(msg), sig, &sig_len) !=
         0) {
         fprintf(stderr, "openssl %s sign warmup failed\n", title);
         ERR_print_errors_fp(stderr);
+        EVP_PKEY_free(pkey);
         return;
     }
 
@@ -163,6 +195,7 @@ static void bench_sign_verify(const char *title, EVP_PKEY *pkey, const EVP_MD *m
         if (digest_sign(pkey, md, need_sm2_id, msg, sizeof(msg), sig,
                         &sig_len) != 0) {
             fprintf(stderr, "openssl %s sign failed\n", title);
+            EVP_PKEY_free(pkey);
             return;
         }
         g_sink ^= sig[0] ^ sig[sig_len - 1];
@@ -177,12 +210,45 @@ static void bench_sign_verify(const char *title, EVP_PKEY *pkey, const EVP_MD *m
         if (digest_verify(pkey, md, need_sm2_id, msg, sizeof(msg), sig,
                           sig_len) != 0) {
             fprintf(stderr, "openssl %s verify failed\n", title);
+            EVP_PKEY_free(pkey);
             return;
         }
         ops++;
         t1 = now_sec();
     } while ((t1 - t0) < min_sec);
     print_ops("verify", ops, t1 - t0);
+    EVP_PKEY_free(pkey);
+}
+
+static EVP_PKEY *ossl_gen_rsa2048(void)
+{
+    return EVP_RSA_gen(2048);
+}
+static EVP_PKEY *ossl_gen_rsa3072(void)
+{
+    return EVP_RSA_gen(3072);
+}
+static EVP_PKEY *ossl_gen_rsa4096(void)
+{
+    return EVP_RSA_gen(4096);
+}
+static EVP_PKEY *ossl_gen_p256(void)
+{
+    EVP_PKEY *p = EVP_EC_gen("P-256");
+    return p ? p : EVP_EC_gen("prime256v1");
+}
+static EVP_PKEY *ossl_gen_p384(void)
+{
+    EVP_PKEY *p = EVP_EC_gen("P-384");
+    return p ? p : EVP_EC_gen("secp384r1");
+}
+static EVP_PKEY *ossl_gen_sm2(void)
+{
+    return EVP_PKEY_Q_keygen(NULL, NULL, "SM2");
+}
+static EVP_PKEY *ossl_gen_ed25519(void)
+{
+    return EVP_PKEY_Q_keygen(NULL, NULL, "ED25519");
 }
 
 static void bench_agree_pair(const char *title, const char *alg_name,
@@ -283,110 +349,32 @@ done:
 
 static void run_asymmetric(double min_sec)
 {
-    EVP_PKEY *pkey;
-    double t0, t1;
     const EVP_MD *sm3;
 
     printf("\n== Asymmetric ==\n");
     printf("  (asym also uses min_sec=%.1f wall; avoid short-burst turbo bias)\n",
            min_sec);
 
-    /* RSA-2048 PKCS1v15（DigestSign 默认 PKCS1） */
-    t0 = now_sec();
-    pkey = EVP_RSA_gen(2048);
-    t1 = now_sec();
-    if (pkey == NULL) {
-        fprintf(stderr, "openssl RSA-2048 keygen failed\n");
-        ERR_print_errors_fp(stderr);
-    } else {
-        bench_sign_verify("RSA-2048 PKCS1v15", pkey, EVP_sha256(), 0, min_sec,
-                          t1 - t0);
-        EVP_PKEY_free(pkey);
-    }
+    bench_sign_verify("RSA-2048 PKCS1v15", ossl_gen_rsa2048, EVP_sha256(), 0,
+                      min_sec);
+    bench_sign_verify("RSA-3072 PKCS1v15", ossl_gen_rsa3072, EVP_sha256(), 0,
+                      min_sec);
+    bench_sign_verify("RSA-4096 PKCS1v15", ossl_gen_rsa4096, EVP_sha256(), 0,
+                      min_sec);
+    bench_sign_verify("ECDSA P-256", ossl_gen_p256, EVP_sha256(), 0, min_sec);
+    bench_sign_verify("ECDSA P-384", ossl_gen_p384, EVP_sha384(), 0, min_sec);
 
-    /* RSA-3072 PKCS1v15 */
-    t0 = now_sec();
-    pkey = EVP_RSA_gen(3072);
-    t1 = now_sec();
-    if (pkey == NULL) {
-        fprintf(stderr, "openssl RSA-3072 keygen failed\n");
-        ERR_print_errors_fp(stderr);
-    } else {
-        bench_sign_verify("RSA-3072 PKCS1v15", pkey, EVP_sha256(), 0, min_sec,
-                          t1 - t0);
-        EVP_PKEY_free(pkey);
-    }
-
-    /* RSA-4096 PKCS1v15 */
-    t0 = now_sec();
-    pkey = EVP_RSA_gen(4096);
-    t1 = now_sec();
-    if (pkey == NULL) {
-        fprintf(stderr, "openssl RSA-4096 keygen failed\n");
-        ERR_print_errors_fp(stderr);
-    } else {
-        bench_sign_verify("RSA-4096 PKCS1v15", pkey, EVP_sha256(), 0, min_sec,
-                          t1 - t0);
-        EVP_PKEY_free(pkey);
-    }
-
-    /* ECDSA P-256 */
-    t0 = now_sec();
-    pkey = EVP_EC_gen("P-256");
-    if (pkey == NULL)
-        pkey = EVP_EC_gen("prime256v1");
-    t1 = now_sec();
-    if (pkey == NULL) {
-        fprintf(stderr, "openssl ECDSA P-256 keygen failed\n");
-        ERR_print_errors_fp(stderr);
-    } else {
-        bench_sign_verify("ECDSA P-256", pkey, EVP_sha256(), 0, min_sec,
-                          t1 - t0);
-        EVP_PKEY_free(pkey);
-    }
-
-    /* ECDSA P-384 */
-    t0 = now_sec();
-    pkey = EVP_EC_gen("P-384");
-    if (pkey == NULL)
-        pkey = EVP_EC_gen("secp384r1");
-    t1 = now_sec();
-    if (pkey == NULL) {
-        fprintf(stderr, "openssl ECDSA P-384 keygen failed\n");
-        ERR_print_errors_fp(stderr);
-    } else {
-        bench_sign_verify("ECDSA P-384", pkey, EVP_sha384(), 0, min_sec,
-                          t1 - t0);
-        EVP_PKEY_free(pkey);
-    }
-
-    /* SM2 + SM3 */
     sm3 = EVP_MD_fetch(NULL, "SM3", NULL);
-    t0 = now_sec();
-    pkey = EVP_PKEY_Q_keygen(NULL, NULL, "SM2");
-    t1 = now_sec();
-    if (pkey == NULL || sm3 == NULL) {
+    if (sm3 == NULL) {
         printf("\n[SM2 sign]\n");
         printf("  %-28s %s\n", "OpenSSL", "SM2/SM3 unavailable");
         ERR_print_errors_fp(stderr);
     } else {
-        bench_sign_verify("SM2 sign", pkey, sm3, 1, min_sec, t1 - t0);
-    }
-    EVP_PKEY_free(pkey);
-    if (sm3 != NULL)
+        bench_sign_verify("SM2 sign", ossl_gen_sm2, sm3, 1, min_sec);
         EVP_MD_free((EVP_MD *)sm3);
-
-    /* Ed25519 */
-    t0 = now_sec();
-    pkey = EVP_PKEY_Q_keygen(NULL, NULL, "ED25519");
-    t1 = now_sec();
-    if (pkey == NULL) {
-        fprintf(stderr, "openssl Ed25519 keygen failed\n");
-        ERR_print_errors_fp(stderr);
-    } else {
-        bench_sign_verify("Ed25519", pkey, NULL, 0, min_sec, t1 - t0);
-        EVP_PKEY_free(pkey);
     }
+
+    bench_sign_verify("Ed25519", ossl_gen_ed25519, NULL, 0, min_sec);
 
     bench_ecdh_named("ECDH P-256", "P-256", "prime256v1", min_sec);
     bench_ecdh_named("ECDH P-384", "P-384", "secp384r1", min_sec);
