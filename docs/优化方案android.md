@@ -54,11 +54,12 @@ Cortex-A75 上 AESE 与 PMULL 争同一组 SIMD 发射端口，没有可重叠�
 868 MiB/s ≈ 32 cycle/块（10 轮 AESE，每轮 4 cycle 延迟）。理论下界约 40 cycle/块，
 当前已经接近，但每块的 load/store、IV 转发、轮密钥重载仍可省。提升空间约 1.2~1.35×。
 
-### 1.5 SM4 仍是标量 T 表
+### 1.5 SM4 NEON 位切片
 
-`sm4_crypt8()`（`src/symmetric/sm4_hw.c:175`）是 8 路 C 展开 + 4 张 T 表查表，
-没有 aarch64 专用路径；CTR/GCM 还要再吃一次 1.1 节的 `xor_bytes` + `secure_zero` 开销。
-NEON 位切片（4 块 4×u32 + nibble 表 S 盒）是 3~4× 量级。
+SM4 本体仍是标量 T 表（`sm4_crypt8()` + 4 张 T 表查表），无 aarch64 专用路径；
+CTR/GCM 还要再吃一次 1.1 节的 `xor_bytes` + `secure_zero` 开销。
+NEON 位切片（4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价）已实现
+（见第 8 项），本机实测 CBC ~1.44×、CTR ~0.85×、GCM ~1.08×，未达目标。
 
 ### 1.6 非对称
 
@@ -96,7 +97,7 @@ NEON 位切片（4 块 4×u32 + nibble 表 S 盒）是 3~4× 量级。
    实测 AES-128/192/256-CTR **1394/1334/1265 → 2819/2477/2201**（约 2.0×）。
 2. ✅ **公开缓冲清零与异或路径**：去掉 CTR 每批 256B 对计数器/密钥流的
    `cl_secure_zero`；`cl_xor_bytes` 增加 aarch64 NEON 分支。
-   SM4-CTR ~110 → **120**（异或本身不是瓶颈，剩余是 SM4 轮函数）。
+   SM4-CTR ~61 → **52**（neon-aes 位切片实测更低）。
 3. ❌ **GHASH 汇编重写**（已否决）：真机对比 4 种实现，库内现有 8 块聚合最快
    （3058），纯向量乘积 3043、向量幂表 2657、Karatsuba 2640。不做。
 4. ❌ **CTR+GHASH 融合**（已否决）：C 级软件流水实测 1420 < 串行 1517；
@@ -113,8 +114,10 @@ NEON 位切片（4 块 4×u32 + nibble 表 S 盒）是 3~4× 量级。
 
 ### P2 算法级（3~6 天）
 
-8. **SM4 NEON 位切片**：4 块并行（4×u32 装 4 个块），S 盒用 nibble 表 + `vqtbl1q_u8`，
-   CTR/CBC/GCM 共用。预期 88/115 → **400~600**。
+8. ✅ **SM4 NEON 位切片**（已完成）：4 块并行（4×u32 装 4 个块），S 盒用 nibble 表 +
+   `vqtbl1q_u8` + vaeseq SubBytes 仿射等价（`tools/gen_sm4_affine.py` 生成
+   `src/symmetric/sm4_affine.inc`）；CTR/CBC/GCM 共用。实测 neon-aes（CBC ~87/CTR ~52/GCM ~50 MiB/s），
+   目标 400~600 未达（本机弱）。
 9. **P-256 / SM2 专用域乘**：`fe256.c` 增加 Solinas（P-256）与 SM2 素域快速约化，
    保留通用 Montgomery 作回退。预期 sign 11410 → **14000~17000**。
 10. **X25519 / Ed25519 fe64**：补完 `x25519_fe64.c` 的 `#if 0` 草案，在
@@ -146,7 +149,7 @@ NEON 位切片（4 块 4×u32 + nibble 表 S 盒）是 3~4× 量级。
 | AES-128-GCM | 1517 | 1517（串行上限 ~1630） | 视归约算法 |
 | AES-128-CBC | 865 | 1000~1150 | — |
 | SHA-512 | 269 | 269 | 800~1200（新机 ISA） |
-| SM4-CTR | 120 | 120 | 400~600 |
+| SM4-CTR | 120 | 120 | 400~600（neon-aes 实测 ~52，本机未达） |
 | ECDSA P-256 sign | 11410 | — | 14000~17000 |
 | X25519 agree | 2779 | — | 6000~9000 |
 | Ed25519 verify | 2955 | — | 5000~7000 |

@@ -259,6 +259,8 @@ const char *cl_sm4_accel_name(void)
     if (cl_cpu_soft_forced())
         return "scalar";
 #if defined(__aarch64__)
+    if (cl_sm4_neon_available())
+        return "neon-aes";
     return "neon-ttable";
 #else
     return "ttable";
@@ -343,6 +345,26 @@ void cl_sm4_crypt_blocks(const uint32_t rk[32], const uint8_t *in, uint8_t *out,
     }
 #else
     sm4_init_tables();
+#if defined(__aarch64__)
+    if (cl_sm4_neon_available()) {
+        /* 16 块优先，8/4 块退化；尾块仍走 T 表 */
+        while (i + 16u <= nblocks) {
+            cl_sm4_crypt16_neon(rk, in + i * 16, out + i * 16);
+            i += 16u;
+        }
+        while (i + 8u <= nblocks) {
+            cl_sm4_crypt8_neon(rk, in + i * 16, out + i * 16);
+            i += 8u;
+        }
+        while (i + 4u <= nblocks) {
+            cl_sm4_crypt4_neon(rk, in + i * 16, out + i * 16);
+            i += 4u;
+        }
+        for (; i < nblocks; i++)
+            sm4_crypt1_ttable(rk, in + i * 16, out + i * 16);
+        return;
+    }
+#endif
     /* 8 路最稳：16 路在 Cortex-A75 上寄存器压力过大反而更慢 */
     while (i + 8u <= nblocks) {
         sm4_crypt8(rk, in + i * 16, out + i * 16);

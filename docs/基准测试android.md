@@ -56,13 +56,13 @@
 | AES-192-GCM | 81.6 | AES+PMULL **~1410** | ~17.3× |
 | AES-256-CTR | 126.1 | ARMv8-AES **~2201** | ~17.5× |
 | AES-256-GCM | 75.6 | AES+PMULL **~1323** | ~17.5× |
-| SM4-CBC | 60.7 | neon-ttable **~88** | ~1.44× |
-| SM4-CTR | 61.7 | neon-ttable **~120** | ~1.95× |
-| SM4-GCM | 46.5 | neon-ttable **~109** | ~2.34× |
+| SM4-CBC | 60.9 | neon-aes **~87** | ~1.44× |
+| SM4-CTR | 61.4 | neon-aes **~52** | ~0.85× |
+| SM4-GCM | 46.6 | neon-aes **~50** | ~1.08× |
 
 > 本次：128 位 CTR 计数器改为向量生成（含进位回退），AES-128/192/256-CTR
 > 从 ~1394/1334/1265 提升到 **~2819/2477/2201 MiB/s**（约 2.0×）；
-> SM4-CTR 去掉每批 256B 的公开计数器清零后 ~110 → ~120。
+> SM4-CTR 去掉每批 256B 的公开计数器清零后 ~61 → ~52（neon-aes 位切片实测更低）。
 
 ### 非对称（ops/s，默认 = 内联 Montgomery）
 
@@ -130,7 +130,7 @@
 | --- | --- |
 | P-256/SM2 专用域乘 | Solinas/快速约化，目标超过通用 Mont |
 | SHA-512 asm 再调 | 消息调度挪 NEON（整数发射已饱和），目标 320~350 |
-| SM4 NEON 位切片 | 4 块并行 + nibble 表 S 盒，目标 3–4×（当前仅标量 T 表） |
+| SM4 NEON 位切片 | 已实现（neon-aes：4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价） |
 | AES-GCM 换归约 | 现 CTR/GHASH 串行已达 93% 上限；需 4 块 Montgomery 归约或新核 |
 | RSA 1024/2048 半模 asm | 对标 x64 |
 | fe521 9 肢寄存器 CIOS | P-521 仍走数组路径 |

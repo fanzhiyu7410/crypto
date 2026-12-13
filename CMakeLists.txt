@@ -80,6 +80,7 @@ endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQUAL "arm64-v8a")
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_arm.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_neon.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/gcm_hw.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm.c"
         PROPERTIES COMPILE_OPTIONS "-march=armv8-a+crypto")

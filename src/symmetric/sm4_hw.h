@@ -20,6 +20,12 @@ void cl_sm4_crypt4_asm(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 void cl_sm4_crypt8_asm(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
 #endif
 
+/* SM4 S 盒经 AES 仿射等价的 NEON 实现（需 HWCAP_AES；其他平台为桩） */
+int cl_sm4_neon_available(void);
+void cl_sm4_crypt4_neon(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
+void cl_sm4_crypt8_neon(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
+void cl_sm4_crypt16_neon(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
+
 #if (defined(__x86_64__) || defined(_M_X64)) && \
     (defined(__GNUC__) || defined(__clang__))
 void cl_sm4_crypt8_gfni(const uint32_t rk[32], const uint8_t *in, uint8_t *out);
