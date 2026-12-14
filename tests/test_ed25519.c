@@ -1,6 +1,8 @@
 #include "test_framework.h"
 #include "test_util.h"
 
+#include "curve25519/x25519_fe64.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -334,4 +336,61 @@ TEST(x25519, openssl_agree)
     CHECK(memcmp(s1, s2, 32) == 0);
     crypto_key_free(ours);
     crypto_key_free(peer);
+}
+
+/* fe64（x86 asm 或可移植 C）与 fe51 参考实现逐例对照 */
+static void fe64_vs_fe51(const uint8_t n[32], const uint8_t p[32])
+{
+    uint8_t out64[32], out51[32];
+
+    x25519_scalarmult_fe64(out64, n, p);
+    x25519_scalarmult_fe51(out51, n, p);
+    CHECK(memcmp(out64, out51, 32) == 0);
+}
+
+TEST(x25519, fe64_fe51_diff)
+{
+    static const char *alice_sk =
+        "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a";
+    static const char *alice_pk =
+        "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a";
+    static const char *bob_sk =
+        "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb";
+    static const char *bob_pk =
+        "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f";
+    uint8_t ask[32], apk[32], bsk[32], bpk[32], base[32];
+    uint8_t n[32], p[32];
+    size_t dec = 0;
+    int i;
+
+    if (!x25519_fe64_available())
+        TEST_SKIP("fe64 后端未启用");
+
+    CHECK(tu_hex_decode(alice_sk, ask, sizeof(ask), &dec) == 0);
+    CHECK(tu_hex_decode(alice_pk, apk, sizeof(apk), &dec) == 0);
+    CHECK(tu_hex_decode(bob_sk, bsk, sizeof(bsk), &dec) == 0);
+    CHECK(tu_hex_decode(bob_pk, bpk, sizeof(bpk), &dec) == 0);
+    memset(base, 0, sizeof(base));
+    base[0] = 9;
+
+    /* RFC 7748 §6.1：双方私钥 × 对方公钥 / 基点 */
+    fe64_vs_fe51(ask, bpk);
+    fe64_vs_fe51(bsk, apk);
+    fe64_vs_fe51(ask, base);
+    fe64_vs_fe51(bsk, base);
+
+    /* 边界输入：全 0、全 0xff（含 bit255 置位的点） */
+    memset(n, 0, sizeof(n));
+    memset(p, 0, sizeof(p));
+    fe64_vs_fe51(n, p);
+    memset(n, 0xff, sizeof(n));
+    memset(p, 0xff, sizeof(p));
+    fe64_vs_fe51(n, p);
+
+    /* 随机差分 */
+    for (i = 0; i < 64; i++) {
+        CHECK_OK(crypto_random(n, sizeof(n)));
+        CHECK_OK(crypto_random(p, sizeof(p)));
+        fe64_vs_fe51(n, p);
+    }
 }

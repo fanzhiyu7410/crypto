@@ -28,7 +28,7 @@
 .\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 2
 ```
 
-> 单元测试：设备上 **89 通过 / 15 跳过**（跳过项依赖本机 `openssl` CLI）。  
+> 单元测试：设备上 **90 通过 / 15 跳过**（跳过项依赖本机 `openssl` CLI）。  
 > 非对称：默认热路径 = `mont_inline.h`（aarch64 为 schoolbook+REDC）。`mont_arm64.S` 仅 `-MontAsm` 启用；独立函数因调用约定慢约 15–20%。
 
 ## cryptolib 结果
@@ -95,8 +95,13 @@
 | ECDH P-256 | agree | **6412** |
 | ECDH P-384 | agree | 1954 |
 | ECDH P-521 | agree | 558 |
-| X25519 | agree | 2779 |
+| X25519 | agree | **3737** |
 | SM2 KAP | exchange | **3263** |
+
+> X25519：fe51 → 可移植 C fe64（热路径 `always_inline`，fe51 保留为回退），
+> 3 次中位 **2779 → 3737**（1.34×）。`taskset` 对照：大核 3760 / 小核 1803
+> （未绑核时多落大核）。目标 6000~9000 未达：阶梯关键路径是 9 段串行域运算，
+> C 下约 1400 cycle/轮（IPC≈1），再快需 aarch64 汇编（域元素常驻寄存器 + 手工排布）。
 
 ### 可选：`-MontAsm` 时 soft vs arm64-mont
 
@@ -134,5 +139,5 @@
 | AES-GCM 换归约 | 现 CTR/GHASH 串行已达 93% 上限；需 4 块 Montgomery 归约或新核 |
 | RSA 1024/2048 半模 asm | 对标 x64 |
 | fe521 9 肢寄存器 CIOS | P-521 仍走数组路径 |
-| X25519 C fe64 | 过 RFC7748 后再开 |
+| X25519 aarch64 汇编 | C fe64 已开（2779 → 3737）；6000+ 需汇编（寄存器常驻阶梯） |
 | OpenSSL 成对 | 交叉推送 `bench_openssl` |

@@ -67,12 +67,13 @@ NEON 位切片（4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价�
 | --- | --- | --- |
 | P-256 / SM2 | sign 11410 / 9927 | `fe256.c` 通用 4 肢 Montgomery（`cl_mont_mul4_inline`），未用 Solinas |
 | P-521 | sign 1086 | `fe521.c` 数组路径，无 9 肢 CIOS |
-| X25519 | agree 2779 | `x25519_fe64_available()` 只认 x86 BMI2+ADX，arm64 回落到 fe51 |
+| X25519 | agree 3737 | C fe64 已开（2779→3737，1.34×）；6000+ 需 aarch64 汇编 |
 | Ed25519 | verify 2955 | 同上，fe51 |
 | RSA-2048 | sign 285.5，keygen 3.8 | 通用 Montgomery，无 arm64 1024/2048 汇编 |
 
-`src/curve25519/x25519_fe64.c:547` 的 `#if 0` 里已有一份完整的 C fe64 草案，
-在 aarch64（`__int128` + `umulh`）上补完即可绕开 fe51 的进位开销。
+`src/curve25519/x25519_fe64.c` 的 C fe64 已补完并默认启用（见第 10 项）：
+aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位开销，
+但阶梯 9 段串行域运算在 C 下 IPC≈1，距 6000+ 还需汇编级排布。
 
 ### 1.7 测量方法
 
@@ -120,10 +121,13 @@ NEON 位切片（4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价�
    目标 400~600 未达（本机弱）。
 9. **P-256 / SM2 专用域乘**：`fe256.c` 增加 Solinas（P-256）与 SM2 素域快速约化，
    保留通用 Montgomery 作回退。预期 sign 11410 → **14000~17000**。
-10. **X25519 / Ed25519 fe64**：补完 `x25519_fe64.c` 的 `#if 0` 草案，在
-    `x25519_fe64_available()` 增加 `__aarch64__ && __SIZEOF_INT128__` 分支，
-    用 RFC 7748 向量 + 现有交叉测试验证。预期 X25519 2779 → **6000~9000**，
-    Ed25519 verify 2955 → **5000~7000**。
+10. ✅ **X25519 / Ed25519 fe64**（X25519 部分已完成）：补完 `x25519_fe64.c` 的 `#if 0` 草案
+    —— 修掉阶梯 cswap 掩码 `0-(uint32_t)` 截断 bug（只换低 32 位）、热路径域运算
+    `always_inline`；`x25519_fe64_available()` 在 `__SIZEOF_INT128__` 分支返回 1，
+    fe51 保留为回退，新增 `x25519.fe64_fe51_diff`（RFC 向量 + 边界 + 64 组随机差分）。
+    实测 X25519 2779 → **3737**（3 次中位，1.34×），目标 6000~9000 未达；
+    Ed25519 走 fe51 ge 运算不受 fe64 影响，verify 仍 2955（其 5000~7000 目标
+    需另行做 Ed25519 专用窗口/fe64 点运算，不在本项）。
 11. **P-521 9 肢 CIOS**：`fe521.c` 专用 9×64 模乘，替代数组路径。
     预期 sign 1086 → **1500~1800**。
 12. **RSA arm64 模幂**：1024 位半模（16 肢）汇编或 4-bit 窗口 + 无分支条件减，
@@ -151,7 +155,7 @@ NEON 位切片（4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价�
 | SHA-512 | 269 | 269 | 800~1200（新机 ISA） |
 | SM4-CTR | 120 | 120 | 400~600（neon-aes 实测 ~52，本机未达） |
 | ECDSA P-256 sign | 11410 | — | 14000~17000 |
-| X25519 agree | 2779 | — | 6000~9000 |
+| X25519 agree | 2779 | — | 6000~9000（fe64 C 实测 3737，未达） |
 | Ed25519 verify | 2955 | — | 5000~7000 |
 | ECDSA P-521 sign | 1086 | — | 1500~1800 |
 | RSA-2048 sign | 285 | — | 380~450 |
@@ -161,7 +165,7 @@ NEON 位切片（4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价�
 ```powershell
 # 1. 构建 + 设备单测
 .\tools\android_build.ps1 -Clean
-.\tools\adb_bench.ps1 -TestsOnly          # 89 passed / 15 skipped 不允许回退
+.\tools\adb_bench.ps1 -TestsOnly          # 90 passed / 15 skipped 不允许回退
 
 # 2. 绑核复测（同一 -Bulk/-MinSec，至少 3 次取中位数）
 .\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 2 -Pin

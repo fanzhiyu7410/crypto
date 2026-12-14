@@ -10,4 +10,7 @@ int x25519_fe64_available(void);
 void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
                             const uint8_t p[32]);
 
+/* fe51 后端（curve25519.c），供 fe64 软/硬差分测试。 */
+void x25519_scalarmult_fe51(uint8_t *q, const uint8_t *n, const uint8_t *p);
+
 #endif

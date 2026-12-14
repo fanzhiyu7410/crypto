@@ -832,15 +832,10 @@ static int ed25519_derive_pub(uint8_t pub[32], const uint8_t seed[32],
 
 /* ---------------- X25519 (RFC 7748) ---------------- */
 
-static void x25519_scalarmult(uint8_t *q, const uint8_t *n, const uint8_t *p)
+/* fe51 后端（5×51-bit limb）。暴露给 fe64 差分测试。 */
+void x25519_scalarmult_fe51(uint8_t *q, const uint8_t *n, const uint8_t *p)
 {
     uint8_t z[32];
-
-    /* Broadwell 及以后：4×64 MULX+ADX。没有 ADX 时仍走下面的 fe51。 */
-    if (x25519_fe64_available()) {
-        x25519_scalarmult_fe64(q, n, p);
-        return;
-    }
     int64_t r;
     int i;
     gf x, a, b, c, d, e, f;
@@ -886,6 +881,17 @@ static void x25519_scalarmult(uint8_t *q, const uint8_t *n, const uint8_t *p)
     M(a, a, c);
     pack25519(q, a);
     cl_secure_zero(z, sizeof(z));
+}
+
+/* Broadwell 及以后（x86 BMI2+ADX 汇编），或 aarch64（可移植 C）：4×64 fe64；
+ * 其余回落 fe51。 */
+static void x25519_scalarmult(uint8_t *q, const uint8_t *n, const uint8_t *p)
+{
+    if (x25519_fe64_available()) {
+        x25519_scalarmult_fe64(q, n, p);
+        return;
+    }
+    x25519_scalarmult_fe51(q, n, p);
 }
 
 /* ---------------- public key ops ---------------- */

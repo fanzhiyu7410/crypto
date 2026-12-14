@@ -1,7 +1,8 @@
 /*
  * X25519 Montgomery 阶梯，域用 4×64 位。
- * 乘/平方是 MULX+ADX（2^256 ≡ 38）。乘法把 b[2]/b[3] 留在 r14/r15，
+ * x86_64：乘/平方是 MULX+ADX 汇编（2^256 ≡ 38）。乘法把 b[2]/b[3] 留在 r14/r15，
  * 只有 a[3]*b[2] 才从栈上取 b[2]。平方先把四肢装进寄存器。
+ * aarch64 等其余 64 位平台：见文件后半的可移植 C 实现（__int128 + umulh）。
  * 阶梯和求逆共用一帧栈，乘/平方不再每次 push/pop。
  * 求逆是 z^(2^255-21)：254 次平方 + 11 次乘法。
  * 不变量：每步之后元素 < 2^256，且与数学值模 (2^255-19) 同余。
@@ -13,7 +14,9 @@
 
 #include <string.h>
 
-#if (defined(__x86_64__) || defined(_M_X64)) && \
+/* CRYPTOLIB_FE64_FORCE_C：宿主机差分用，强制走下方可移植 C 实现（跳过 x86 汇编） */
+#if !defined(CRYPTOLIB_FE64_FORCE_C) && \
+    (defined(__x86_64__) || defined(_M_X64)) && \
     (defined(__GNUC__) || defined(__clang__))
 
 /*
@@ -542,13 +545,24 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
     cl_secure_zero(z, sizeof(z));
 }
 
-#elif defined(__SIZEOF_INT128__) && __SIZEOF_INT128__ == 16
+#elif defined(CRYPTOLIB_FE64_FORCE_C) || \
+      (defined(__SIZEOF_INT128__) && __SIZEOF_INT128__ == 16)
 
-#if 0 /* C fe64 草案：域运算+asm 同序阶梯，待 RFC7748 通过后打开 */
+/* C fe64：可移植 4x64 域运算 + 与 asm 同序的 Montgomery 阶梯。
+ * 已过 RFC7748 向量与 fe64/fe51 随机差分（x25519.fe64_fe51_diff），
+ * aarch64 默认走此路径（available=1），x86 仍走上方 BMI2+ADX 汇编。 */
 /*
  * 可移植 4x64 fe64（模 2^256-38 部分约简），对齐 OpenSSL/crown 不变量。
  * tobytes 先折 bit255（2^255\equiv19）再条件减 p。
  */
+
+/* 热路径域运算强制内联：让阶梯里的 a/b/c/d/e/f/x 有机会常驻寄存器，
+ * 省掉每轮 18 次调用/内存往返（实测 X25519 +10% 量级）。 */
+#if defined(__GNUC__)
+#define FE64_HOT static __inline__ __attribute__((always_inline))
+#else
+#define FE64_HOT static inline
+#endif
 
 static uint64_t c_fe64_load_le64(const uint8_t *p)
 {
@@ -562,7 +576,7 @@ static void c_fe64_store_le64(uint8_t *p, uint64_t v)
     memcpy(p, &v, 8);
 }
 
-static void c_fe64_fold38(uint64_t h[4], uint64_t c)
+FE64_HOT void c_fe64_fold38(uint64_t h[4], uint64_t c)
 {
     unsigned __int128 u;
 
@@ -591,7 +605,7 @@ static void c_fe64_fold38(uint64_t h[4], uint64_t c)
     h[3] += (uint64_t)c;
 }
 
-static void c_fe64_fold38_sub(uint64_t h[4], uint64_t c)
+FE64_HOT void c_fe64_fold38_sub(uint64_t h[4], uint64_t c)
 {
     unsigned __int128 u;
     uint64_t br;
@@ -613,7 +627,7 @@ static void c_fe64_fold38_sub(uint64_t h[4], uint64_t c)
     h[0] = (uint64_t)u;
 }
 
-static void c_fe64_reduce_wide(uint64_t out[4], const uint64_t t[8])
+FE64_HOT void c_fe64_reduce_wide(uint64_t out[4], const uint64_t t[8])
 {
     unsigned __int128 u;
     uint64_t c;
@@ -633,7 +647,7 @@ static void c_fe64_reduce_wide(uint64_t out[4], const uint64_t t[8])
     c_fe64_fold38(out, c);
 }
 
-static void c_fe64_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+FE64_HOT void c_fe64_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
 {
     uint64_t t[8];
     int i, j;
@@ -652,12 +666,12 @@ static void c_fe64_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
     c_fe64_reduce_wide(r, t);
 }
 
-static void c_fe64_sqr(uint64_t r[4], const uint64_t a[4])
+FE64_HOT void c_fe64_sqr(uint64_t r[4], const uint64_t a[4])
 {
     c_fe64_mul(r, a, a);
 }
 
-static void c_fe64_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+FE64_HOT void c_fe64_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
 {
     unsigned __int128 u;
     uint64_t c;
@@ -677,7 +691,7 @@ static void c_fe64_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
     c_fe64_fold38(r, c);
 }
 
-static void c_fe64_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+FE64_HOT void c_fe64_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
 {
     unsigned __int128 u;
     uint64_t br;
@@ -698,7 +712,7 @@ static void c_fe64_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
         c_fe64_fold38_sub(r, 38);
 }
 
-static void c_fe64_mul121665(uint64_t r[4], const uint64_t a[4])
+FE64_HOT void c_fe64_mul121665(uint64_t r[4], const uint64_t a[4])
 {
     unsigned __int128 u;
     uint64_t c;
@@ -718,7 +732,7 @@ static void c_fe64_mul121665(uint64_t r[4], const uint64_t a[4])
     c_fe64_fold38(r, c);
 }
 
-static void c_fe64_cswap(uint64_t p[4], uint64_t q[4], uint64_t mask)
+FE64_HOT void c_fe64_cswap(uint64_t p[4], uint64_t q[4], uint64_t mask)
 {
     int i;
     for (i = 0; i < 4; i++) {
@@ -815,29 +829,14 @@ static void c_fe64_inv(uint64_t o[4], const uint64_t z[4])
     c_fe64_mul(o, t, a);        /* 2^255-21 */
 }
 
-#endif /* C fe64 草案 */
-
-/*
-
- * C fe64 阶梯仍未过 RFC7748；域运算已重写，待宿主机对照后再 available=1。
- * 当前回退 curve25519.c 的 fe51。
- */
+/* 纯 C 可移植实现，无 ISA 要求；soft-forced 下同样可用。 */
 int x25519_fe64_available(void)
 {
-    return 0;
+    return 1;
 }
 
 void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
                             const uint8_t p[32])
-{
-    (void)q;
-    (void)n;
-    (void)p;
-}
-
-#if 0 /* 启用时：改 available=1，并换用下方 scalarmult */
-void x25519_scalarmult_fe64_c(uint8_t q[32], const uint8_t n[32],
-                              const uint8_t p[32])
 {
     uint64_t a[4], b[4], c[4], d[4], e[4], f[4], x[4];
     uint8_t z[32];
@@ -860,7 +859,7 @@ void x25519_scalarmult_fe64_c(uint8_t q[32], const uint8_t n[32],
     swap = 0;
     for (i = 254; i >= 0; i--) {
         int bit = (z[i >> 3] >> (i & 7)) & 1;
-        uint64_t mask = (uint64_t)(0 - (uint32_t)(swap ^ bit));
+        uint64_t mask = 0 - (uint64_t)(swap ^ bit);
         c_fe64_cswap(a, b, mask);
         c_fe64_cswap(c, d, mask);
         swap = bit;
@@ -885,7 +884,7 @@ void x25519_scalarmult_fe64_c(uint8_t q[32], const uint8_t n[32],
         c_fe64_sqr(b, e);
     }
     {
-        uint64_t mask = (uint64_t)(0 - (uint32_t)swap);
+        uint64_t mask = 0 - (uint64_t)swap;
         c_fe64_cswap(a, b, mask);
         c_fe64_cswap(c, d, mask);
     }
@@ -894,7 +893,6 @@ void x25519_scalarmult_fe64_c(uint8_t q[32], const uint8_t n[32],
     c_fe64_tobytes(q, a);
     cl_secure_zero(z, sizeof(z));
 }
-#endif
 
 #else
 
