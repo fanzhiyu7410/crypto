@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 日期 | 2026-12-14 |
+| 日期 | 2026-12-15 |
 | 设备 / SoC | AOSP on crosshatch（Pixel 3 XL），**sdm845**（4×A75 + 4×A55） |
 | ABI | arm64-v8a |
 | Android / NDK | API 31（设备 Android 12）；NDK 30.0.16248370；`ANDROID_PLATFORM=android-28` |
@@ -37,7 +37,7 @@
 .\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 2 -Pin
 ```
 
-> 单元测试：设备上 **90 通过 / 15 跳过**（跳过项依赖本机 `openssl` CLI）。  
+> 单元测试：设备上 **96 通过 / 0 失败 / 15 跳过**（跳过项依赖本机 `openssl` CLI）。  
 > 非对称：默认热路径 = `mont_inline.h`（aarch64 为 schoolbook+REDC）。`mont_arm64.S` 仅 `-MontAsm` 启用；独立函数因调用约定慢约 15–20%。  
 > `-Json`：`bench_hw` 输出 JSONL（meta + mib/ops 记录），`adb_bench.ps1` 拉回 `build-android-arm64\bench.json`，供逐次 diff。  
 > ECDH 的 "agree"：一次 = 双向各一回（a→b + b→a），两侧（cryptolib `crypto_agree` ×2 / OpenSSL `EVP_PKEY_derive` ×2）同口径。
@@ -75,40 +75,46 @@
 > 约 **2803/2477/2212 MiB/s**（约 2.0×）；SM4-CTR 去掉每批 256B 公开计数器清零后 ~61 → ~52。
 > 与不绑核的历史数据一致（调度自然落大核），数字漂移 <2%。
 
-### 非对称（ops/s，默认 = 内联 Montgomery）
+### 非对称（ops/s，默认 = P-256/SM2 Solinas，其余内联 Montgomery）
 
 | 项目 | 指标 | software（默认热路径） |
 | --- | --- | ---: |
-| RSA-2048 | keygen | 6.0 |
+| RSA-2048 | keygen | 4.9 |
 | RSA-2048 | sign | 287.5 |
-| RSA-2048 | verify | 9275 |
-| RSA-3072 | keygen | 1.3 |
-| RSA-3072 | sign | 90.1 |
-| RSA-3072 | verify | 3922 |
-| RSA-4096 | keygen | 0.4 |
-| RSA-4096 | sign | 38.2 |
-| RSA-4096 | verify | 2217 |
-| ECDSA P-256 | keygen | **15725** |
-| ECDSA P-256 | sign | **11392** |
-| ECDSA P-256 | verify | **7056** |
-| ECDSA P-384 | keygen | 5193 |
-| ECDSA P-384 | sign | 3614 |
-| ECDSA P-384 | verify | 2220 |
-| ECDSA P-521 | keygen | 1559 |
-| ECDSA P-521 | sign | 1073 |
-| ECDSA P-521 | verify | 659 |
-| SM2 | keygen | **15139** |
-| SM2 | sign | **10029** |
-| SM2 | verify | **8683** |
-| Ed25519 | keygen | 12858 |
-| Ed25519 | sign | 12783 |
-| Ed25519 | verify | 2891 |
-| ECDH P-256 | agree | **6383** |
-| ECDH P-384 | agree | 1936 |
-| ECDH P-521 | agree | 557 |
-| X25519 | agree | **3743** |
-| SM2 KAP | exchange | **3289** |
+| RSA-2048 | verify | 9288.8 |
+| RSA-3072 | keygen | 1.6 |
+| RSA-3072 | sign | 89.6 |
+| RSA-3072 | verify | 3933.1 |
+| RSA-4096 | keygen | 0.5 |
+| RSA-4096 | sign | 38.1 |
+| RSA-4096 | verify | 2228.9 |
+| ECDSA P-256 | keygen | **19910** |
+| ECDSA P-256 | sign | **13664** |
+| ECDSA P-256 | verify | **8755** |
+| ECDSA P-384 | keygen | 5156.4 |
+| ECDSA P-384 | sign | 3637.9 |
+| ECDSA P-384 | verify | 2223.8 |
+| ECDSA P-521 | keygen | 1559.3 |
+| ECDSA P-521 | sign | 1067.8 |
+| ECDSA P-521 | verify | 655.6 |
+| SM2 | keygen | **20582** |
+| SM2 | sign | **11856** |
+| SM2 | verify | **11744** |
+| Ed25519 | keygen | 12819.9 |
+| Ed25519 | sign | 12790.6 |
+| Ed25519 | verify | 2919.5 |
+| ECDH P-256 | agree | **8546** |
+| ECDH P-384 | agree | 1935.6 |
+| ECDH P-521 | agree | 552.8 |
+| X25519 | agree | 3736.1 |
+| SM2 KAP | exchange | **4361** |
 
+> P-256/SM2：Solinas 专用域乘（优化方案第 9 项）：Fe 规范表示 + 512 位乘积展开折叠约简，
+> 3 次中位 P-256 sign 11392 → **13498** → **13664**、
+> SM2 sign 10029 → **11741** → **11856**（verify/keygen/KAP/ECDH 同步）；
+> `CRYPTOLIB_FE256_NO_SOLINAS` 回退内联 Montgomery（即本表旧数字）。
+> 目标 14000~17000 仍未达（sign 0.95× OpenSSL NistZ sign 14325）。
+>
 > X25519：fe51 → 可移植 C fe64（热路径 `always_inline`，fe51 保留为回退），
 > 3 次中位 **2779 → 3743**（1.34×）。`taskset` 对照：大核 3760 / 小核 1803。
 > 目标 6000~9000 未达：阶梯关键路径是 9 段串行域运算，C 下约 1400 cycle/轮（IPC≈1），
@@ -126,6 +132,8 @@
 | SM2 KAP | exchange | 3251 | 2845 | ~0.88× |
 
 > 约差 = asm / software。`mont_arm64.S` 已重写（a/b/m 常驻、交织 mul），仍慢于 `always_inline`，故 **默认关闭**。
+> 注：此表为 Solinas 之前（内联 Montgomery 时代）的对照；P-256/SM2 现默认走 Solinas（见上表），
+> 该行意义仅剩 asm 与内联 Montgomery 的差距。
 
 ## OpenSSL 成对对照（3.5.9，同核同口径，3 次中位）
 
@@ -162,29 +170,29 @@
 
 | 项目 | 指标 | cryptolib | OpenSSL | 比值 |
 | --- | --- | ---: | ---: | ---: |
-| RSA-2048 | keygen | 6.0 | 5.1 | 1.2× |
-| RSA-2048 | sign | 288 | 316 | 0.91× |
-| RSA-2048 | verify | 9275 | 10894 | 0.85× |
-| RSA-3072 | sign | 90 | 102 | 0.88× |
-| RSA-4096 | sign | 38 | 45 | 0.86× |
-| ECDSA P-256 | keygen | 15725 | 19969 | 0.79× |
-| ECDSA P-256 | sign | 11392 | 14361 | 0.79× |
-| ECDSA P-256 | verify | 7056 | 4917 | 1.44× |
-| ECDSA P-384 | sign | 3614 | 442 | 8.2× |
-| ECDSA P-384 | verify | 2220 | 555 | 4.0× |
-| ECDSA P-521 | sign | 1073 | 166 | 6.5× |
-| ECDSA P-521 | verify | 659 | 219 | 3.0× |
-| SM2 | keygen | 15139 | 8251 | 1.8× |
-| SM2 | sign | 10029 | 5082 | 2.0× |
-| SM2 | verify | 8683 | 2543 | 3.4× |
-| Ed25519 | keygen | 12858 | 12445 | 1.03× |
-| Ed25519 | sign | 12783 | 12396 | 1.03× |
-| Ed25519 | verify | 2891 | 4127 | 0.70× |
-| ECDH P-256 | agree（对） | 6383 | 3044 | 2.1× |
-| ECDH P-384 | agree（对） | 1936 | 233 | 8.3× |
-| ECDH P-521 | agree（对） | 557 | 88 | 6.3× |
-| X25519 | agree（对） | 3743 | 3087 | 1.21× |
-| SM2 KAP | exchange | 3289 | —（无 KAP API） | — |
+| RSA-2048 | keygen | 4.9 | 4.9 | 1.0× |
+| RSA-2048 | sign | 287.5 | 316.4 | 0.91× |
+| RSA-2048 | verify | 9288.8 | 10814.4 | 0.86× |
+| RSA-3072 | sign | 89.6 | 101.2 | 0.89× |
+| RSA-4096 | sign | 38.1 | 44.9 | 0.85× |
+| ECDSA P-256 | keygen | 19910 | 20017 | 0.99× |
+| ECDSA P-256 | sign | 13664 | 14325 | 0.95× |
+| ECDSA P-256 | verify | 8755 | 4906 | 1.78× |
+| ECDSA P-384 | sign | 3637.9 | 440.6 | 8.3× |
+| ECDSA P-384 | verify | 2223.8 | 555 | 4.0× |
+| ECDSA P-521 | sign | 1067.8 | 165 | 6.5× |
+| ECDSA P-521 | verify | 655.6 | 219 | 3.0× |
+| SM2 | keygen | 20582 | 8235 | 2.5× |
+| SM2 | sign | 11856 | 5083 | 2.3× |
+| SM2 | verify | 11744 | 2542 | 4.6× |
+| Ed25519 | keygen | 12819.9 | 12429 | 1.03× |
+| Ed25519 | sign | 12790.6 | 12502 | 1.02× |
+| Ed25519 | verify | 2919.5 | 4139 | 0.70× |
+| ECDH P-256 | agree（对） | 8546 | 3022 | 2.8× |
+| ECDH P-384 | agree（对） | 1935.6 | 231 | 8.4× |
+| ECDH P-521 | agree（对） | 552.8 | 88 | 6.3× |
+| X25519 | agree（对） | 3736.1 | 3092 | 1.21× |
+| SM2 KAP | exchange | 4361 | —（无 KAP API） | — |
 
 > OpenSSL 侧说明：
 >
@@ -194,7 +202,8 @@
 > - SM4 三件套慢于 OpenSSL 的 `SM4_ASM` 实现（本机无国密 ISA，OpenSSL 用的也是软件 asm，
 >   其 CTR/GCM 框架开销更低）——见优化方案第 8 项复盘。
 > - AES-GCM 差距 0.62×：OpenSSL `aesv8-gcm` 的 GHASH 反射布局更优（见解读要点 2）。
-> - ECDSA P-256 sign 慢 0.79×：支持优化方案第 9 项（Solinas 专用域乘）。
+> - ECDSA P-256 sign 0.95×（Solinas+sqr 后）：优化方案第 9 项已完成，仍未达 14000~17000，
+>   剩余差距在 mul512 进位链与归一化循环。
 
 ## 解读要点
 
@@ -205,13 +214,13 @@
 3. **CBC ≠ ECB**：链式串行 AESE；约 ECB/4（OpenSSL 的 `aesv8` CBC 亦然但其 8 块链更紧凑，0.47× 差距正常）。
 4. **SHA-384/512**：无 SHA512 ISA；`sha512_arm64.S` 约 **+26%**（213 → 269），且反超 OpenSSL 通用实现（1.12×）。
 5. **SM4**：无国密 ISA；neon-aes 位切片 CBC ~1.44×，但 CTR/GCM 框架开销吃掉收益，整体仍落后 OpenSSL 0.55~0.92×。
-6. **非对称**：P-256/SM2 默认内联 schoolbook+REDC；开启 `-MontAsm` 约慢 15–20%（调用/保存寄存器）。
+6. **非对称**：P-256/SM2 默认 Solinas 快速约简（第 9 项）；其余曲线内联 schoolbook+REDC；开启 `-MontAsm` 约慢 15–20%（调用/保存寄存器）。
 
 ## 后续（收益排序）
 
 | 项 | 说明 |
 | --- |
-| P-256/SM2 专用域乘 | Solinas/快速约化，目标超过通用 Mont（OpenSSL NistZ sign 14361 是现成标尺） |
+| ~~P-256/SM2 专用域乘~~ | ✅ 已做（Solinas）：sign 11392 → **13664**（0.95× NistZ 14325，仍未达 14000~17000）；平方路径 fe_solinas_sqr512（16→10 乘积）；剩余差距见优化方案第 9 项复盘 |
 | SHA-512 asm 再调 | 消息调度挪 NEON（整数发射已饱和），目标 320~350 |
 | SM4 NEON 位切片 | 已实现（neon-aes：4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价）；CTR/GCM 框架开销待复盘 |
 | AES-GCM 换归约 | 现 CTR/GHASH 串行已达 93% 上限；需 4 块 Montgomery 归约或新核 |

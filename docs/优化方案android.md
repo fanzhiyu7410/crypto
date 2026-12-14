@@ -65,7 +65,7 @@ NEON 位切片（4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价�
 
 | 项 | 现状 | 热路径 |
 | --- | --- | --- |
-| P-256 / SM2 | sign 11410 / 9927 | `fe256.c` 通用 4 肢 Montgomery（`cl_mont_mul4_inline`），未用 Solinas |
+| P-256 / SM2 | sign 13664 / 11856 | `fe256.c` Solinas 专用域乘 + 平方路径已开（11392→13664 / 10029→11856，第 9 项），通用 Montgomery 为回退 |
 | P-521 | sign 1086 | `fe521.c` 数组路径，无 9 肢 CIOS |
 | X25519 | agree 3737 | C fe64 已开（2779→3737，1.34×）；6000+ 需 aarch64 汇编 |
 | Ed25519 | verify 2955 | 同上，fe51 |
@@ -121,8 +121,20 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
    `vqtbl1q_u8` + vaeseq SubBytes 仿射等价（`tools/gen_sm4_affine.py` 生成
    `src/symmetric/sm4_affine.inc`）；CTR/CBC/GCM 共用。实测 neon-aes（CBC ~87/CTR ~52/GCM ~50 MiB/s），
    目标 400~600 未达（本机弱）。
-9. **P-256 / SM2 专用域乘**：`fe256.c` 增加 Solinas（P-256）与 SM2 素域快速约化，
-   保留通用 Montgomery 作回退。预期 sign 11410 → **14000~17000**。
+9. ✅ **P-256 / SM2 专用域乘**（已完成）：`src/ecc/fe256_solinas.h` 实现 Solinas 快速约简
+   （512 位乘积高 8 个 32 位字按配方展开折叠，`tools/gen_fe256_solinas_unroll.py` 生成并验证）；
+   P-256/SM2 的 Fe 改规范表示（z=1 即仿射），`CRYPTOLIB_FE256_NO_SOLINAS` 整体回退纯 Montgomery；
+   新增 `fe256_solinas`（P-256/SM2 边界向量）与 `fe256_hwsoft`（硬/软差分签名互验）测试。
+   实测（3 次中位）：P-256 sign **11392 → 13498**（1.19×）、verify 7056 → 8870、
+   keygen 15725 → 19799；SM2 sign 10029 → **11741**、verify 8683 → 11661、
+   KAP 3289 → 4368；ECDH P-256 agree 6383 → 8540。
+   平方路径 `fe_solinas_sqr512`（16→10 个 32×32 乘积，约半数平方调用）+ `fe_sqr` 路由
+   （`fe_sqr` 调 `fe_solinas_sqr`）；新增 VS/VR_SQR、VS2/VR2_SQR 向量测试
+   （软构建中 #if FE256_SOLINAS 排除）。
+   含平方路径的 3 次中位：P-256 sign **13664**（0.95× OpenSSL NistZ 14325）、verify 8755、
+   keygen 19910；SM2 sign **11856**、verify 11744、KAP 4361；ECDH P-256 agree 8546。
+   目标 14000~17000 仍未达（sign 0.95× OpenSSL NistZ 14325），
+   后续可压 mul512 进位链与归一化循环。
 10. ✅ **X25519 / Ed25519 fe64**（X25519 部分已完成）：补完 `x25519_fe64.c` 的 `#if 0` 草案
     —— 修掉阶梯 cswap 掩码 `0-(uint32_t)` 截断 bug（只换低 32 位）、热路径域运算
     `always_inline`；`x25519_fe64_available()` 在 `__SIZEOF_INT128__` 分支返回 1，
@@ -156,7 +168,7 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
 | AES-128-CBC | 865 | 1000~1150 | — |
 | SHA-512 | 269 | 269 | 800~1200（新机 ISA） |
 | SM4-CTR | 120 | 120 | 400~600（neon-aes 实测 ~52，本机未达） |
-| ECDSA P-256 sign | 11410 | — | 14000~17000 |
+| ECDSA P-256 sign | 11410 | — | 14000~17000（Solinas+sqr 实测 13664，未达，0.95× NistZ 14325） |
 | X25519 agree | 2779 | — | 6000~9000（fe64 C 实测 3737，未达） |
 | Ed25519 verify | 2955 | — | 5000~7000 |
 | ECDSA P-521 sign | 1086 | — | 1500~1800 |
@@ -167,7 +179,7 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
 ```powershell
 # 1. 构建 + 设备单测（-OpenSSL 会交叉构建 OpenSSL 3.5.9 并出 bench_openssl）
 .\tools\android_build.ps1 -OpenSSL
-.\tools\adb_bench.ps1 -TestsOnly          # 90 passed / 15 skipped 不允许回退
+.\tools\adb_bench.ps1 -TestsOnly          # 96 passed / 0 failed / 15 skipped 不允许回退
 
 # 2. 绑核 + JSON，各 3 次取中位（同一 -Bulk/-MinSec）
 .\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 2 -Pin -Json

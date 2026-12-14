@@ -6,6 +6,7 @@
  *   - 可变基：奇数窗 + 表批仿射；验签：G 固定基 ∥ Q-comb
  */
 #include "ecc/fe256.h"
+#include "ecc/fe256_solinas.h"
 
 #include "bignum/mont_adx.h"
 #include "bignum/mont_inline.h"
@@ -100,6 +101,32 @@ static void fe_to_bn(Bn *r, const Fe *a)
         r->n--;
 }
 
+/* P-256 素数（规范/域模数同构，供 Solinas 判定）。阶 n 不会命中。 */
+static int fe_is_p256(const FeCtx *c)
+{
+    return c->mod[0] == 0xFFFFFFFFFFFFFFFFULL &&
+           c->mod[1] == 0x00000000FFFFFFFFULL &&
+           c->mod[2] == 0 &&
+           c->mod[3] == 0xFFFFFFFF00000001ULL;
+}
+
+/* sm2p256v1 域素数。阶 n 低位不同，标量求逆仍走通用窗。 */
+static int fe_is_sm2(const FeCtx *c)
+{
+    return c->mod[0] == 0xFFFFFFFFFFFFFFFFULL &&
+           c->mod[1] == 0xFFFFFFFF00000000ULL &&
+           c->mod[2] == 0xFFFFFFFFFFFFFFFFULL &&
+           c->mod[3] == 0xFFFFFFFEFFFFFFFFULL;
+}
+
+/* 该域乘走 Solinas 快速约简（P-256 / SM2 且开关已打开）。 */
+static int fe256_solinas_curve(const FeCtx *c)
+{
+    if (!FE256_SOLINAS)
+        return 0;
+    return fe_is_p256(c) || fe_is_sm2(c);
+}
+
 static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
 {
     fe_from_bn((Fe *)c->mod, &curve->field_mont.mod);
@@ -109,10 +136,21 @@ static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
     if (c->n0 == 0)
         c->n0 = cl_mont_n0_u64(c->mod[0]);
     c->a_is_minus3 = curve->a_is_minus3;
+    if (fe256_solinas_curve(c)) {
+        /* P-256 / SM2：Fe 直接用规范表示（z=1 即仿射），不走 Montgomery */
+        memset(c->one, 0, sizeof(c->one));
+        c->one[0] = 1;
+    }
 }
 
 FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
+#if FE256_SOLINAS
+    if (fe256_solinas_curve(c)) {
+        fe_solinas_mul(r->v, a->v, b->v, c->mod, fe_is_sm2(c));
+        return;
+    }
+#endif
     if (cl_mont_mul256_adx_available()) {
         cl_mont_mul256_adx(r->v, a->v, b->v, c->mod, c->n0);
         return;
@@ -126,6 +164,12 @@ FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 
 FE_ALWAYS_INLINE void fe_sqr(Fe *r, const Fe *a, const FeCtx *c)
 {
+#if FE256_SOLINAS
+    if (fe256_solinas_curve(c)) {
+        fe_solinas_sqr(r->v, a->v, c->mod, fe_is_sm2(c));
+        return;
+    }
+#endif
     fe_mul(r, a, a, c);
 }
 
@@ -425,24 +469,6 @@ static void fe_sqrn(Fe *r, const Fe *a, int n, const FeCtx *c)
         fe_sqr(r, r, c);
 }
 
-/* P-256 素数。阶 n 的 Montgomery 模数不同，阶上求逆不会走进这条链。 */
-static int fe_is_p256(const FeCtx *c)
-{
-    return c->mod[0] == 0xFFFFFFFFFFFFFFFFULL &&
-           c->mod[1] == 0x00000000FFFFFFFFULL &&
-           c->mod[2] == 0 &&
-           c->mod[3] == 0xFFFFFFFF00000001ULL;
-}
-
-/* sm2p256v1 域素数。阶 n 低位不同，标量求逆仍走通用窗。 */
-static int fe_is_sm2(const FeCtx *c)
-{
-    return c->mod[0] == 0xFFFFFFFFFFFFFFFFULL &&
-           c->mod[1] == 0xFFFFFFFF00000000ULL &&
-           c->mod[2] == 0xFFFFFFFFFFFFFFFFULL &&
-           c->mod[3] == 0xFFFFFFFEFFFFFFFFULL;
-}
-
 /*
  * P-256 域求逆 a^{p-2}，仅用于仿射 Z^{-1}（以及同一域上的批量仿射）。
  * p-2 = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFD
@@ -604,7 +630,10 @@ static int jac_to_affine_x_bn(Bn *x, const Jac *p, const FeCtx *c)
     fe_inv(&zinv, &p->z, c);
     fe_sqr(&z2, &zinv, c);
     fe_mul(&xr, &p->x, &z2, c);
-    fe_from_mont(&xn, &xr, c);
+    if (!fe256_solinas_curve(c))
+        fe_from_mont(&xn, &xr, c);
+    else
+        xn = xr;
     fe_to_bn(x, &xn);
     return 0;
 }
@@ -621,8 +650,13 @@ static int jac_to_affine_bn(Bn *x, Bn *y, const Jac *p, const FeCtx *c)
     fe_mul(&z3, &z2, &zinv, c);
     fe_mul(&xr, &p->x, &z2, c);
     fe_mul(&yr, &p->y, &z3, c);
-    fe_from_mont(&xn, &xr, c);
-    fe_from_mont(&yn, &yr, c);
+    if (!fe256_solinas_curve(c)) {
+        fe_from_mont(&xn, &xr, c);
+        fe_from_mont(&yn, &yr, c);
+    } else {
+        xn = xr;
+        yn = yr;
+    }
     fe_to_bn(x, &xn);
     fe_to_bn(y, &yn);
     return 0;
@@ -646,6 +680,15 @@ static int load_affine_mont(Jac *out, const EccPoint *p, const EccCurve *curve,
             return -1;
         fe_from_bn(&x, &ax);
         fe_from_bn(&y, &ay);
+    }
+    if (fe256_solinas_curve(c)) {
+        /* 规范表示：Fe 直接用规范余数，仿射点 z=1 */
+        out->x = x;
+        out->y = y;
+        memset(&z, 0, sizeof(z));
+        z.v[0] = 1;
+        out->z = z;
+        return 0;
     }
     fe_to_mont(&out->x, &x, c);
     fe_to_mont(&out->y, &y, c);
