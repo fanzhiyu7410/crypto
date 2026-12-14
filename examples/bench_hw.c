@@ -2,13 +2,19 @@
  * cryptolib full benchmark (ASCII output for Windows consoles).
  *
  * Covers digests / MAC / AES(+HW) / SM4(+SIMD) / RSA / ECC / SM2 / Ed25519 / X25519.
- * Usage: bench_hw [bulk_bytes [min_sec]]
+ * Usage: bench_hw [bulk_bytes [min_sec]] [-Pin]
  *   默认 64 MiB 块，至少跑满 3 秒墙钟（与 bench_openssl / openssl speed -elapsed 对齐）。
  *   固定 rounds 在 AES-HW 上往往只有 0.1–0.2s，睿频会把数字打出数倍抖动。
+ *   -Pin（POSIX）：绑到最后一个最高频核并打印核号/频率/governor，
+ *   避免 sdm845 这类大小核 SoC 上调度漂移 10~30%（方案 P0）。
  *
  * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = AVX2 S-box or x64 T-table.
  * Asymmetric: software（soft_forced）vs ADX/IFMA/arm64-mont。
  */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* glibc -std=c11 下隐藏 sched.h 的 CPU_* 宏；bionic 不受影响 */
+#endif
+
 #include "cryptolib.h"
 #include "common/cpu.h"
 #include "bignum/mont_adx.h"
@@ -33,8 +39,16 @@ static void setup_console(void)
 {
     SetConsoleOutputCP(65001);
 }
+static int pin_to_big_core(void)
+{
+    printf("pin: -Pin 仅支持 POSIX（Windows 用空闲机成对跑）\n");
+    return -1;
+}
 #else
+#include <sched.h>
 #include <time.h>
+#include <unistd.h>
+
 static double now_sec(void)
 {
     struct timespec ts;
@@ -43,6 +57,65 @@ static double now_sec(void)
 }
 static void setup_console(void)
 {
+}
+/* -Pin：绑到最后一个最高频核（sdm845 = A75 cpu4-7 的最后一个），
+ * 并打印核号 / 最大频率 / governor，便于复测确认同一测量条件（方案 P0）。 */
+static int pin_to_big_core(void)
+{
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    unsigned long best_freq = 0, freq;
+    int best = -1, cpu;
+    char path[160], gov[64];
+    FILE *f;
+    cpu_set_t set;
+
+    if (n < 1)
+        n = 1;
+    if (n > 1024)
+        n = 1024;
+    for (cpu = 0; cpu < (int)n; cpu++) {
+        freq = 0;
+        snprintf(path, sizeof(path),
+                 "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", cpu);
+        f = fopen(path, "r");
+        if (f != NULL) {
+            if (fscanf(f, "%lu", &freq) != 1)
+                freq = 0;
+            fclose(f);
+        }
+        if (freq > 0 && freq >= best_freq) {
+            best_freq = freq;
+            best = cpu; /* 同频取最后一个核 */
+        }
+    }
+    if (best < 0)
+        best = (int)n - 1;
+
+    CPU_ZERO(&set);
+    CPU_SET(best, &set);
+    if (sched_setaffinity(0, sizeof(set), &set) != 0) {
+        printf("pin: sched_setaffinity(CPU %d) 失败\n", best);
+        return -1;
+    }
+    printf("pin: CPU %d", best);
+    if (best_freq > 0)
+        printf("  max_freq=%lu kHz", best_freq);
+    snprintf(path, sizeof(path),
+             "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_governor", best);
+    gov[0] = '\0';
+    f = fopen(path, "r");
+    if (f != NULL) {
+        if (fgets(gov, sizeof(gov), f) != NULL) {
+            size_t len = strlen(gov);
+            while (len > 0 && (gov[len - 1] == '\n' || gov[len - 1] == '\r'))
+                gov[--len] = '\0';
+        }
+        fclose(f);
+    }
+    if (gov[0] != '\0')
+        printf("  governor=%s", gov);
+    printf("\n");
+    return best;
 }
 #endif
 
@@ -55,17 +128,38 @@ static void fill_pattern(uint8_t *buf, size_t n)
 
 static volatile uint64_t g_sink;
 
+/* -Json <file>：机器可读 JSONL（每条结果一行），便于逐次对比（方案 P0）。 */
+static FILE *g_jsonf = NULL;
+static const char *g_section = "";
+static int g_pinned_cpu = -1;
+
+static void bench_section(const char *title)
+{
+    g_section = title;
+    printf("\n[%s]\n", title);
+}
+
 static void print_mibs(const char *name, uint64_t bytes, double sec, int iters)
 {
     double mibs = (double)bytes / (1024.0 * 1024.0) / sec;
     printf("  %-28s %8.3fs  %10.1f MiB/s  (iters=%d)\n", name, sec, mibs,
            iters);
+    if (g_jsonf != NULL)
+        fprintf(g_jsonf,
+                "{\"kind\":\"mib\",\"section\":\"%s\",\"name\":\"%s\","
+                "\"value\":%.3f,\"sec\":%.3f,\"iters\":%d}\n",
+                g_section, name, mibs, sec, iters);
 }
 
 static void print_ops(const char *name, int ops, double sec)
 {
     printf("  %-28s %8.3fs  %10.1f ops/s  (ops=%d)\n", name, sec,
            (double)ops / sec, ops);
+    if (g_jsonf != NULL)
+        fprintf(g_jsonf,
+                "{\"kind\":\"ops\",\"section\":\"%s\",\"name\":\"%s\","
+                "\"value\":%.3f,\"sec\":%.3f,\"ops\":%d}\n",
+                g_section, name, (double)ops / sec, sec, ops);
 }
 
 static int bench_digest(DigestAlgorithm algo, const uint8_t *data, size_t len,
@@ -238,7 +332,7 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
                cc->algo == SymmetricAES256);
     int sm4 = (cc->algo == SymmetricSM4);
 
-    printf("\n[%s]\n", cc->title);
+    bench_section(cc->title);
     cl_cpu_features_override(1, 0);
     if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_soft,
                      &bytes_soft, &iters_soft) != 0)
@@ -398,7 +492,7 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
     const char *accel;
     double soft_sign, hw_sign;
 
-    printf("\n[%s]\n", title);
+    bench_section(title);
     cl_cpu_features_override(1, 0);
     soft_sign = bench_sign_verify_once(algo, scheme, title, "software", min_sec);
 
@@ -454,7 +548,7 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
     const char *accel;
     double soft_r, hw_r;
 
-    printf("\n[%s]\n", title);
+    bench_section(title);
     cl_cpu_features_override(1, 0);
     soft_r = bench_agree_pair_once(algo, title, "software", min_sec);
 
@@ -517,7 +611,7 @@ static void bench_sm2_exchange(double min_sec)
     const char *accel;
     double soft_r, hw_r;
 
-    printf("\n[SM2 key exchange KAP]\n");
+    bench_section("SM2 key exchange KAP");
     cl_cpu_features_override(1, 0);
     soft_r = bench_sm2_exchange_once("software", min_sec);
 
@@ -536,6 +630,10 @@ int main(int argc, char **argv)
 {
     size_t bytes = 64u * 1024u * 1024u;
     double min_sec = 3.0;
+    int pin = 0;
+    int pos = 0;
+    int ai;
+    const char *json_path = NULL;
     uint32_t native;
     uint8_t *data = NULL;
     uint8_t *out = NULL;
@@ -561,19 +659,66 @@ int main(int argc, char **argv)
 
     setup_console();
 
-    if (argc >= 2) {
-        unsigned long v = strtoul(argv[1], NULL, 10);
-        if (v >= 1024ul * 1024ul)
-            bytes = (size_t)v;
-    }
-    if (argc >= 3) {
-        double v = strtod(argv[2], NULL);
-        if (v >= 0.5 && v <= 60.0)
-            min_sec = v;
+    for (ai = 1; ai < argc; ai++) {
+        if (strcmp(argv[ai], "-Pin") == 0) {
+            pin = 1;
+            continue;
+        }
+        if (strcmp(argv[ai], "-Json") == 0 && ai + 1 < argc) {
+            json_path = argv[++ai];
+            continue;
+        }
+        if (pos == 0) {
+            unsigned long v = strtoul(argv[ai], NULL, 10);
+            if (v >= 1024ul * 1024ul)
+                bytes = (size_t)v;
+            pos++;
+        } else if (pos == 1) {
+            double v = strtod(argv[ai], NULL);
+            if (v >= 0.5 && v <= 60.0)
+                min_sec = v;
+            pos++;
+        }
     }
     bytes &= ~(size_t)15u;
 
+    if (pin)
+        g_pinned_cpu = pin_to_big_core();
+
     native = cl_cpu_features_native();
+    if (json_path != NULL) {
+        g_jsonf = fopen(json_path, "w");
+        if (g_jsonf == NULL)
+            fprintf(stderr, "json: open %s failed\n", json_path);
+        else
+            fprintf(g_jsonf,
+                    "{\"kind\":\"meta\",\"version\":\"%s\",\"release\":%d,"
+                    "\"bulk_bytes\":%zu,\"min_sec\":%.1f,\"pinned_cpu\":%d,"
+                    "\"native\":%u,\"aesni\":%d,\"shani\":%d,\"pclmul\":%d,"
+                    "\"avx2\":%d,\"vaes\":%d,\"avx512\":%d,\"gfni\":%d,"
+                    "\"arm_aes\":%d,\"arm_pmull\":%d,\"arm_sha1\":%d,"
+                    "\"arm_sha2\":%d,\"arm_asimd\":%d,\"arm_crc32\":%d}\n",
+                    crypto_version(),
+#if defined(NDEBUG)
+                    1,
+#else
+                    0,
+#endif
+                    bytes, min_sec, g_pinned_cpu, (unsigned)native,
+                    (native & CL_CPU_AESNI) ? 1 : 0,
+                    (native & CL_CPU_SHANI) ? 1 : 0,
+                    (native & CL_CPU_PCLMUL) ? 1 : 0,
+                    (native & CL_CPU_AVX2) ? 1 : 0,
+                    (native & CL_CPU_VAES) ? 1 : 0,
+                    (native & CL_CPU_AVX512) ? 1 : 0,
+                    (native & CL_CPU_GFNI) ? 1 : 0,
+                    (native & CL_CPU_ARM_AES) ? 1 : 0,
+                    (native & CL_CPU_ARM_PMULL) ? 1 : 0,
+                    (native & CL_CPU_ARM_SHA1) ? 1 : 0,
+                    (native & CL_CPU_ARM_SHA2) ? 1 : 0,
+                    (native & CL_CPU_ARM_ASIMD) ? 1 : 0,
+                    (native & CL_CPU_ARM_CRC32) ? 1 : 0);
+    }
     printf("cryptolib %s benchmark\n", crypto_version());
 #if defined(NDEBUG)
     printf("build=Release\n");
@@ -613,7 +758,7 @@ int main(int argc, char **argv)
 
     printf("\n== Digests / MAC ==\n");
 
-    printf("\n[SHA-256]\n");
+    bench_section("SHA-256");
     cl_cpu_features_override(1, 0);
     if (bench_digest(DigestSHA256, data, bytes, min_sec, &sec, &nbytes,
                      &iters) == 0)
@@ -640,7 +785,7 @@ int main(int argc, char **argv)
         printf("  %-28s %s\n", "SHA-NI/ARMv8-SHA2", "unavailable");
     }
 
-    printf("\n[SHA-384]\n");
+    bench_section("SHA-384");
     cl_cpu_features_override(1, 0);
     if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
                      &iters) == 0)
@@ -662,7 +807,7 @@ int main(int argc, char **argv)
 #endif
     }
 
-    printf("\n[SHA-512]\n");
+    bench_section("SHA-512");
     cl_cpu_features_override(1, 0);
     if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
                      &iters) == 0)
@@ -684,7 +829,7 @@ int main(int argc, char **argv)
 #endif
     }
 
-    printf("\n[SHA3-256]\n");
+    bench_section("SHA3-256");
     cl_cpu_features_override(1, 0);
     if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
                      &iters) == 0)
@@ -698,7 +843,7 @@ int main(int argc, char **argv)
         printf("  %-28s %s\n", "AVX2", "unavailable");
     }
 
-    printf("\n[SM3]\n");
+    bench_section("SM3");
     cl_cpu_features_override(1, 0);
     if (bench_digest(DigestSM3, data, bytes, min_sec, &sec, &nbytes, &iters) ==
         0)
@@ -712,7 +857,7 @@ int main(int argc, char **argv)
         printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
     }
 
-    printf("\n[HMAC-SHA256]\n");
+    bench_section("HMAC-SHA256");
     cl_cpu_features_override(1, 0);
     if (bench_hmac(data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
         print_mibs("software", nbytes, sec, iters);
@@ -761,5 +906,7 @@ int main(int argc, char **argv)
     bench_sm2_exchange(min_sec);
 
     printf("\nDone.\n");
+    if (g_jsonf != NULL)
+        fclose(g_jsonf);
     return 0;
 }

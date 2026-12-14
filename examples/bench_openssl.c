@@ -1,11 +1,16 @@
 /*
  * OpenSSL 固定块大小 × 最短墙钟时间基准（与 bench_hw 同口径）。
- * 用法: bench_openssl [bulk_bytes] [min_sec]
+ * 用法: bench_openssl [bulk_bytes [min_sec]] [-Pin]
  * 默认: 64 MiB 块，至少跑满 3 秒（对齐 openssl speed -elapsed -seconds）。
  * 非对称：与 bench_hw 同口径，按 min_sec 墙钟循环（避免短 burst 睿频偏差）。
+ * -Pin（POSIX）：绑到最后一个最高频核，与 bench_hw -Pin 成对可比（方案 P0）。
  *
  * 旧口径「固定 rounds」在 AES-HW 上往往只有 0.1–0.2s，睿频/调度会把吞吐打出数倍抖动。
  */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* glibc -std=c11 下隐藏 sched.h 的 CPU_* 宏；bionic 不受影响 */
+#endif
+
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/sha.h>
@@ -29,13 +34,78 @@ static double now_sec(void)
     QueryPerformanceCounter(&t);
     return (double)t.QuadPart / (double)freq.QuadPart;
 }
+static int pin_to_big_core(void)
+{
+    printf("pin: -Pin 仅支持 POSIX（Windows 用空闲机成对跑）\n");
+    return -1;
+}
 #else
+#include <sched.h>
 #include <time.h>
+#include <unistd.h>
 static double now_sec(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+/* 与 bench_hw.c 相同：绑到最后一个最高频核并打印核号/频率/governor。 */
+static int pin_to_big_core(void)
+{
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    unsigned long best_freq = 0, freq;
+    int best = -1, cpu;
+    char path[160], gov[64];
+    FILE *f;
+    cpu_set_t set;
+
+    if (n < 1)
+        n = 1;
+    if (n > 1024)
+        n = 1024;
+    for (cpu = 0; cpu < (int)n; cpu++) {
+        freq = 0;
+        snprintf(path, sizeof(path),
+                 "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", cpu);
+        f = fopen(path, "r");
+        if (f != NULL) {
+            if (fscanf(f, "%lu", &freq) != 1)
+                freq = 0;
+            fclose(f);
+        }
+        if (freq > 0 && freq >= best_freq) {
+            best_freq = freq;
+            best = cpu; /* 同频取最后一个核 */
+        }
+    }
+    if (best < 0)
+        best = (int)n - 1;
+
+    CPU_ZERO(&set);
+    CPU_SET(best, &set);
+    if (sched_setaffinity(0, sizeof(set), &set) != 0) {
+        printf("pin: sched_setaffinity(CPU %d) 失败\n", best);
+        return -1;
+    }
+    printf("pin: CPU %d", best);
+    if (best_freq > 0)
+        printf("  max_freq=%lu kHz", best_freq);
+    snprintf(path, sizeof(path),
+             "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_governor", best);
+    gov[0] = '\0';
+    f = fopen(path, "r");
+    if (f != NULL) {
+        if (fgets(gov, sizeof(gov), f) != NULL) {
+            size_t len = strlen(gov);
+            while (len > 0 && (gov[len - 1] == '\n' || gov[len - 1] == '\r'))
+                gov[--len] = '\0';
+        }
+        fclose(f);
+    }
+    if (gov[0] != '\0')
+        printf("  governor=%s", gov);
+    printf("\n");
+    return best;
 }
 #endif
 
@@ -579,6 +649,9 @@ int main(int argc, char **argv)
 {
     size_t bytes = 64u * 1024u * 1024u;
     double min_sec = 3.0;
+    int pin = 0;
+    int pos = 0;
+    int ai;
     uint8_t *data = NULL;
     uint8_t *out = NULL;
     double sec = 0;
@@ -586,17 +659,27 @@ int main(int argc, char **argv)
     int iters = 0;
     const EVP_MD *sm3;
 
-    if (argc >= 2) {
-        unsigned long v = strtoul(argv[1], NULL, 10);
-        if (v >= 1024ul * 1024ul)
-            bytes = (size_t)v;
-    }
-    if (argc >= 3) {
-        double v = strtod(argv[2], NULL);
-        if (v >= 0.5 && v <= 60.0)
-            min_sec = v;
+    for (ai = 1; ai < argc; ai++) {
+        if (strcmp(argv[ai], "-Pin") == 0) {
+            pin = 1;
+            continue;
+        }
+        if (pos == 0) {
+            unsigned long v = strtoul(argv[ai], NULL, 10);
+            if (v >= 1024ul * 1024ul)
+                bytes = (size_t)v;
+            pos++;
+        } else if (pos == 1) {
+            double v = strtod(argv[ai], NULL);
+            if (v >= 0.5 && v <= 60.0)
+                min_sec = v;
+            pos++;
+        }
     }
     bytes &= ~(size_t)15u;
+
+    if (pin)
+        (void)pin_to_big_core();
 
     printf("OpenSSL %s benchmark (fixed chunk x min wall time)\n",
            OpenSSL_version(OPENSSL_VERSION));

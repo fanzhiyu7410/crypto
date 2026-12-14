@@ -548,13 +548,11 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
 #elif defined(CRYPTOLIB_FE64_FORCE_C) || \
       (defined(__SIZEOF_INT128__) && __SIZEOF_INT128__ == 16)
 
-/* C fe64：可移植 4x64 域运算 + 与 asm 同序的 Montgomery 阶梯。
- * 已过 RFC7748 向量与 fe64/fe51 随机差分（x25519.fe64_fe51_diff），
- * aarch64 默认走此路径（available=1），x86 仍走上方 BMI2+ADX 汇编。 */
-/*
- * 可移植 4x64 fe64（模 2^256-38 部分约简），对齐 OpenSSL/crown 不变量。
- * tobytes 先折 bit255（2^255\equiv19）再条件减 p。
- */
+/* C fe64：可移植 4x64 域运算（模 2^256-38 部分约简）+ 与 asm 同序的
+ * Montgomery 阶梯，对齐 OpenSSL 不变量；tobytes 先折 bit255（2^255≡19）
+ * 再条件减 p。已过 RFC7748 向量与 fe64/fe51 随机差分
+ * （x25519.fe64_fe51_diff），aarch64 默认走此路径（available=1），
+ * x86 仍走上方 BMI2+ADX 汇编。 */
 
 /* 热路径域运算强制内联：让阶梯里的 a/b/c/d/e/f/x 有机会常驻寄存器，
  * 省掉每轮 18 次调用/内存往返（实测 X25519 +10% 量级）。 */

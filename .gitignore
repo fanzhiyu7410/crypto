@@ -61,3 +61,6 @@ tests/data/generated/
 # 系统
 .DS_Store
 Thumbs.db
+
+# 交叉编译的第三方依赖（tools/android_openssl.ps1 产物）
+deps/

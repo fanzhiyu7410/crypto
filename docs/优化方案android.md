@@ -79,17 +79,19 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
 
 `bench_hw` 没有绑核，sdm845 有 4×A75 + 4×A55，调度到小核或降频会让数字漂移
 10~30%。所有优化前后必须同一绑核、同一 governor、同一 `-Bulk/-MinSec` 才可比。
+已实现 `-Pin`（POSIX `sched_setaffinity` 绑最后一个最高频核，并打印 CPU 号/频率/governor）与
+`-Json`（JSONL 输出）；本文档 P0 项全部完成，所有后续对比均使用 `-Pin` 同一核、3 次中位。
 
 ## 2. 分阶段方案
 
-### P0 测量基线（0.5 天，先做）
+### P0 测量基线（0.5 天，先做）✅ 已全部完成（2026-12-14）
 
-| 事项 | 文件 |
+| 事项 | 状态 / 落点 |
 | --- | --- |
-| bench 绑大核：`sched_setaffinity`（`-Pin` 参数，默认绑最后一个大核） | `examples/bench_hw.c` |
-| 构建 OpenSSL arm64 静态 `bench_openssl` 并 push（当前只能 soft vs hw 对比） | `tools/android_build.ps1`、`tools/adb_bench.ps1` |
-| 跑分前写 `scaling_governor=performance`（无 root 时至少固定 CPU）| `tools/adb_bench.ps1` |
-| 输出机器可读 JSON，便于逐次对比 | `examples/bench_hw.c`、`tools/` |
+| bench 绑大核：`sched_setaffinity`（`-Pin` 参数，默认绑最后一个大核） | ✅ `examples/bench_hw.c`、`bench_openssl.c` 均支持；本机 CPU 7（A75 2803 MHz，schedutil） |
+| 构建 OpenSSL arm64 静态 `bench_openssl` 并 push（此前只能 soft vs hw 对比） | ✅ `tools/android_openssl.ps1`（3.5.9，no-shared，API 28）+ `android_build.ps1 -OpenSSL` + `adb_bench.ps1` 自动成对跑 |
+| 跑分前写 `scaling_governor=performance`（无 root 时至少固定 CPU）| ✅ `adb_bench.ps1` best-effort 写 cpu7；本机生产版不可写 → 自动退化为 `-Pin` 并提示 |
+| 输出机器可读 JSON，便于逐次对比 | ✅ `bench_hw -Json` 输出 JSONL（meta/mib/ops），`adb_bench.ps1 -Json` 拉回 `build-android-arm64\bench.json` |
 
 ### P1 低风险高收益（进行中）
 
@@ -163,14 +165,14 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
 ## 4. 每步验证流程
 
 ```powershell
-# 1. 构建 + 设备单测
-.\tools\android_build.ps1 -Clean
+# 1. 构建 + 设备单测（-OpenSSL 会交叉构建 OpenSSL 3.5.9 并出 bench_openssl）
+.\tools\android_build.ps1 -OpenSSL
 .\tools\adb_bench.ps1 -TestsOnly          # 90 passed / 15 skipped 不允许回退
 
-# 2. 绑核复测（同一 -Bulk/-MinSec，至少 3 次取中位数）
-.\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 2 -Pin
+# 2. 绑核 + JSON，各 3 次取中位（同一 -Bulk/-MinSec）
+.\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 2 -Pin -Json
 
-# 3. 与优化前、与 OpenSSL 成对比较；更新 docs\基准测试android.md
+# 3. 与优化前、与 OpenSSL 成对比较（bench_openssl 自动与 bench_hw 成对）；更新 docs\基准测试android.md
 ```
 
 约束：

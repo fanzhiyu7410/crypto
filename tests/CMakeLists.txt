@@ -24,8 +24,11 @@ target_compile_definitions(cryptolib_tests PRIVATE
     CRYPTOLIB_TEST_TMP_DIR="${_CL_TEST_TMP}")
 
 # AES-GCM 与 OpenSSL EVP 互通（可选）
+# 交叉编译（Android）下不链：静态 libcrypto.a 与 cryptolib 有全局符号冲突
+# （bn_init/bn_sub/sha512_*_init 等同名，Windows 上 OpenSSL 是 DLL 所以无此问题）；
+# 设备侧互通仍走 openssl CLI 用例（跳过项），bench_openssl 单独成二进制。
 find_package(OpenSSL)
-if(OpenSSL_FOUND)
+if(OpenSSL_FOUND AND NOT CMAKE_CROSSCOMPILING)
     target_link_libraries(cryptolib_tests PRIVATE OpenSSL::Crypto)
     target_compile_definitions(cryptolib_tests PRIVATE CRYPTOLIB_HAVE_OPENSSL=1)
 endif()
