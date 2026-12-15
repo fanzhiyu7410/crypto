@@ -65,7 +65,7 @@ NEON 位切片（4 块并行 + nibble 表 S 盒 + vaeseq SubBytes 仿射等价�
 
 | 项 | 现状 | 热路径 |
 | --- | --- | --- |
-| P-256 / SM2 | sign 13664 / 11856 | `fe256.c` Solinas 专用域乘 + 平方路径已开（11392→13664 / 10029→11856，第 9 项），通用 Montgomery 为回退 |
+| P-256 / SM2 | sign 14345 / 11807 | `fe256.c` Solinas 专用域乘 + 平方路径（第 9 项）+ 模 n 求逆常数时间 EGCD（第 17 项）；11392→13664→**14345** / 10029→11856，通用 Montgomery 为回退 |
 | P-521 | sign 1086 | `fe521.c` 数组路径，无 9 肢 CIOS |
 | X25519 | agree 3737 | C fe64 已开（2779→3737，1.34×）；6000+ 需 aarch64 汇编 |
 | Ed25519 | verify 2955 | 同上，fe51 |
@@ -133,8 +133,7 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
    （软构建中 #if FE256_SOLINAS 排除）。
    含平方路径的 3 次中位：P-256 sign **13664**（0.95× OpenSSL NistZ 14325）、verify 8755、
    keygen 19910；SM2 sign **11856**、verify 11744、KAP 4361；ECDH P-256 agree 8546。
-   目标 14000~17000 仍未达（sign 0.95× OpenSSL NistZ 14325），
-   后续可压 mul512 进位链与归一化循环。
+    当时目标 14000~17000 未达（0.95×），后由第 17 项（模 n 求逆 EGCD）达成 14345。
 10. ✅ **X25519 / Ed25519 fe64**（X25519 部分已完成）：补完 `x25519_fe64.c` 的 `#if 0` 草案
     —— 修掉阶梯 cswap 掩码 `0-(uint32_t)` 截断 bug（只换低 32 位）、热路径域运算
     `always_inline`；`x25519_fe64_available()` 在 `__SIZEOF_INT128__` 分支返回 1，
@@ -146,6 +145,19 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
     预期 sign 1086 → **1500~1800**。
 12. **RSA arm64 模幂**：1024 位半模（16 肢）汇编或 4-bit 窗口 + 无分支条件减，
     RSA-2048 sign 285 → **380~450**；keygen 主要是素数搜索，单独评估。
+17. ✅ **模 n 求逆换常数时间 EGCD**（已完成）：`fe256_order_inv` 由 Fermat 链
+    （`fe_to_mont → fe_inv → fe_from_mont`，模 n 走通用 Montgomery 5-bit 窗，26.6µs）
+    换为固定 512 轮二进制 EGCD（`fe_ct_inv_n`：`fe_half_m`/`fe_sub_m` 掩码选择、无分支、轮数固定）。
+    安全上界：记 Q=bitlen(u)+bitlen(v)，每轮 Q 至少减 1，Q₀≤512，收敛于 u==1‖v==1（Q≥2），
+    故 512 轮可证覆盖最坏情形；实测随机+边界输入最大收敛 388 轮。
+    448 轮再省 2.7µs 但无证明、384 轮实测不收敛，均弃用。
+    实测（Pixel 3 XL `-Pin`，3 次中位）：`fe256_order_inv` 27.9 → **24.6µs**，
+    P-256 sign 13664 → **14345**、verify 8755 → **9094**——
+    **1.00× OpenSSL NistZ sign 14344，目标带 14000~17000 已达**。
+    SM2 sign（按密钥缓存 inv(d+1)）/SM2 verify（`bn_mod_inverse`）不经过该路径，持平。
+    `CRYPTOLIB_FE256_NO_CT_EGCD` 整体回退原 Fermat 路径；mod p 求逆不换
+    （EGCD 23µs > Fermat 15µs，仅阶 n 求逆受益）。
+    后续若再压 sign：Solinas `fe_mul`/`fe_sqr` aarch64 汇编（最大杠杆，见第 9 项 mul512 复盘）。
 
 ### P3 新硬件覆盖
 
@@ -168,7 +180,7 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
 | AES-128-CBC | 865 | 1000~1150 | — |
 | SHA-512 | 269 | 269 | 800~1200（新机 ISA） |
 | SM4-CTR | 120 | 120 | 400~600（neon-aes 实测 ~52，本机未达） |
-| ECDSA P-256 sign | 11410 | — | 14000~17000（Solinas+sqr 实测 13664，未达，0.95× NistZ 14325） |
+| ECDSA P-256 sign | 11410 | — | 14000~17000 ✅（Solinas 13664 + 模 n 求逆 EGCD **14345**，1.00× NistZ 14344） |
 | X25519 agree | 2779 | — | 6000~9000（fe64 C 实测 3737，未达） |
 | Ed25519 verify | 2955 | — | 5000~7000 |
 | ECDSA P-521 sign | 1086 | — | 1500~1800 |
