@@ -325,6 +325,29 @@ fe_solinas_reduce(uint64_t r[4], const uint64_t z[8], const uint64_t mod[4],
 }
 
 /* r[4] = a[4]^2 mod p（P-256 / SM2 专用，规范表示）。 */
+#if defined(__aarch64__) && !defined(CRYPTOLIB_FE256_NO_SOLINAS_ASM)
+/* aarch64 汇编实现（fe256_solinas_arm64.S），叶子函数全寄存器驻留。 */
+extern void fe256_sol_mul_mod_p(uint64_t r[4], const uint64_t a[4],
+                                const uint64_t b[4], const uint64_t mod[4],
+                                int is_sm2);
+extern void fe256_sol_sqr_mod_p(uint64_t r[4], const uint64_t a[4],
+                                const uint64_t mod[4], int is_sm2);
+
+static inline void
+fe_solinas_sqr(uint64_t r[4], const uint64_t a[4], const uint64_t mod[4],
+               int is_sm2)
+{
+    fe256_sol_sqr_mod_p(r, a, mod, is_sm2);
+}
+
+/* r[4] = a[4]·b[4] mod p（P-256 / SM2 专用，规范表示）。 */
+static inline void
+fe_solinas_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
+               const uint64_t mod[4], int is_sm2)
+{
+    fe256_sol_mul_mod_p(r, a, b, mod, is_sm2);
+}
+#else
 static inline __attribute__((always_inline)) void
 fe_solinas_sqr(uint64_t r[4], const uint64_t a[4], const uint64_t mod[4],
                int is_sm2)
@@ -345,6 +368,7 @@ fe_solinas_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
     fe_sol_mul512(z, a, b);
     fe_solinas_reduce(r, z, mod, is_sm2);
 }
+#endif
 
 #endif /* FE256_SOLINAS && defined(__GNUC__) && defined(__clang__) */
 

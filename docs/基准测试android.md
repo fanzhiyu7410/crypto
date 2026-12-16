@@ -114,6 +114,12 @@
 > SM2 sign 10029 → **11741** → **11856**；
 > `CRYPTOLIB_FE256_NO_SOLINAS` 回退内联 Montgomery（即本表旧数字）。
 >
+> Solinas aarch64 汇编（优化方案第 18 项，CMake 选项 `CRYPTOLIB_FE256_SOLINAS_ASM`，默认关）：
+> 叶子 `fe256_sol_mul_mod_p`/`fe256_sol_sqr_mod_p` 已完成并通过向量/单测（本表默认构建仍走内联 C）。
+> 分阶段实测（同机 3M 迭代）：REDUCE 与 C 持平（38.2M vs 38.8M ops/s），
+> 但 full mul 12.6M vs C 14.7M（≈0.85×）、full sqr 12.35M vs C 19.2M（≈0.64×），
+> 未超过内联 C，故默认不启用；详细见优化方案第 18 项。
+>
 > 模 n 求逆换常数时间二进制 EGCD（优化方案第 17 项，固定 512 轮，可证安全上界）：
 > P-256 sign 13664 → **14345**、verify 8755 → **9094**——
 > **1.00× OpenSSL NistZ sign 14344，目标带 14000~17000 已达**。

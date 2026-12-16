@@ -159,6 +159,27 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
     （EGCD 23µs > Fermat 15µs，仅阶 n 求逆受益）。
     后续若再压 sign：Solinas `fe_mul`/`fe_sqr` aarch64 汇编（最大杠杆，见第 9 项 mul512 复盘）。
 
+18. **Solinas aarch64 汇编（opt-in，代码完成、性能未达标）**（2026-12-16）
+    - 新增 `src/ecc/fe256_solinas_arm64.S`；CMake 选项 `CRYPTOLIB_FE256_SOLINAS_ASM`
+      （默认 OFF；ON 时该 `.S` 进入 `CRYPTOLIB_ASM_SOURCES`；aarch64 且该选项 OFF 时
+      CMake 自动定义 `CRYPTOLIB_FE256_NO_SOLINAS_ASM`，整体回退 C 实现）。
+    - 叶子函数 `fe256_sol_mul_mod_p`（r=x0, a=x1, b=x2, mod=x3, is_sm2=w4）与
+      `fe256_sol_sqr_mod_p`（r=x0, a=x1, mod=x2, is_sm2=w3）；`REDUCE` 内联，
+      z[0..7] 在 x12..x19，is_sm2 在 w2，mod 指针在 x3。
+    - 新的 `MUL512` 宏（4×64 学校书乘，`z[0..7]` → x12..x19）被 mul 与 sqr 共用
+      （sqr = a×a）；sqr 叶子 341 → 307 条指令。
+    - step-3 带符号进位传播重写（`mov Wd,Wn` + `orr …,lsl #32`，asr/and 折叠，37→18）；
+      step-4 保留原 abs + umulh 形式（smulh 链与无符号进位传播不等价，已回退）；
+      c0 表保持 `c0 = 2^256 − p`。
+    - 验证：NDK clang 汇编 `asm=0`；离线解释器 sim_asm.py 12000 组（mul/sqr × P-256/SM2）0 失败；
+      设备单测 96 通过 / 0 失败 / 15 跳过（`fe256_solinas.mul_vectors` 等含 asm 路径）；
+      host/soft（选项 OFF）回归通过。
+    - 分阶段（设备，3M 迭代）：REDUCE 38.2M ≈ C 38.8M（持平），mulonly 21.9M < C 41.0M，
+      full mul 12.6M < C 14.7M，full sqr 12.35M < C 19.2M。
+      即 asm 叶子仍慢于内联 C（mul ≈0.85×、sqr ≈0.64×）；mul512 未压到 C 水平，
+      后续杠杆：mul512 列累加化 / REDUCE 寄存器占用收窄。
+    默认保持 OFF（与第 16 项 mont 汇编同规则）。
+
 ### P3 新硬件覆盖
 
 13. **HWCAP 扩充**：`src/common/cpu.c` 增加 `SHA3(17)/SM3(18)/SM4(19)/SHA512(21)`
