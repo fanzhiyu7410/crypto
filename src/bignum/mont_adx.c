@@ -112,7 +112,9 @@ const char *cl_mont_accel_name(void)
         return "ADX";
 #elif defined(__aarch64__)
     (void)f;
-#if defined(CRYPTOLIB_ARM64_MONT_ASM)
+#if defined(CRYPTOLIB_ARMV8_MONT_ASM)
+    return "armv8-mont";
+#elif defined(CRYPTOLIB_ARM64_MONT_ASM)
     return "arm64-mont";
 #else
     return NULL;
@@ -618,12 +620,35 @@ static void mont_mul_u64_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
     mont_mul_u64_n_ex(r, a, b, m, n, n0, 0);
 }
 
+#if defined(__aarch64__) && defined(CRYPTOLIB_ARMV8_MONT_ASM)
+/* OpenSSL 系 armv8-mont：n0 为指针；返回 1。结果已条件减到 [0,m)。 */
+extern int cl_bn_mul_mont(uint64_t *rp, const uint64_t *ap, const uint64_t *bp,
+                          const uint64_t *np, const uint64_t *n0, int num);
+/* 置 1 走 NEON 8x；M4 先默认标量 sqr8x/mul4x。 */
+int cl_armv8_rsa_neonized = 0;
+
+static int cl_armv8_mont_ok(int nw)
+{
+    /* mul4x 要求 num%4==0；≥8 时 asm 通常优于 C schoolbook/CIOS */
+    return nw >= 8 && (nw & 3) == 0 && nw <= CL_MONT_U64_MAX;
+}
+#endif
+
 void cl_mont_mul_u64(uint64_t *r, const uint64_t *a, const uint64_t *b,
                      const uint64_t *m, int nw, uint64_t n0, int almost)
 {
     if (r == NULL || a == NULL || b == NULL || m == NULL || nw <= 0 ||
         nw > CL_MONT_U64_MAX)
         return;
+#if defined(__aarch64__) && defined(CRYPTOLIB_ARMV8_MONT_ASM)
+    if (cl_armv8_mont_ok(nw) && !cl_cpu_soft_forced()) {
+        uint64_t n0v = n0;
+
+        (void)almost; /* asm 路径始终规范约简，兼容 almost 链 */
+        (void)cl_bn_mul_mont(r, a, b, m, &n0v, nw);
+        return;
+    }
+#endif
     if (nw == 16 && cl_mont_mul1024_adx_available()) {
         cl_mont_mul1024_adx(r, a, b, m, n0, almost);
         return;
@@ -640,6 +665,15 @@ void cl_mont_sqr_u64(uint64_t *r, const uint64_t *a, const uint64_t *m, int nw,
 {
     if (r == NULL || a == NULL || m == NULL || nw <= 0 || nw > CL_MONT_U64_MAX)
         return;
+#if defined(__aarch64__) && defined(CRYPTOLIB_ARMV8_MONT_ASM)
+    if (cl_armv8_mont_ok(nw) && !cl_cpu_soft_forced()) {
+        uint64_t n0v = n0;
+
+        (void)almost;
+        (void)cl_bn_mul_mont(r, a, a, m, &n0v, nw);
+        return;
+    }
+#endif
 #if defined(__aarch64__)
     if (nw == 48) {
         mont_sqr_u64_48(r, a, m, n0, almost);
