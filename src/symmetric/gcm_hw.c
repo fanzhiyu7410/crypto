@@ -4,6 +4,7 @@
  * 多块聚合先累加 256-bit 未约化积，再单次 <<1+reduce（GF(2) 线性）。
  */
 #include "symmetric/gcm_hw.h"
+#include "symmetric/cipher_internal.h"
 #include "common/common.h"
 #include "common/cpu.h"
 
@@ -278,6 +279,38 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
 #define GCM_PMULL_SRLI8(x)  vextq_u8((x), vdupq_n_u8(0), 8)
 #define GCM_PMULL_SRLI12(x) vextq_u8((x), vdupq_n_u8(0), 12)
 
+/* 直出 pmull，避免 vgetq_lane→GPR 往返（M4 上 GHASH 的主要开销） */
+static inline uint8x16_t gcm_pmull_00(uint8x16_t a, uint8x16_t b)
+{
+    uint8x16_t r;
+    __asm__("pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(a), "w"(b));
+    return r;
+}
+
+static inline uint8x16_t gcm_pmull_11(uint8x16_t a, uint8x16_t b)
+{
+    uint8x16_t r;
+    __asm__("pmull2 %0.1q, %1.2d, %2.2d" : "=w"(r) : "w"(a), "w"(b));
+    return r;
+}
+
+static inline uint8x16_t gcm_pmull_01(uint8x16_t a, uint8x16_t b)
+{
+    /* a.lo * b.hi：把 b 的高半移到低半再 pmull */
+    uint8x16_t bh = vextq_u8(b, b, 8);
+    uint8x16_t r;
+    __asm__("pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(a), "w"(bh));
+    return r;
+}
+
+static inline uint8x16_t gcm_pmull_10(uint8x16_t a, uint8x16_t b)
+{
+    uint8x16_t ah = vextq_u8(a, a, 8);
+    uint8x16_t r;
+    __asm__("pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(ah), "w"(b));
+    return r;
+}
+
 static uint8x16_t gcm_pmull_bswap(uint8x16_t x)
 {
     static const uint8_t idx[16] = { 15, 14, 13, 12, 11, 10, 9, 8,
@@ -299,25 +332,25 @@ static uint8x16_t gcm_pmull_from_words(uint64_t hi, uint64_t lo)
 static void gcm_pmull_prod(uint8x16_t a, uint8x16_t b, uint8x16_t *lo,
                            uint8x16_t *hi)
 {
-    poly64x2_t aa = vreinterpretq_p64_u8(a);
-    poly64x2_t bb = vreinterpretq_p64_u8(b);
-    poly64_t a0 = vgetq_lane_p64(aa, 0);
-    poly64_t a1 = vgetq_lane_p64(aa, 1);
-    poly64_t b0 = vgetq_lane_p64(bb, 0);
-    poly64_t b1 = vgetq_lane_p64(bb, 1);
-    uint8x16_t t3 = vreinterpretq_u8_p128(vmull_p64(a0, b0));
-    uint8x16_t t6 = vreinterpretq_u8_p128(vmull_high_p64(aa, bb));
-    uint8x16_t t4 = vreinterpretq_u8_p128(vmull_p64(a0, b1));
-    uint8x16_t t5 = vreinterpretq_u8_p128(vmull_p64(a1, b0));
+    uint8x16_t t3 = gcm_pmull_00(a, b);
+    uint8x16_t t6 = gcm_pmull_11(a, b);
+    uint8x16_t t4 = veorq_u8(gcm_pmull_01(a, b), gcm_pmull_10(a, b));
+    uint8x16_t t5 = GCM_PMULL_SLLI8(t4);
 
-    t4 = veorq_u8(t4, t5);
-    t5 = GCM_PMULL_SLLI8(t4);
     t4 = GCM_PMULL_SRLI8(t4);
     *lo = veorq_u8(t3, t5);
     *hi = veorq_u8(t6, t4);
 }
 
-static uint8x16_t gcm_pmull_reduce(uint8x16_t t3, uint8x16_t t6)
+static inline uint32x4_t gcm_eor3_u32(uint32x4_t a, uint32x4_t b, uint32x4_t c)
+{
+    /* EOR3：编译期 +sha3；调用方按 CL_CPU_ARM_SHA3 择路 */
+    return vreinterpretq_u32_u64(
+        veor3q_u64(vreinterpretq_u64_u32(a), vreinterpretq_u64_u32(b),
+                   vreinterpretq_u64_u32(c)));
+}
+
+static uint8x16_t gcm_pmull_reduce_ex(uint8x16_t t3, uint8x16_t t6, int use_eor3)
 {
     uint32x4_t x3 = vreinterpretq_u32_u8(t3);
     uint32x4_t x6 = vreinterpretq_u32_u8(t6);
@@ -337,8 +370,7 @@ static uint8x16_t gcm_pmull_reduce(uint8x16_t t3, uint8x16_t t6)
     t7 = vshlq_n_u32(x3, 31);
     t8 = vshlq_n_u32(x3, 30);
     t9 = vshlq_n_u32(x3, 25);
-    t7 = veorq_u32(t7, t8);
-    t7 = veorq_u32(t7, t9);
+    t7 = use_eor3 ? gcm_eor3_u32(t7, t8, t9) : veorq_u32(veorq_u32(t7, t8), t9);
     t8 = vreinterpretq_u32_u8(GCM_PMULL_SRLI4(vreinterpretq_u8_u32(t7)));
     t7 = vreinterpretq_u32_u8(GCM_PMULL_SLLI12(vreinterpretq_u8_u32(t7)));
     x3 = veorq_u32(x3, t7);
@@ -348,12 +380,18 @@ static uint8x16_t gcm_pmull_reduce(uint8x16_t t3, uint8x16_t t6)
         uint32x4_t t4 = vshrq_n_u32(x3, 2);
         uint32x4_t t5 = vshrq_n_u32(x3, 7);
 
-        t2 = veorq_u32(t2, t4);
-        t2 = veorq_u32(t2, t5);
+        t2 = use_eor3 ? gcm_eor3_u32(t2, t4, t5)
+                      : veorq_u32(veorq_u32(t2, t4), t5);
         t2 = veorq_u32(t2, t8);
         x3 = veorq_u32(x3, t2);
     }
     return veorq_u8(vreinterpretq_u8_u32(x6), vreinterpretq_u8_u32(x3));
+}
+
+static uint8x16_t gcm_pmull_reduce(uint8x16_t t3, uint8x16_t t6)
+{
+    return gcm_pmull_reduce_ex(t3, t6,
+                               (cl_cpu_features() & CL_CPU_ARM_SHA3) ? 1 : 0);
 }
 
 static uint8x16_t gcm_pmull_gfmul(uint8x16_t a, uint8x16_t b)
@@ -399,48 +437,21 @@ static void gcm_pmull_acc(uint8x16_t *lo, uint8x16_t *hi, uint8x16_t a,
     *hi = veorq_u8(*hi, p1);
 }
 
-static uint8x16_t gcm_pmull_pow(const uint64_t pow_hi[CL_GCM_H_POWERS],
-                                const uint64_t pow_lo[CL_GCM_H_POWERS], int idx)
-{
-    return gcm_pmull_from_words(pow_hi[idx], pow_lo[idx]);
-}
-
-static void gcm_pmull_update4(uint8x16_t *y,
-                              const uint64_t pow_hi[CL_GCM_H_POWERS],
-                              const uint64_t pow_lo[CL_GCM_H_POWERS],
-                              const uint8_t *data)
-{
-    uint8x16_t x0 = gcm_pmull_bswap(vld1q_u8(data));
-    uint8x16_t x1 = gcm_pmull_bswap(vld1q_u8(data + 16));
-    uint8x16_t x2 = gcm_pmull_bswap(vld1q_u8(data + 32));
-    uint8x16_t x3 = gcm_pmull_bswap(vld1q_u8(data + 48));
-    uint8x16_t lo = vdupq_n_u8(0);
-    uint8x16_t hi = vdupq_n_u8(0);
-
-    gcm_pmull_acc(&lo, &hi, veorq_u8(*y, x0), gcm_pmull_pow(pow_hi, pow_lo, 3));
-    gcm_pmull_acc(&lo, &hi, x1, gcm_pmull_pow(pow_hi, pow_lo, 2));
-    gcm_pmull_acc(&lo, &hi, x2, gcm_pmull_pow(pow_hi, pow_lo, 1));
-    gcm_pmull_acc(&lo, &hi, x3, gcm_pmull_pow(pow_hi, pow_lo, 0));
-    *y = gcm_pmull_reduce(lo, hi);
-}
-
-static void gcm_pmull_update8(uint8x16_t *y,
-                              const uint64_t pow_hi[CL_GCM_H_POWERS],
-                              const uint64_t pow_lo[CL_GCM_H_POWERS],
-                              const uint8_t *data)
+/* hp[0]=H^1 .. hp[n-1]=H^n，一次预载、整段 update 复用 */
+static void gcm_pmull_update_n_hp(uint8x16_t *y, const uint8x16_t *hp, int n,
+                                  const uint8_t *data, int use_eor3)
 {
     uint8x16_t lo = vdupq_n_u8(0);
     uint8x16_t hi = vdupq_n_u8(0);
     int i;
 
-    gcm_pmull_acc(&lo, &hi,
-                  veorq_u8(*y, gcm_pmull_bswap(vld1q_u8(data))),
-                  gcm_pmull_pow(pow_hi, pow_lo, 7));
-    for (i = 1; i < 8; i++)
+    gcm_pmull_acc(&lo, &hi, veorq_u8(*y, gcm_pmull_bswap(vld1q_u8(data))),
+                  hp[n - 1]);
+    for (i = 1; i < n; i++)
         gcm_pmull_acc(&lo, &hi,
                       gcm_pmull_bswap(vld1q_u8(data + (size_t)i * 16u)),
-                      gcm_pmull_pow(pow_hi, pow_lo, 7 - i));
-    *y = gcm_pmull_reduce(lo, hi);
+                      hp[n - 1 - i]);
+    *y = gcm_pmull_reduce_ex(lo, hi, use_eor3);
 }
 
 void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
@@ -449,22 +460,58 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
                                 const uint8_t *data, size_t nblocks)
 {
     uint8x16_t y = gcm_pmull_from_words(*y_hi, *y_lo);
-    uint8x16_t h = gcm_pmull_pow(pow_hi, pow_lo, 0);
+    uint8x16_t hp16[16];
+    uint8x16_t h1;
     size_t i = 0;
+    int k;
+    int use_eor3 = (cl_cpu_features() & CL_CPU_ARM_SHA3) ? 1 : 0;
 
+    /* 预载 H^1..H^16（表已有 32 项） */
+    for (k = 0; k < 16; k++)
+        hp16[k] = gcm_pmull_from_words(pow_hi[k], pow_lo[k]);
+    h1 = hp16[0];
+
+    while (i + 16u <= nblocks) {
+        gcm_pmull_update_n_hp(&y, hp16, 16, data + i * 16u, use_eor3);
+        i += 16u;
+    }
     while (i + 8u <= nblocks) {
-        gcm_pmull_update8(&y, pow_hi, pow_lo, data + i * 16u);
+        gcm_pmull_update_n_hp(&y, hp16, 8, data + i * 16u, use_eor3);
         i += 8u;
     }
-    while (i + 4u <= nblocks) {
-        gcm_pmull_update4(&y, pow_hi, pow_lo, data + i * 16u);
+    if (i + 4u <= nblocks) {
+        gcm_pmull_update_n_hp(&y, hp16, 4, data + i * 16u, use_eor3);
         i += 4u;
     }
     for (; i < nblocks; i++) {
         uint8x16_t x = gcm_pmull_bswap(vld1q_u8(data + i * 16u));
-        y = gcm_pmull_gfmul(veorq_u8(y, x), h);
+        uint8x16_t lo, hi;
+
+        gcm_pmull_prod(veorq_u8(y, x), h1, &lo, &hi);
+        y = gcm_pmull_reduce_ex(lo, hi, use_eor3);
     }
     gcm_pmull_store(y, y_hi, y_lo);
+}
+
+size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
+                        const uint8_t *in, uint8_t *out, size_t len,
+                        uint64_t *y_hi, uint64_t *y_lo,
+                        const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                        const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                        int encrypt)
+{
+    /* C 级 CTR∥GHASH 在 Apple Silicon 上实测慢于串行；保留入口供日后 asm */
+    (void)ctx;
+    (void)counter;
+    (void)in;
+    (void)out;
+    (void)len;
+    (void)y_hi;
+    (void)y_lo;
+    (void)h_pow_hi;
+    (void)h_pow_lo;
+    (void)encrypt;
+    return 0;
 }
 
 #else
@@ -502,5 +549,25 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
     (void)pow_lo;
     (void)data;
     (void)nblocks;
+}
+
+size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
+                        const uint8_t *in, uint8_t *out, size_t len,
+                        uint64_t *y_hi, uint64_t *y_lo,
+                        const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                        const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                        int encrypt)
+{
+    (void)ctx;
+    (void)counter;
+    (void)in;
+    (void)out;
+    (void)len;
+    (void)y_hi;
+    (void)y_lo;
+    (void)h_pow_hi;
+    (void)h_pow_lo;
+    (void)encrypt;
+    return 0;
 }
 #endif

@@ -69,9 +69,9 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | AES-128-ECB | ARMv8-AES | **21191.6** |
 | AES-128-CBC | ARMv8-AES | 1914.6 |
 | AES-128-CTR | ARMv8-AES | **17823.2** |
-| AES-128-GCM | ARMv8-AES+PMULL | 6327.2 |
+| AES-128-GCM | ARMv8-AES+PMULL | **8016.9**（GHASH：pmull 直出 + H^1..16 聚合 + EOR3） |
 | AES-256-CTR | ARMv8-AES | 13624.8 |
-| AES-256-GCM | ARMv8-AES+PMULL | 5726.0 |
+| AES-256-GCM | ARMv8-AES+PMULL | **6956.9** |
 | SM4-CTR | neon-aes | 109.8 |
 | RSA-2048 sign | software（内联 mont） | 2222.8 ops/s |
 | ECDSA P-256 sign | Solinas C | 47388.4 ops/s |
@@ -90,9 +90,9 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | AES-128-ECB | 21709.9 | 21191.6 | **0.98×** |
 | AES-128-CTR | 17361.5 | 17823.2 | **1.03×** |
 | AES-128-CBC | 2803.4 | 1914.6 | 0.68× |
-| AES-128-GCM | 10667.2 | 6327.2 | **0.59×**（优先缺口） |
+| AES-128-GCM | 10478.1 | 8016.9 | **0.77×**（原 0.59×；仍优先） |
 | AES-256-CTR | 13691.2 | 13624.8 | **1.00×** |
-| AES-256-GCM | 9085.5 | 5726.0 | 0.63× |
+| AES-256-GCM | 9097.8 | 6956.9 | **0.76×** |
 | SM4-CTR | 166.0 | 109.8 | 0.66× |
 | RSA-2048 sign | 3062.9 | 2222.8 | 0.73× |
 | P-256 sign | 84969.1 | 47388.4 | 0.56× |
@@ -105,12 +105,13 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 1. **Darwin 探测已打通**：AES / PMULL / SHA2 / SHA512 / SHA3 均在 M4 上运行时启用。
 2. **SHA-512 ISA 首次在真机验证**：约 **1704 MiB/s**，略超 OpenSSL（1.04×）；旧 OpenSSL 风格 5 寄存器序列在 M4 上算错，已换成 Mbed TLS 式 4 寄存器轮换。
 3. **SHA3 ISA 在 M4 上慢于软实现**（922 vs 1030）；后续可考虑运行时择优，或重写 θ/χ 调度。
-4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM（0.59×）与 CBC（0.68×）** 是对称侧主要差距。
+4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM 已从 0.59× 提到 0.77×**（仍落后）；CBC（0.68×）次之。
 5. **P-256 sign 约 0.56× OpenSSL**（Apple 硅上 OpenSSL 很强）；SM2 / Ed25519 已领先。
+6. C 级 CTR∥GHASH 融合在 M4 上实测更慢（与 OoO 已重叠、指令槽不足的结论一致）；再提 GCM 需 OpenSSL 风格 asm 排布。
 
 ### 后续优先（Apple Silicon）
 
-1. AES-GCM：GHASH 与 CTR 重叠 / 归约，目标逼近 OpenSSL ~10 GiB/s 量级。
+1. AES-GCM：asm 级 8/16 路 CTR+GHASH 排布（目标逼近 OpenSSL ~10 GiB/s）。
 2. AES-CBC：减少 IV 转发与轮密钥重载（延迟受限，预期 <1.3×）。
 3. SHA3：ISA 慢于 soft → 择优或重调度。
 4. X25519 / P-256：汇编级域运算（对标 OpenSSL）。

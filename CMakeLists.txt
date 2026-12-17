@@ -87,9 +87,12 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQ
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_arm.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_neon.c"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/gcm_hw.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm.c"
         PROPERTIES COMPILE_OPTIONS "-march=armv8-a+crypto")
+    # gcm_hw：PMULL(+crypto) + 可选 EOR3(+sha3) 加速归约；运行时仍按 HWCAP 分发
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/gcm_hw.c"
+        PROPERTIES COMPILE_OPTIONS "-march=armv8.2-a+crypto+sha3")
     # ARMv8.2-SHA512/SHA3 extension intrinsics (sha512h/q, eor3) need +sha3.
     # Runtime-gated by CL_CPU_ARM_SHA512 / CL_CPU_ARM_SHA3.
     set_source_files_properties(

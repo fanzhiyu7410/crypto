@@ -91,6 +91,14 @@ size_t cl_gcm_aesni_crypt(const AesCtx *ctx, uint8_t counter[16],
                           const uint64_t h_pow_lo[CL_GCM_H_POWERS],
                           int encrypt);
 
+/* aarch64：CTR32 与 GHASH 同批（密文留 NEON）；不支持返回 0 */
+size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
+                        const uint8_t *in, uint8_t *out, size_t len,
+                        uint64_t *y_hi, uint64_t *y_lo,
+                        const uint64_t h_pow_hi[CL_GCM_H_POWERS],
+                        const uint64_t h_pow_lo[CL_GCM_H_POWERS],
+                        int encrypt);
+
 void cipher_ecb_encrypt(const BlockCipherVTable *vt, const void *ctx,
                         uint8_t *buf, size_t len);
 void cipher_ecb_decrypt(const BlockCipherVTable *vt, const void *ctx,

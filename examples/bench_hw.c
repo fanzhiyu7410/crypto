@@ -396,9 +396,11 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
         uint32_t hw = CL_CPU_ARM_AES | CL_CPU_ARM_ASIMD;
         const char *label = "ARMv8-AES";
 
-        /* GCM：叠加 PMULL GHASH（对齐 x86 AES-NI+PCLMUL） */
+        /* GCM：PMULL GHASH；有 SHA3 时归约走 EOR3 */
         if (cc->gcm && (native & CL_CPU_ARM_PMULL)) {
             hw |= CL_CPU_ARM_PMULL;
+            if (native & CL_CPU_ARM_SHA3)
+                hw |= CL_CPU_ARM_SHA3;
             label = "ARMv8-AES+PMULL";
         }
         cl_cpu_features_override(1, hw);

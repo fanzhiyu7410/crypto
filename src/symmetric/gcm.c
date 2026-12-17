@@ -554,7 +554,8 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
             }
         }
 
-        /* ARMv8-AES（±PMULL GHASH）：CTR32 寄存器热路径 */
+        /* ARMv8-AES（±PMULL）：先 CTR32 再 GHASH。
+         * M4 上 C 级融合实测更慢（OoO 已重叠；融合徒增拷贝），保持串行。 */
         if (gs->stream_off == 0 && gs->vt == &aes_vtable &&
             aes_is_arm((const AesCtx *)gs->cipher_ctx) &&
             (in_len - off) >= 128) {
