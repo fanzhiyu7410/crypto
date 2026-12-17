@@ -1673,12 +1673,13 @@ int bn_mod_exp_u32_mont(Bn *r, const Bn *base, uint32_t exp, const Mont *ctx)
             uint64_t bm[64], ac[64], tmp[64], uone[64];
             Bn tmp_bn;
 
+            /* 中间 almost=1（跳过条件减），最后一次 mul 出规范代表 */
             mont_to(&tmp_bn, base, ctx);
             bn_limbs_to_u64(bm, tmp_bn.limb, n64);
             memcpy(ac, bm, sizeof(uint64_t) * (size_t)n64);
             for (i = 0; i < 16; i++)
-                cl_mont_sqr_u64(ac, ac, ctx->mod_u64, n64, ctx->n0inv64, 0);
-            cl_mont_mul_u64(ac, ac, bm, ctx->mod_u64, n64, ctx->n0inv64, 0);
+                cl_mont_sqr_u64(ac, ac, ctx->mod_u64, n64, ctx->n0inv64, 1);
+            cl_mont_mul_u64(ac, ac, bm, ctx->mod_u64, n64, ctx->n0inv64, 1);
             memset(uone, 0, sizeof(uone));
             uone[0] = 1;
             cl_mont_mul_u64(tmp, ac, uone, ctx->mod_u64, n64, ctx->n0inv64, 0);

@@ -87,19 +87,19 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | AES-128-ECB | ARMv8-AES | **21191.6** |
 | AES-128-CBC | ARMv8-AES（轮密钥预载+展开） | **2441** |
 | AES-128-CTR | ARMv8-AES | **17823.2** |
-| AES-128-GCM | ARMv8-AES+PMULL | **8743**（GHASH：Karatsuba 3×pmull + H^1..32 + EOR3；融合 asm 默认关） |
+| AES-128-GCM | ARMv8-AES+PMULL | **9685**（反射域：Linux twist H + OpenSSL 2×pmull(C2) 约化；H^1..32；融合 asm 默认关） |
 | AES-256-CTR | ARMv8-AES | 13624.8 |
-| AES-256-GCM | ARMv8-AES+PMULL | **7684** |
+| AES-256-GCM | ARMv8-AES+PMULL | **8328** |
 | SM4-CTR | neon-aes | 109.8 |
 
 ### 非对称（keygen / sign·agree / verify·encrypt，min_sec=1.5，`-AsymOnly -Pin`）
 
 | 算法 | 路径 | keygen | sign / agree / enc | verify / dec |
 | --- | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | software（内联 mont） | 36.4 | 2230.4 | 63854.2 |
-| RSA-3072 PKCS1v15 | software（内联 mont） | 5.9 | 702.6 | 17166.4 |
-| RSA-4096 PKCS1v15 | software（内联 mont） | 3.1 | 282.5 | 9325.7 |
-| ECDSA P-256 | Solinas C | 61706.0 | 48177.3 | 40751.8 |
+| RSA-2048 PKCS1v15 | software（内联 mont） | 39.2 | 2292.1 | 63326.0 |
+| RSA-3072 PKCS1v15 | software（内联 mont；48 肢 schoolbook） | 5.5 | 711.5 | 25153.9 |
+| RSA-4096 PKCS1v15 | software（内联 mont；64 肢 schoolbook） | 3.2 | 282.5 | 13927.7 |
+| ECDSA P-256 | Solinas C（P-256 专用约简） | 62023.2 | 48560.8 | 40970.5 |
 | ECDSA P-384 | software | 31627.1 | 25427.4 | 17882.7 |
 | ECDSA P-521 | software | 11451.3 | 8339.9 | 4931.2 |
 | SM2 sign | Solinas C | 67198.5 | 44096.0 | 54316.3 |
@@ -126,19 +126,19 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | AES-128-ECB | 21709.9 | 21191.6 | **0.98×** |
 | AES-128-CTR | 17361.5 | 17823.2 | **1.03×** |
 | AES-128-CBC | 2803.4 | 2441 | 0.87× |
-| AES-128-GCM | 10390.7 | 8743 | **0.84×**（原 0.82× / 0.77×；串行已近 CTR+GHASH 之和上限） |
+| AES-128-GCM | 10760.6 | 9685 | **0.90×**（反射域约化后；原 Gueron<<1 ~0.84×） |
 | AES-256-CTR | 13691.2 | 13624.8 | **1.00×** |
-| AES-256-GCM | 8499 | 7684 | **0.90×** |
+| AES-256-GCM | 9077 | 8328 | **0.92×** |
 | SM4-CTR | 166.0 | 109.8 | 0.66× |
 
 ### 非对称（CL / OpenSSL）
 
 | 算法 | keygen | sign / agree / enc | verify / dec |
 | --- | ---: | ---: | ---: |
-| RSA-2048 | **1.01×** | 0.72× | 0.59× |
-| RSA-3072 | 0.52× | 0.66× | 0.32× |
-| RSA-4096 | 0.82× | 0.58× | 0.30× |
-| ECDSA P-256 | 0.47× | 0.56× | **1.37×** |
+| RSA-2048 | **1.09×** | 0.74× | 0.58× |
+| RSA-3072 | 0.48× | 0.67× | **0.47×** |
+| RSA-4096 | 0.84× | 0.58× | **0.44×** |
+| ECDSA P-256 | 0.47× | 0.57× | **1.38×** |
 | ECDSA P-384 | **2.31×** | **2.57×** | **3.89×** |
 | ECDSA P-521 | 0.85× | **1.08×** | **1.16×** |
 | SM2 sign | **1.78×** | **1.99×** | **5.04×** |
@@ -155,14 +155,16 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 1. **Darwin 探测已打通**：AES / PMULL / SHA2 / SHA512 / SHA3 均在 M4 上运行时启用。
 2. **SHA-512 ISA 首次在真机验证**：约 **1704 MiB/s**，略超 OpenSSL（1.04×）；旧 OpenSSL 风格 5 寄存器序列在 M4 上算错，已换成 Mbed TLS 式 4 寄存器轮换。
 3. **SHA3**：Apple 上关闭 ISA 路径，默认 soft（~1030 MiB/s，对齐/略超 OpenSSL）。
-4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM ~0.84×**（串行已近和式上限；融合 asm/窗交错均未超过）；**CBC ~0.87×**。
-5. **非对称已全覆盖**（RSA-2048/3072/4096、ECDSA/ECDH P-256/384/521、Ed25519、X25519、SM2 sign/KAP/encrypt）：P-256 keygen/sign ~0.5×，但 **verify 1.37×**、**ECDH 2.32×**；**P-384 / SM2 全面领先**；RSA verify 随模长落后加剧（4096 ~0.30×）。
-6. **X25519 fe64 → agree ~0.91×**；**SHA-256 asm → ~1.08×**。
-7. C 级 CTR∥GHASH 融合在 M4 上更慢；asm 256B 窗默认关（`-DCL_GCM_ARM64_ASM=1`）。
+4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM ~0.90×**（反射域 twist+H 2×pmull 约化）；**CBC ~0.87×**。
+5. **非对称已全覆盖**（RSA-2048/3072/4096、ECDSA/ECDH P-256/384/521、Ed25519、X25519、SM2 sign/KAP/encrypt）：P-256 keygen/sign ~0.5×（OpenSSL `nistz256` asm），但 **verify 1.38×**、**ECDH 2.32×**；**P-384 / SM2 全面领先**。
+6. **RSA-3072/4096 verify**：大宽度 schoolbook×分离 REDC + almost-Mont → **0.47× / 0.44×**（原 ~0.32× / 0.30×）；2048 仍走 CIOS 以免拖慢 sign。
+7. **X25519 fe64 → agree ~0.91×**；**SHA-256 asm → ~1.08×**。
+8. AESE∥PMULL asm 已改反射域约化且正确，但 M4 上仍慢于串行（~0.93× 串行 / ~8930 vs ~9640），默认关（`-DCL_GCM_ARM64_ASM=1`）。
 
 ### 后续优先（Apple Silicon）
 
-1. AES-GCM：真 AESE∥PMULL 指令级交织（当前 256B 窗 asm ~0.8× 串行）；反射域约化。
-2. AES-CBC 加密；RSA-3072/4096 verify（CRT/蒙哥马利）。
-3. X25519 keygen；P-256 点运算/表级 asm（nistz256）。
-4. SM4：neon-aes 收益有限，评估换策略。
+1. AES-GCM：更紧的 AESE∥PMULL（或更小窗 C 交织；512B 窗 asm 仍慢于串行）。
+2. P-256 keygen/sign：对齐 OpenSSL `ecp_nistz256` 点运算 asm（~0.47×）。
+3. RSA verify：大宽度 mont asm / Karatsuba（4096 仍 ~0.44×）。
+4. AES-CBC 加密（链依赖，~0.87×）。
+5. SM4：neon-aes 收益有限；X25519 keygen。

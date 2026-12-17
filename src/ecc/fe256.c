@@ -146,8 +146,18 @@ static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
 FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
 #if FE256_SOLINAS
-    if (fe256_solinas_curve(c)) {
-        fe_solinas_mul(r->v, a->v, b->v, c->mod, fe_is_sm2(c));
+    if (fe_is_p256(c)) {
+        uint64_t z[8];
+
+        fe_sol_mul512(z, a->v, b->v);
+        fe_solinas_reduce_p256(r->v, z, c->mod);
+        return;
+    }
+    if (fe_is_sm2(c)) {
+        uint64_t z[8];
+
+        fe_sol_mul512(z, a->v, b->v);
+        fe_solinas_reduce_sm2(r->v, z, c->mod);
         return;
     }
 #endif
@@ -165,8 +175,18 @@ FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 FE_ALWAYS_INLINE void fe_sqr(Fe *r, const Fe *a, const FeCtx *c)
 {
 #if FE256_SOLINAS
-    if (fe256_solinas_curve(c)) {
-        fe_solinas_sqr(r->v, a->v, c->mod, fe_is_sm2(c));
+    if (fe_is_p256(c)) {
+        uint64_t z[8];
+
+        fe_solinas_sqr512(z, a->v);
+        fe_solinas_reduce_p256(r->v, z, c->mod);
+        return;
+    }
+    if (fe_is_sm2(c)) {
+        uint64_t z[8];
+
+        fe_solinas_sqr512(z, a->v);
+        fe_solinas_reduce_sm2(r->v, z, c->mod);
         return;
     }
 #endif
@@ -1073,6 +1093,44 @@ static void recode_w8(int digit[W8_LIMBS + 1], const Bn *k)
     digit[W8_LIMBS] = carry;
 }
 
+/*
+ * 固定基热路径混合加：跳过 infinity / 倍点分支。
+ * w8 表项位于不同 2^{8i}·G 轨道，运行中 h=0 概率可忽略；首个非零 digit
+ * 已把累加器从无穷远种下。
+ */
+FE_ALWAYS_INLINE void jac_add_mixed_xy_fast(Jac *r, const Jac *p, const Fe *qx,
+                                            const Fe *qy, const FeCtx *c)
+{
+    Fe z1z1, u2, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
+
+    fe_sqr(&z1z1, &p->z, c);
+    fe_mul(&u2, qx, &z1z1, c);
+    fe_mul(&t, &p->z, &z1z1, c);
+    fe_mul(&s2, qy, &t, c);
+    fe_sub(&h, &u2, &p->x, c);
+    fe_sub(&rc, &s2, &p->y, c);
+
+    fe_sqr(&hh, &h, c);
+    fe_mul(&hhh, &h, &hh, c);
+    fe_mul(&v, &p->x, &hh, c);
+
+    fe_sqr(&x3, &rc, c);
+    fe_sub(&x3, &x3, &hhh, c);
+    fe_sub(&x3, &x3, &v, c);
+    fe_sub(&x3, &x3, &v, c);
+
+    fe_sub(&t, &v, &x3, c);
+    fe_mul(&y3, &rc, &t, c);
+    fe_mul(&t, &p->y, &hhh, c);
+    fe_sub(&y3, &y3, &t, c);
+
+    fe_mul(&z3, &p->z, &h, c);
+
+    r->x = x3;
+    r->y = y3;
+    r->z = z3;
+}
+
 /* 在线：最多 33 次混合加，没有倍点。标量超过 256 位时先约到阶上。 */
 static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
                            const FeCtx *c, const Affine *base,
@@ -1083,6 +1141,7 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
     const Bn *ks = k;
     Jac acc, tmp, *cur, *nxt, *swp;
     int i;
+    int seeded = 0;
 
     if (bn_bitlen(k) > 256) {
         if (bn_mod(&kred, k, &curve->n) != 0)
@@ -1111,16 +1170,27 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
         } else {
             py = &pt->y;
         }
-        jac_add_mixed_xy(nxt, cur, &pt->x, py, c);
+        if (!seeded) {
+            nxt->x = pt->x;
+            nxt->y = *py;
+            nxt->z = *(const Fe *)c->one;
+            seeded = 1;
+        } else {
+            jac_add_mixed_xy_fast(nxt, cur, &pt->x, py, c);
+        }
         swp = cur;
         cur = nxt;
         nxt = swp;
     }
     if (digit[W8_LIMBS] != 0) {
-        jac_add_mixed_xy(nxt, cur, &carry->x, &carry->y, c);
-        swp = cur;
-        cur = nxt;
-        nxt = swp;
+        if (!seeded) {
+            cur->x = carry->x;
+            cur->y = carry->y;
+            cur->z = *(const Fe *)c->one;
+        } else {
+            jac_add_mixed_xy_fast(nxt, cur, &carry->x, &carry->y, c);
+            cur = nxt;
+        }
     }
     *out = *cur;
     return 0;

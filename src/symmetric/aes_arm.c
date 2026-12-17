@@ -396,10 +396,16 @@ void cl_aes_arm_cbc_encrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
     for (r = 0; r <= rounds; r++)
         rk[r] = load_rk(ctx->rk, r);
 
-    /* AES-128：完全展开，利于把轮密钥留在 NEON */
+    /* AES-128/256：展开 + 软件流水（加密当前块时预取下一块） */
     if (rounds == 10) {
-        for (i = 0; i < nblocks; i++) {
-            uint8x16_t s = veorq_u8(vld1q_u8(in + i * 16u), prev);
+        uint8x16_t nin;
+
+        if (nblocks == 0)
+            goto cbc_enc_done;
+        nin = vld1q_u8(in);
+        for (i = 0; i + 1u < nblocks; i++) {
+            uint8x16_t s = veorq_u8(nin, prev);
+            uint8x16_t nxt = vld1q_u8(in + (i + 1u) * 16u);
 
             s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
             s = vaesmcq_u8(vaeseq_u8(s, rk[1]));
@@ -413,10 +419,33 @@ void cl_aes_arm_cbc_encrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
             s = vaeseq_u8(s, rk[9]);
             prev = veorq_u8(s, rk[10]);
             vst1q_u8(out + i * 16u, prev);
+            nin = nxt;
+        }
+        {
+            uint8x16_t s = veorq_u8(nin, prev);
+
+            s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[1]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[2]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[3]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[4]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[5]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[6]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[7]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[8]));
+            s = vaeseq_u8(s, rk[9]);
+            prev = veorq_u8(s, rk[10]);
+            vst1q_u8(out + (nblocks - 1u) * 16u, prev);
         }
     } else if (rounds == 14) {
-        for (i = 0; i < nblocks; i++) {
-            uint8x16_t s = veorq_u8(vld1q_u8(in + i * 16u), prev);
+        uint8x16_t nin;
+
+        if (nblocks == 0)
+            goto cbc_enc_done;
+        nin = vld1q_u8(in);
+        for (i = 0; i + 1u < nblocks; i++) {
+            uint8x16_t s = veorq_u8(nin, prev);
+            uint8x16_t nxt = vld1q_u8(in + (i + 1u) * 16u);
 
             s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
             s = vaesmcq_u8(vaeseq_u8(s, rk[1]));
@@ -434,6 +463,27 @@ void cl_aes_arm_cbc_encrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
             s = vaeseq_u8(s, rk[13]);
             prev = veorq_u8(s, rk[14]);
             vst1q_u8(out + i * 16u, prev);
+            nin = nxt;
+        }
+        {
+            uint8x16_t s = veorq_u8(nin, prev);
+
+            s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[1]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[2]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[3]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[4]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[5]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[6]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[7]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[8]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[9]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[10]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[11]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[12]));
+            s = vaeseq_u8(s, rk[13]);
+            prev = veorq_u8(s, rk[14]);
+            vst1q_u8(out + (nblocks - 1u) * 16u, prev);
         }
     } else {
         for (i = 0; i < nblocks; i++) {
@@ -442,6 +492,7 @@ void cl_aes_arm_cbc_encrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
             vst1q_u8(out + i * 16u, prev);
         }
     }
+cbc_enc_done:
     vst1q_u8(iv, prev);
 }
 

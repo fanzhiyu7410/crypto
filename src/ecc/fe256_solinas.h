@@ -187,65 +187,14 @@ fe_solinas_sqr512(uint64_t z[8], const uint64_t a[4])
     z[7] = (uint64_t)c;
 }
 
-/*
- * r[4] = z[8] mod p（P-256 / SM2）。mod[4] 为素数 p（4×64 位），
- * is_sm2 选择配方表。输入/输出均为规范表示，结果落在 [0, p)。
- */
+/* 共用尾：V + carry·c0，再归一到 [0, mod) */
 static inline __attribute__((always_inline)) void
-fe_solinas_reduce(uint64_t r[4], const uint64_t z[8], const uint64_t mod[4],
-                  int is_sm2)
+fe_solinas_finish(uint64_t r[4], uint64_t V[4], int64_t carry,
+                  const uint64_t mod[4], const uint64_t c0[4])
 {
-    const uint64_t *c0 = is_sm2 ? FE_SOL_C0_SM2 : FE_SOL_C0_P256;
-    int64_t acc[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-    int64_t carry = 0;
-    uint64_t V[4] = {0, 0, 0, 0};
-    uint64_t u[5] = {0, 0, 0, 0, 0}; /* u = V + carry*c0, 320-bit */
-    int64_t w8, w9, w10, w11, w12, w13, w14, w15;
+    uint64_t u[5];
     int i;
 
-    /* low 256 bits pass through; high 256 bits folded by unrolled recipe */
-    for (i = 0; i < 8; i++)
-        acc[i] += (int64_t)(uint32_t)(z[i >> 1] >> ((i & 1) << 5));
-
-    w8 = (int64_t)(uint32_t)(z[4]);
-    w9 = (int64_t)(uint32_t)(z[4] >> 32);
-    w10 = (int64_t)(uint32_t)(z[5]);
-    w11 = (int64_t)(uint32_t)(z[5] >> 32);
-    w12 = (int64_t)(uint32_t)(z[6]);
-    w13 = (int64_t)(uint32_t)(z[6] >> 32);
-    w14 = (int64_t)(uint32_t)(z[7]);
-    w15 = (int64_t)(uint32_t)(z[7] >> 32);
-
-    if (is_sm2) {
-        acc[0] += + w8 + w9 + w10 + w11 + w12 + 2 * w13 + 2 * w14 + 2 * w15;
-        acc[1] += + w9 + w10 + w11 + w12 + w13 + 2 * w14 + 2 * w15;
-        acc[2] += - w8 - w9 - w13 - w14;
-        acc[3] += + w8 + w11 + w12 + 2 * w13 + w14 + w15;
-        acc[4] += + w9 + w12 + w13 + 2 * w14 + w15;
-        acc[5] += + w10 + w13 + w14 + 2 * w15;
-        acc[6] += + w11 + w14 + w15;
-        acc[7] += + w8 + w9 + w10 + w11 + 2 * w12 + 2 * w13 + 2 * w14 + 3 * w15;
-    } else {
-        acc[0] += + w8 + w9 - w11 - w12 - w13 - w14;
-        acc[1] += + w9 + w10 - w12 - w13 - w14 - w15;
-        acc[2] += + w10 + w11 - w13 - w14 - w15;
-        acc[3] += - w8 - w9 + 2 * w11 + 2 * w12 + w13 - w15;
-        acc[4] += - w9 - w10 + 2 * w12 + 2 * w13 + w14;
-        acc[5] += - w10 - w11 + 2 * w13 + 2 * w14 + w15;
-        acc[6] += - w8 - w9 + w13 + 3 * w14 + 2 * w15;
-        acc[7] += + w8 - w10 - w11 - w12 - w13 + 3 * w15;
-    }
-
-
-    /* 带符号进位传播：V + carry·2^256 ≡ z (mod p) */
-    for (i = 0; i < 8; i++) {
-        int64_t t = acc[i] + carry;
-
-        V[i >> 1] |= (uint64_t)(uint32_t)t << ((i & 1) << 5);
-        carry = t >> 32;
-    }
-
-    /* u = V + carry*c0（2^256 ≡ c0），以 320 位 two's complement 表示 */
     u[0] = V[0];
     u[1] = V[1];
     u[2] = V[2];
@@ -285,43 +234,148 @@ fe_solinas_reduce(uint64_t r[4], const uint64_t z[8], const uint64_t mod[4],
         }
     }
 
-    /* 归一到 [0, mod)：u<0 加 mod，u>=mod 减 mod */
-    for (;;) {
-        if (u[4] >> 63) { /* u < 0 */
+    /* |carry|≤12 → 至多两次 ±mod */
+    for (i = 0; i < 2; i++) {
+        if (u[4] >> 63) {
             uint64_t cy = 0;
+            int j;
 
-            for (i = 0; i < 4; i++) {
+            for (j = 0; j < 4; j++) {
                 unsigned __int128 t =
-                    (unsigned __int128)u[i] + mod[i] + cy;
+                    (unsigned __int128)u[j] + mod[j] + cy;
 
-                u[i] = (uint64_t)t;
+                u[j] = (uint64_t)t;
                 cy = (uint64_t)(t >> 64);
             }
             u[4] += cy;
-            continue;
         }
-        if (u[4] != 0 || u[3] > mod[3] ||
-            (u[3] == mod[3] && (u[2] > mod[2] ||
-             (u[2] == mod[2] && (u[1] > mod[1] ||
-              (u[1] == mod[1] && u[0] >= mod[0])))))) {
+    }
+    for (i = 0; i < 2; i++) {
+        int ge = (u[4] != 0);
+
+        if (!ge) {
+            int j;
+
+            for (j = 3; j >= 0; j--) {
+                if (u[j] != mod[j]) {
+                    ge = u[j] > mod[j];
+                    break;
+                }
+            }
+            if (j < 0)
+                ge = 1;
+        }
+        if (!ge)
+            break;
+        {
             uint64_t borrow = 0;
+            int j;
 
-            for (i = 0; i < 4; i++) {
+            for (j = 0; j < 4; j++) {
                 unsigned __int128 t =
-                    (unsigned __int128)u[i] - mod[i] - borrow;
+                    (unsigned __int128)u[j] - mod[j] - borrow;
 
-                u[i] = (uint64_t)t;
+                u[j] = (uint64_t)t;
                 borrow = (uint64_t)(t >> 64) ? 1u : 0u;
             }
-            continue;
+            u[4] -= borrow;
         }
-        break;
     }
 
     r[0] = u[0];
     r[1] = u[1];
     r[2] = u[2];
     r[3] = u[3];
+}
+
+/* P-256 专用约简（无 SM2 分支，利指令缓存/预测） */
+static inline __attribute__((always_inline)) void
+fe_solinas_reduce_p256(uint64_t r[4], const uint64_t z[8],
+                       const uint64_t mod[4])
+{
+    int64_t acc[8];
+    int64_t carry = 0;
+    uint64_t V[4] = {0, 0, 0, 0};
+    int64_t w8, w9, w10, w11, w12, w13, w14, w15;
+    int i;
+
+    for (i = 0; i < 8; i++)
+        acc[i] = (int64_t)(uint32_t)(z[i >> 1] >> ((i & 1) << 5));
+
+    w8 = (int64_t)(uint32_t)(z[4]);
+    w9 = (int64_t)(uint32_t)(z[4] >> 32);
+    w10 = (int64_t)(uint32_t)(z[5]);
+    w11 = (int64_t)(uint32_t)(z[5] >> 32);
+    w12 = (int64_t)(uint32_t)(z[6]);
+    w13 = (int64_t)(uint32_t)(z[6] >> 32);
+    w14 = (int64_t)(uint32_t)(z[7]);
+    w15 = (int64_t)(uint32_t)(z[7] >> 32);
+
+    acc[0] += +w8 + w9 - w11 - w12 - w13 - w14;
+    acc[1] += +w9 + w10 - w12 - w13 - w14 - w15;
+    acc[2] += +w10 + w11 - w13 - w14 - w15;
+    acc[3] += -w8 - w9 + 2 * w11 + 2 * w12 + w13 - w15;
+    acc[4] += -w9 - w10 + 2 * w12 + 2 * w13 + w14;
+    acc[5] += -w10 - w11 + 2 * w13 + 2 * w14 + w15;
+    acc[6] += -w8 - w9 + w13 + 3 * w14 + 2 * w15;
+    acc[7] += +w8 - w10 - w11 - w12 - w13 + 3 * w15;
+
+    for (i = 0; i < 8; i++) {
+        int64_t t = acc[i] + carry;
+
+        V[i >> 1] |= (uint64_t)(uint32_t)t << ((i & 1) << 5);
+        carry = t >> 32;
+    }
+    fe_solinas_finish(r, V, carry, mod, FE_SOL_C0_P256);
+}
+
+static inline __attribute__((always_inline)) void
+fe_solinas_reduce_sm2(uint64_t r[4], const uint64_t z[8], const uint64_t mod[4])
+{
+    int64_t acc[8];
+    int64_t carry = 0;
+    uint64_t V[4] = {0, 0, 0, 0};
+    int64_t w8, w9, w10, w11, w12, w13, w14, w15;
+    int i;
+
+    for (i = 0; i < 8; i++)
+        acc[i] = (int64_t)(uint32_t)(z[i >> 1] >> ((i & 1) << 5));
+
+    w8 = (int64_t)(uint32_t)(z[4]);
+    w9 = (int64_t)(uint32_t)(z[4] >> 32);
+    w10 = (int64_t)(uint32_t)(z[5]);
+    w11 = (int64_t)(uint32_t)(z[5] >> 32);
+    w12 = (int64_t)(uint32_t)(z[6]);
+    w13 = (int64_t)(uint32_t)(z[6] >> 32);
+    w14 = (int64_t)(uint32_t)(z[7]);
+    w15 = (int64_t)(uint32_t)(z[7] >> 32);
+
+    acc[0] += +w8 + w9 + w10 + w11 + w12 + 2 * w13 + 2 * w14 + 2 * w15;
+    acc[1] += +w9 + w10 + w11 + w12 + w13 + 2 * w14 + 2 * w15;
+    acc[2] += -w8 - w9 - w13 - w14;
+    acc[3] += +w8 + w11 + w12 + 2 * w13 + w14 + w15;
+    acc[4] += +w9 + w12 + w13 + 2 * w14 + w15;
+    acc[5] += +w10 + w13 + w14 + 2 * w15;
+    acc[6] += +w11 + w14 + w15;
+    acc[7] += +w8 + w9 + w10 + w11 + 2 * w12 + 2 * w13 + 2 * w14 + 3 * w15;
+
+    for (i = 0; i < 8; i++) {
+        int64_t t = acc[i] + carry;
+
+        V[i >> 1] |= (uint64_t)(uint32_t)t << ((i & 1) << 5);
+        carry = t >> 32;
+    }
+    fe_solinas_finish(r, V, carry, mod, FE_SOL_C0_SM2);
+}
+
+static inline __attribute__((always_inline)) void
+fe_solinas_reduce(uint64_t r[4], const uint64_t z[8], const uint64_t mod[4],
+                  int is_sm2)
+{
+    if (is_sm2)
+        fe_solinas_reduce_sm2(r, z, mod);
+    else
+        fe_solinas_reduce_p256(r, z, mod);
 }
 
 /* r[4] = a[4]^2 mod p（P-256 / SM2 专用，规范表示）。 */
