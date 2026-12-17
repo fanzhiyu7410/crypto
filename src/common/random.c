@@ -77,6 +77,28 @@ int cl_random_bytes(void *buf, size_t len)
     return CryptoOK;
 }
 
+#elif defined(__APPLE__)
+#include <errno.h>
+#include <sys/random.h> /* getentropy */
+
+int cl_random_bytes(void *buf, size_t len)
+{
+    uint8_t *p = (uint8_t *)buf;
+
+    if (buf == NULL && len != 0)
+        return CryptoErrParam;
+
+    /* getentropy 单次最多 256 字节；避免每次 fopen(/dev/urandom) */
+    while (len > 0) {
+        size_t chunk = len > 256u ? 256u : len;
+        if (getentropy(p, chunk) != 0)
+            return CryptoErrRandom;
+        p += chunk;
+        len -= chunk;
+    }
+    return CryptoOK;
+}
+
 #else
 #include <stdio.h>
 

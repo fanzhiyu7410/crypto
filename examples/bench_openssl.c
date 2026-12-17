@@ -39,6 +39,25 @@ static int pin_to_big_core(void)
     printf("pin: -Pin 仅支持 POSIX（Windows 用空闲机成对跑）\n");
     return -1;
 }
+#elif defined(__APPLE__)
+#include <pthread.h>
+#include <time.h>
+static double now_sec(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+/* Darwin：无绑核 API，提升 QoS 倾向 P 核（与 bench_hw 同口径）。 */
+static int pin_to_big_core(void)
+{
+    if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) != 0) {
+        printf("pin: pthread_set_qos_class_self_np 失败\n");
+        return -1;
+    }
+    printf("pin: Darwin QoS=USER_INTERACTIVE（无绑核 API）\n");
+    return 0;
+}
 #else
 #include <sched.h>
 #include <time.h>

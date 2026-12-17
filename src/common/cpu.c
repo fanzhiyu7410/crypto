@@ -149,6 +149,20 @@ static uint32_t detect_x86(void)
 #ifndef AT_HWCAP2
 #define AT_HWCAP2 26
 #endif
+#elif defined(__APPLE__)
+#include <sys/sysctl.h>
+#include <stddef.h>
+
+/* Darwin：sysctlbyname 成功且值为非 0 则视为具备该 FEAT。 */
+static int darwin_feat(const char *name)
+{
+    int val = 0;
+    size_t len = sizeof(val);
+
+    if (sysctlbyname(name, &val, &len, NULL, 0) != 0)
+        return 0;
+    return val != 0;
+}
 #endif
 
 static uint32_t detect_arm(void)
@@ -188,6 +202,31 @@ static uint32_t detect_arm(void)
         feats |= CL_CPU_ARM_I8MM;
     if (hwcap2 & HWCAP2_BF16)
         feats |= CL_CPU_ARM_BF16;
+#elif defined(__APPLE__)
+    /* Apple Silicon：无 getauxval，用 hw.optional.arm.FEAT_* / neon */
+    if (darwin_feat("hw.optional.neon") || darwin_feat("hw.optional.AdvSIMD"))
+        feats |= CL_CPU_ARM_ASIMD;
+    if (darwin_feat("hw.optional.arm.FEAT_AES"))
+        feats |= CL_CPU_ARM_AES;
+    if (darwin_feat("hw.optional.arm.FEAT_PMULL"))
+        feats |= CL_CPU_ARM_PMULL;
+    if (darwin_feat("hw.optional.arm.FEAT_SHA1"))
+        feats |= CL_CPU_ARM_SHA1;
+    if (darwin_feat("hw.optional.arm.FEAT_SHA256"))
+        feats |= CL_CPU_ARM_SHA2;
+    if (darwin_feat("hw.optional.arm.FEAT_CRC32"))
+        feats |= CL_CPU_ARM_CRC32;
+    if (darwin_feat("hw.optional.arm.FEAT_SHA3"))
+        feats |= CL_CPU_ARM_SHA3;
+    if (darwin_feat("hw.optional.arm.FEAT_SHA512"))
+        feats |= CL_CPU_ARM_SHA512;
+    if (darwin_feat("hw.optional.arm.FEAT_DotProd"))
+        feats |= CL_CPU_ARM_DOTPROD;
+    if (darwin_feat("hw.optional.arm.FEAT_I8MM"))
+        feats |= CL_CPU_ARM_I8MM;
+    if (darwin_feat("hw.optional.arm.FEAT_BF16"))
+        feats |= CL_CPU_ARM_BF16;
+    /* FEAT_SM3 / FEAT_SM4 / SVE2：Apple Silicon 当前无对应 oid，保持 0 */
 #endif
     return feats;
 }

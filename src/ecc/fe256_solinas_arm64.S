@@ -25,6 +25,12 @@
 .arch armv8-a
 .align 4
 
+#if defined(__APPLE__)
+#define CL_ASM_SYM(name) _##name
+#else
+#define CL_ASM_SYM(name) name
+#endif
+
 /* ---- c0 = 2^256 − p（低位在前） ---- */
 .Lc0_p256:
     .quad 0x0000000000000001, 0xFFFFFFFF00000000
@@ -200,12 +206,22 @@
 
     /* 加载 c0 表（x19 已不用，可复用为指针） */
     cbnz    w2, .Lc0_sm2_sel\@
+#if defined(__APPLE__)
+    adrp    x19, .Lc0_p256@PAGE
+    add     x19, x19, .Lc0_p256@PAGEOFF
+#else
     adrp    x19, .Lc0_p256
     add     x19, x19, :lo12:.Lc0_p256
+#endif
     b       .Lc0_loaded\@
 .Lc0_sm2_sel\@:
+#if defined(__APPLE__)
+    adrp    x19, .Lc0_sm2@PAGE
+    add     x19, x19, .Lc0_sm2@PAGEOFF
+#else
     adrp    x19, .Lc0_sm2
     add     x19, x19, :lo12:.Lc0_sm2
+#endif
 .Lc0_loaded\@:
     ldp     x20, x21, [x19]
     ldp     x22, x23, [x19, #16]
@@ -386,10 +402,12 @@
 /* ======================================================================
  * fe256_sol_mul_mod_p(r, a, b, mod, is_sm2)
  * ====================================================================== */
-.globl fe256_sol_mul_mod_p
+.globl CL_ASM_SYM(fe256_sol_mul_mod_p)
+#if !defined(__APPLE__)
 .type  fe256_sol_mul_mod_p, %function
+#endif
 .align 4
-fe256_sol_mul_mod_p:
+CL_ASM_SYM(fe256_sol_mul_mod_p):
     stp     x19, x20, [sp, #-80]!
     stp     x21, x22, [sp, #16]
     stp     x23, x24, [sp, #32]
@@ -415,15 +433,19 @@ fe256_sol_mul_mod_p:
     ldp     x21, x22, [sp, #16]
     ldp     x19, x20, [sp], #80
     ret
+#if !defined(__APPLE__)
 .size fe256_sol_mul_mod_p, .-fe256_sol_mul_mod_p
+#endif
 
 /* ======================================================================
  * fe256_sol_sqr_mod_p(r, a, mod, is_sm2)
  * ====================================================================== */
-.globl fe256_sol_sqr_mod_p
+.globl CL_ASM_SYM(fe256_sol_sqr_mod_p)
+#if !defined(__APPLE__)
 .type  fe256_sol_sqr_mod_p, %function
+#endif
 .align 4
-fe256_sol_sqr_mod_p:
+CL_ASM_SYM(fe256_sol_sqr_mod_p):
     stp     x19, x20, [sp, #-80]!
     stp     x21, x22, [sp, #16]
     stp     x23, x24, [sp, #32]
@@ -453,7 +475,9 @@ fe256_sol_sqr_mod_p:
     ldp     x21, x22, [sp, #16]
     ldp     x19, x20, [sp], #80
     ret
+#if !defined(__APPLE__)
 .size fe256_sol_sqr_mod_p, .-fe256_sol_sqr_mod_p
+#endif
 
 #endif /* __GNUC__ || __clang__ */
 #endif /* __aarch64__ */

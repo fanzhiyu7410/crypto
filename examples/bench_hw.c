@@ -44,6 +44,29 @@ static int pin_to_big_core(void)
     printf("pin: -Pin 仅支持 POSIX（Windows 用空闲机成对跑）\n");
     return -1;
 }
+#elif defined(__APPLE__)
+#include <pthread.h>
+#include <time.h>
+
+static double now_sec(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+static void setup_console(void)
+{
+}
+/* Darwin 无公开 CPU 亲和 API；提升 QoS 倾向 P 核，便于与 OpenSSL 同口径复测。 */
+static int pin_to_big_core(void)
+{
+    if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) != 0) {
+        printf("pin: pthread_set_qos_class_self_np 失败\n");
+        return -1;
+    }
+    printf("pin: Darwin QoS=USER_INTERACTIVE（无绑核 API）\n");
+    return 0;
+}
 #else
 #include <sched.h>
 #include <time.h>
@@ -814,6 +837,16 @@ int main(int argc, char **argv)
                          &iters) == 0)
             print_mibs("x64-asm-BMI2", nbytes, sec, iters);
 #if defined(__aarch64__)
+    } else if (native & CL_CPU_ARM_SHA512) {
+        /* SHA-384 与 SHA-512 共用压缩核；有 SHA512 ISA 时优先测 ISA */
+        cl_cpu_features_override(1, CL_CPU_ARM_SHA512 | CL_CPU_ARM_ASIMD);
+        if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("ARMv8-SHA512", nbytes, sec, iters);
+        cl_cpu_features_override(1, CL_CPU_ARM_ASIMD); /* 无 SHA512 → arm64.S */
+        if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("arm64-asm", nbytes, sec, iters);
     } else {
         cl_cpu_features_override(0, 0);
         if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
@@ -836,6 +869,15 @@ int main(int argc, char **argv)
                          &iters) == 0)
             print_mibs("x64-asm-BMI2", nbytes, sec, iters);
 #if defined(__aarch64__)
+    } else if (native & CL_CPU_ARM_SHA512) {
+        cl_cpu_features_override(1, CL_CPU_ARM_SHA512 | CL_CPU_ARM_ASIMD);
+        if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("ARMv8-SHA512", nbytes, sec, iters);
+        cl_cpu_features_override(1, CL_CPU_ARM_ASIMD);
+        if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("arm64-asm", nbytes, sec, iters);
     } else {
         cl_cpu_features_override(0, 0);
         if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
@@ -857,8 +899,13 @@ int main(int argc, char **argv)
         if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
                          &iters) == 0)
             print_mibs("AVX2", nbytes, sec, iters);
+    } else if (native & CL_CPU_ARM_SHA3) {
+        cl_cpu_features_override(1, CL_CPU_ARM_SHA3 | CL_CPU_ARM_ASIMD);
+        if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
+                         &iters) == 0)
+            print_mibs("ARMv8-SHA3", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "AVX2", "unavailable");
+        printf("  %-28s %s\n", "AVX2/ARMv8-SHA3", "unavailable");
     }
 
     bench_section("SM3");

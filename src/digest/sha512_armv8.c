@@ -1,7 +1,10 @@
 /*
  * SHA-512 using ARMv8.2-SHA512 extension.
  * Runtime-gated by CL_CPU_ARM_SHA512; compiled with +sha3 target attribute.
- * Instruction sequence follows OpenSSL sha512-armv8 (Apache-2.0).
+ *
+ * Round schedule follows the AArch64 Crypto Extension intrinsic sequence
+ * used by Mbed TLS (Apache-2.0 OR GPL-2.0): 4-register ab/cd/ef/gh rotation
+ * with schedule update from round 16.
  */
 #include "digest/digest_internal.h"
 #include "common/cpu.h"
@@ -63,142 +66,159 @@ int cl_sha512_armv8_available(void)
 #if defined(__clang__)
 __attribute__((target("sha3")))
 #endif
-static inline uint64x2_t load_be64(const uint8_t *p)
+static inline uint64x2_t load_be64x2(const uint8_t *p)
 {
     return vreinterpretq_u64_u8(vrev64q_u8(vld1q_u8(p)));
 }
 
-#if defined(__clang__)
-__attribute__((target("sha3")))
-#endif
-static inline void sha512_step(uint64x2_t *ab, uint64x2_t *cd_base,
-                               uint64x2_t *cd_cur, uint64x2_t *ef,
-                               uint64x2_t *gh, uint64x2_t *cd_next,
-                               uint64x2_t *msg, uint64x2_t msg1,
-                               uint64x2_t msg4, uint64x2_t msg5,
-                               uint64x2_t msg7, const uint64_t **k)
-{
-    uint64x2_t wk = vaddq_u64(*msg, vld1q_u64(*k));
-    *k += 2;
-    wk = vextq_u64(wk, wk, 1);
-    {
-        uint64x2_t fg = vextq_u64(*ef, *gh, 1);
-        uint64x2_t de = vextq_u64(*cd_cur, *ef, 1);
-        uint64x2_t sum = vaddq_u64(*gh, wk);
-        *msg = vsha512su1q_u64(vsha512su0q_u64(*msg, msg1), msg7,
-                               vextq_u64(msg4, msg5, 1));
-        sum = vsha512hq_u64(sum, fg, de);
-        *cd_next = vaddq_u64(*cd_base, sum);
-        *gh = vsha512h2q_u64(sum, *cd_base, *ab);
-    }
-}
-
-#if defined(__clang__)
-__attribute__((target("sha3")))
-#endif
-static inline void sha512_step_last(uint64x2_t *ab, uint64x2_t *cd_base,
-                                    uint64x2_t *cd_cur, uint64x2_t *ef,
-                                    uint64x2_t *gh, uint64x2_t *cd_next,
-                                    uint64x2_t msg, const uint64_t **k)
-{
-    uint64x2_t wk = vaddq_u64(msg, vld1q_u64(*k));
-    *k += 2;
-    wk = vextq_u64(wk, wk, 1);
-    {
-        uint64x2_t fg = vextq_u64(*ef, *gh, 1);
-        uint64x2_t de = vextq_u64(*cd_cur, *ef, 1);
-        uint64x2_t sum = vaddq_u64(*gh, wk);
-        sum = vsha512hq_u64(sum, fg, de);
-        *cd_next = vaddq_u64(*cd_base, sum);
-        *gh = vsha512h2q_u64(sum, *cd_base, *ab);
-    }
-}
-
+/*
+ * One 2-round group (t, t+1) of the 4-way rotating state.
+ * After each group the logical (ab,cd,ef,gh) tuple advances one pair.
+ */
 #if defined(__clang__)
 __attribute__((target("sha3")))
 #endif
 void cl_sha512_armv8_blocks(uint64_t state[8], const uint8_t *data, size_t nblocks)
 {
-    /* OpenSSL mapping: v0=ab{a,b} v1=cd{c,d} v2=ef{e,f} v3=gh{g,h}, v4 rolling cd */
-    uint64x2_t v0 = vld1q_u64(state + 0);
-    uint64x2_t v1 = vld1q_u64(state + 2);
-    uint64x2_t v2 = vld1q_u64(state + 4);
-    uint64x2_t v3 = vld1q_u64(state + 6);
+    uint64x2_t ab = vld1q_u64(state + 0);
+    uint64x2_t cd = vld1q_u64(state + 2);
+    uint64x2_t ef = vld1q_u64(state + 4);
+    uint64x2_t gh = vld1q_u64(state + 6);
+    size_t i;
 
-    for (size_t i = 0; i < nblocks; i++) {
+    for (i = 0; i < nblocks; i++) {
         const uint8_t *blk = data + i * 128u;
-        const uint64_t *k = K512;
-        uint64x2_t v0s = v0, v1s = v1, v2s = v2, v3s = v3;
-        uint64x2_t v4 = v1;
+        uint64x2_t ab0 = ab, cd0 = cd, ef0 = ef, gh0 = gh;
+        uint64x2_t s0, s1, s2, s3, s4, s5, s6, s7;
+        uint64x2_t initial_sum, sum, intermed;
+        unsigned int t;
 
-        uint64x2_t m0 = load_be64(blk + 0);
-        uint64x2_t m1 = load_be64(blk + 16);
-        uint64x2_t m2 = load_be64(blk + 32);
-        uint64x2_t m3 = load_be64(blk + 48);
-        uint64x2_t m4 = load_be64(blk + 64);
-        uint64x2_t m5 = load_be64(blk + 80);
-        uint64x2_t m6 = load_be64(blk + 96);
-        uint64x2_t m7 = load_be64(blk + 112);
+        s0 = load_be64x2(blk + 0);
+        s1 = load_be64x2(blk + 16);
+        s2 = load_be64x2(blk + 32);
+        s3 = load_be64x2(blk + 48);
+        s4 = load_be64x2(blk + 64);
+        s5 = load_be64x2(blk + 80);
+        s6 = load_be64x2(blk + 96);
+        s7 = load_be64x2(blk + 112);
 
-        sha512_step(&v0, &v1, &v1, &v2, &v3, &v4, &m0, m1, m4, m5, m7, &k);
-        sha512_step(&v3, &v0, &v4, &v1, &v2, &v1, &m1, m2, m5, m6, m0, &k);
-        sha512_step(&v2, &v3, &v1, &v0, &v4, &v0, &m2, m3, m6, m7, m1, &k);
-        sha512_step(&v4, &v2, &v0, &v3, &v1, &v3, &m3, m4, m7, m0, m2, &k);
+        /* rounds 0..15：无消息扩展；与 Mbed TLS 4 寄存器轮换一致 */
+        initial_sum = vaddq_u64(s0, vld1q_u64(&K512[0]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), gh);
+        intermed = vsha512hq_u64(sum, vextq_u64(ef, gh, 1), vextq_u64(cd, ef, 1));
+        gh = vsha512h2q_u64(intermed, cd, ab);
+        cd = vaddq_u64(cd, intermed);
 
-        sha512_step(&v1, &v4, &v3, &v2, &v0, &v2, &m4, m5, m0, m1, m3, &k);
-        sha512_step(&v0, &v1, &v2, &v4, &v3, &v4, &m5, m6, m1, m2, m4, &k);
-        sha512_step(&v3, &v0, &v4, &v1, &v2, &v1, &m6, m7, m2, m3, m5, &k);
-        sha512_step(&v2, &v3, &v1, &v0, &v4, &v0, &m7, m0, m3, m4, m6, &k);
+        initial_sum = vaddq_u64(s1, vld1q_u64(&K512[2]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ef);
+        intermed = vsha512hq_u64(sum, vextq_u64(cd, ef, 1), vextq_u64(ab, cd, 1));
+        ef = vsha512h2q_u64(intermed, ab, gh);
+        ab = vaddq_u64(ab, intermed);
 
-        sha512_step(&v4, &v2, &v0, &v3, &v1, &v3, &m0, m1, m4, m5, m7, &k);
-        sha512_step(&v1, &v4, &v3, &v2, &v0, &v2, &m1, m2, m5, m6, m0, &k);
-        sha512_step(&v0, &v1, &v2, &v4, &v3, &v4, &m2, m3, m6, m7, m1, &k);
-        sha512_step(&v3, &v0, &v4, &v1, &v2, &v1, &m3, m4, m7, m0, m2, &k);
+        initial_sum = vaddq_u64(s2, vld1q_u64(&K512[4]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), cd);
+        intermed = vsha512hq_u64(sum, vextq_u64(ab, cd, 1), vextq_u64(gh, ab, 1));
+        cd = vsha512h2q_u64(intermed, gh, ef);
+        gh = vaddq_u64(gh, intermed);
 
-        sha512_step(&v2, &v3, &v1, &v0, &v4, &v0, &m4, m5, m0, m1, m3, &k);
-        sha512_step(&v4, &v2, &v0, &v3, &v1, &v3, &m5, m6, m1, m2, m4, &k);
-        sha512_step(&v1, &v4, &v3, &v2, &v0, &v2, &m6, m7, m2, m3, m5, &k);
-        sha512_step(&v0, &v1, &v2, &v4, &v3, &v4, &m7, m0, m3, m4, m6, &k);
+        initial_sum = vaddq_u64(s3, vld1q_u64(&K512[6]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ab);
+        intermed = vsha512hq_u64(sum, vextq_u64(gh, ab, 1), vextq_u64(ef, gh, 1));
+        ab = vsha512h2q_u64(intermed, ef, cd);
+        ef = vaddq_u64(ef, intermed);
 
-        sha512_step(&v3, &v0, &v4, &v1, &v2, &v1, &m0, m1, m4, m5, m7, &k);
-        sha512_step(&v2, &v3, &v1, &v0, &v4, &v0, &m1, m2, m5, m6, m0, &k);
-        sha512_step(&v4, &v2, &v0, &v3, &v1, &v3, &m2, m3, m6, m7, m1, &k);
-        sha512_step(&v1, &v4, &v3, &v2, &v0, &v2, &m3, m4, m7, m0, m2, &k);
+        initial_sum = vaddq_u64(s4, vld1q_u64(&K512[8]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), gh);
+        intermed = vsha512hq_u64(sum, vextq_u64(ef, gh, 1), vextq_u64(cd, ef, 1));
+        gh = vsha512h2q_u64(intermed, cd, ab);
+        cd = vaddq_u64(cd, intermed);
 
-        sha512_step(&v0, &v1, &v2, &v4, &v3, &v4, &m4, m5, m0, m1, m3, &k);
-        sha512_step(&v3, &v0, &v4, &v1, &v2, &v1, &m5, m6, m1, m2, m4, &k);
-        sha512_step(&v2, &v3, &v1, &v0, &v4, &v0, &m6, m7, m2, m3, m5, &k);
-        sha512_step(&v4, &v2, &v0, &v3, &v1, &v3, &m7, m0, m3, m4, m6, &k);
+        initial_sum = vaddq_u64(s5, vld1q_u64(&K512[10]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ef);
+        intermed = vsha512hq_u64(sum, vextq_u64(cd, ef, 1), vextq_u64(ab, cd, 1));
+        ef = vsha512h2q_u64(intermed, ab, gh);
+        ab = vaddq_u64(ab, intermed);
 
-        sha512_step(&v1, &v4, &v3, &v2, &v0, &v2, &m0, m1, m4, m5, m7, &k);
-        sha512_step(&v0, &v1, &v2, &v4, &v3, &v4, &m1, m2, m5, m6, m0, &k);
-        sha512_step(&v3, &v0, &v4, &v1, &v2, &v1, &m2, m3, m6, m7, m1, &k);
-        sha512_step(&v2, &v3, &v1, &v0, &v4, &v0, &m3, m4, m7, m0, m2, &k);
+        initial_sum = vaddq_u64(s6, vld1q_u64(&K512[12]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), cd);
+        intermed = vsha512hq_u64(sum, vextq_u64(ab, cd, 1), vextq_u64(gh, ab, 1));
+        cd = vsha512h2q_u64(intermed, gh, ef);
+        gh = vaddq_u64(gh, intermed);
 
-        sha512_step(&v4, &v2, &v0, &v3, &v1, &v3, &m4, m5, m0, m1, m3, &k);
-        sha512_step(&v1, &v4, &v3, &v2, &v0, &v2, &m5, m6, m1, m2, m4, &k);
-        sha512_step(&v0, &v1, &v2, &v4, &v3, &v4, &m6, m7, m2, m3, m5, &k);
-        sha512_step(&v3, &v0, &v4, &v1, &v2, &v1, &m7, m0, m3, m4, m6, &k);
+        initial_sum = vaddq_u64(s7, vld1q_u64(&K512[14]));
+        sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ab);
+        intermed = vsha512hq_u64(sum, vextq_u64(gh, ab, 1), vextq_u64(ef, gh, 1));
+        ab = vsha512h2q_u64(intermed, ef, cd);
+        ef = vaddq_u64(ef, intermed);
 
-        sha512_step_last(&v2, &v3, &v1, &v0, &v4, &v0, m0, &k);
-        sha512_step_last(&v4, &v2, &v0, &v3, &v1, &v3, m1, &k);
-        sha512_step_last(&v1, &v4, &v3, &v2, &v0, &v2, m2, &k);
-        sha512_step_last(&v0, &v1, &v2, &v4, &v3, &v4, m3, &k);
-        sha512_step_last(&v3, &v0, &v4, &v1, &v2, &v1, m4, &k);
-        sha512_step_last(&v2, &v3, &v1, &v0, &v4, &v0, m5, &k);
-        sha512_step_last(&v4, &v2, &v0, &v3, &v1, &v3, m6, &k);
-        sha512_step_last(&v1, &v4, &v3, &v2, &v0, &v2, m7, &k);
+        for (t = 16; t < 80; t += 16) {
+            s0 = vsha512su1q_u64(vsha512su0q_u64(s0, s1), s7, vextq_u64(s4, s5, 1));
+            initial_sum = vaddq_u64(s0, vld1q_u64(&K512[t]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), gh);
+            intermed = vsha512hq_u64(sum, vextq_u64(ef, gh, 1), vextq_u64(cd, ef, 1));
+            gh = vsha512h2q_u64(intermed, cd, ab);
+            cd = vaddq_u64(cd, intermed);
 
-        v0 = vaddq_u64(v0, v0s);
-        v1 = vaddq_u64(v1, v1s);
-        v2 = vaddq_u64(v2, v2s);
-        v3 = vaddq_u64(v3, v3s);
+            s1 = vsha512su1q_u64(vsha512su0q_u64(s1, s2), s0, vextq_u64(s5, s6, 1));
+            initial_sum = vaddq_u64(s1, vld1q_u64(&K512[t + 2]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ef);
+            intermed = vsha512hq_u64(sum, vextq_u64(cd, ef, 1), vextq_u64(ab, cd, 1));
+            ef = vsha512h2q_u64(intermed, ab, gh);
+            ab = vaddq_u64(ab, intermed);
+
+            s2 = vsha512su1q_u64(vsha512su0q_u64(s2, s3), s1, vextq_u64(s6, s7, 1));
+            initial_sum = vaddq_u64(s2, vld1q_u64(&K512[t + 4]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), cd);
+            intermed = vsha512hq_u64(sum, vextq_u64(ab, cd, 1), vextq_u64(gh, ab, 1));
+            cd = vsha512h2q_u64(intermed, gh, ef);
+            gh = vaddq_u64(gh, intermed);
+
+            s3 = vsha512su1q_u64(vsha512su0q_u64(s3, s4), s2, vextq_u64(s7, s0, 1));
+            initial_sum = vaddq_u64(s3, vld1q_u64(&K512[t + 6]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ab);
+            intermed = vsha512hq_u64(sum, vextq_u64(gh, ab, 1), vextq_u64(ef, gh, 1));
+            ab = vsha512h2q_u64(intermed, ef, cd);
+            ef = vaddq_u64(ef, intermed);
+
+            s4 = vsha512su1q_u64(vsha512su0q_u64(s4, s5), s3, vextq_u64(s0, s1, 1));
+            initial_sum = vaddq_u64(s4, vld1q_u64(&K512[t + 8]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), gh);
+            intermed = vsha512hq_u64(sum, vextq_u64(ef, gh, 1), vextq_u64(cd, ef, 1));
+            gh = vsha512h2q_u64(intermed, cd, ab);
+            cd = vaddq_u64(cd, intermed);
+
+            s5 = vsha512su1q_u64(vsha512su0q_u64(s5, s6), s4, vextq_u64(s1, s2, 1));
+            initial_sum = vaddq_u64(s5, vld1q_u64(&K512[t + 10]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ef);
+            intermed = vsha512hq_u64(sum, vextq_u64(cd, ef, 1), vextq_u64(ab, cd, 1));
+            ef = vsha512h2q_u64(intermed, ab, gh);
+            ab = vaddq_u64(ab, intermed);
+
+            s6 = vsha512su1q_u64(vsha512su0q_u64(s6, s7), s5, vextq_u64(s2, s3, 1));
+            initial_sum = vaddq_u64(s6, vld1q_u64(&K512[t + 12]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), cd);
+            intermed = vsha512hq_u64(sum, vextq_u64(ab, cd, 1), vextq_u64(gh, ab, 1));
+            cd = vsha512h2q_u64(intermed, gh, ef);
+            gh = vaddq_u64(gh, intermed);
+
+            s7 = vsha512su1q_u64(vsha512su0q_u64(s7, s0), s6, vextq_u64(s3, s4, 1));
+            initial_sum = vaddq_u64(s7, vld1q_u64(&K512[t + 14]));
+            sum = vaddq_u64(vextq_u64(initial_sum, initial_sum, 1), ab);
+            intermed = vsha512hq_u64(sum, vextq_u64(gh, ab, 1), vextq_u64(ef, gh, 1));
+            ab = vsha512h2q_u64(intermed, ef, cd);
+            ef = vaddq_u64(ef, intermed);
+        }
+
+        ab = vaddq_u64(ab, ab0);
+        cd = vaddq_u64(cd, cd0);
+        ef = vaddq_u64(ef, ef0);
+        gh = vaddq_u64(gh, gh0);
     }
 
-    vst1q_u64(state + 0, v0);
-    vst1q_u64(state + 2, v1);
-    vst1q_u64(state + 4, v2);
-    vst1q_u64(state + 6, v3);
+    vst1q_u64(state + 0, ab);
+    vst1q_u64(state + 2, cd);
+    vst1q_u64(state + 4, ef);
+    vst1q_u64(state + 6, gh);
 }
 
 #else

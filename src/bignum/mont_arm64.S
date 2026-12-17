@@ -20,6 +20,12 @@
 .arch armv8-a
 .align 4
 
+#if defined(__APPLE__)
+#define CL_ASM_SYM(name) _##name
+#else
+#define CL_ASM_SYM(name) name
+#endif
+
 /*
  *   t0..t5 = x0..x5
  *   bi/u   = x6
@@ -90,9 +96,11 @@
     mov     x5, xzr
 .endm
 
-.globl cl_mont_mul256_adx
+.globl CL_ASM_SYM(cl_mont_mul256_adx)
+#if !defined(__APPLE__)
 .type cl_mont_mul256_adx, %function
-cl_mont_mul256_adx:
+#endif
+CL_ASM_SYM(cl_mont_mul256_adx):
     stp     x19, x20, [sp, #-48]!
     stp     x21, x22, [sp, #16]
     stp     x23, x24, [sp, #32]
@@ -163,7 +171,9 @@ cl_mont_mul256_adx:
     ldp     x19, x20, [sp], #48
     ret
 
+#if !defined(__APPLE__)
 .size cl_mont_mul256_adx, .-cl_mont_mul256_adx
+#endif
 
 #endif
 #endif

@@ -16,7 +16,7 @@
 #define CL_CPU_AVX512IFMA (1u << 10)
 #define CL_CPU_GFNI   (1u << 11)
 #define CL_CPU_AVX512BW (1u << 12)
-/* aarch64 / Android：ARMv8 Crypto + ASIMD（与 x86 位不重叠） */
+/* aarch64（Linux/Android HWCAP、Darwin sysctl）：ARMv8 Crypto + ASIMD（与 x86 位不重叠） */
 #define CL_CPU_ARM_AES    (1u << 16)
 #define CL_CPU_ARM_PMULL  (1u << 17)
 #define CL_CPU_ARM_SHA1   (1u << 18)
