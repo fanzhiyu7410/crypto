@@ -114,6 +114,6 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 
 1. AES-GCM：反射域 GHASH / 真 AESE∥PMULL，超过串行并逼近 OpenSSL ~10 GiB/s。
 2. AES-CBC：继续逼近 OpenSSL（链依赖上限）；评估解密侧单独口径。
-3. X25519：再逼近需 aarch64 域运算 asm（对齐 s2n-bignum）。
+3. X25519：C fe64 ~0.93×；`x25519_fe64_arm64.S` 已草稿（`-DCRYPTOLIB_FE64_ARM_ASM=1`），fold 边界/调度未超过 C，默认关。
 4. P-256：点运算/表级 asm（对齐 nistz256）；Solinas arm64.S 保持默认关。
 5. SM4：neon-aes 在 M4 上收益有限，评估是否换策略。

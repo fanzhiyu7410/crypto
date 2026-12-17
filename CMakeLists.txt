@@ -34,6 +34,10 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI S
             list(APPEND CRYPTOLIB_ASM_SOURCES
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/fe256_solinas_arm64.S")
         endif()
+        if(CRYPTOLIB_FE64_ARM_ASM)
+            list(APPEND CRYPTOLIB_ASM_SOURCES
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/x25519_fe64_arm64.S")
+        endif()
     endif()
 endif()
 
@@ -45,6 +49,8 @@ option(CRYPTOLIB_SANITIZE       "启用 ASan/UBSan (GCC/Clang)" OFF)
 option(CRYPTOLIB_ARM64_MONT_ASM "启用 aarch64 mont_arm64.S（默认关）" OFF)
 # aarch64：Solinas fe_mul/fe_sqr 汇编（默认关，需单独验证）
 option(CRYPTOLIB_FE256_SOLINAS_ASM "启用 aarch64 fe256_solinas_arm64.S（默认关）" OFF)
+# aarch64：X25519 fe64 mul/sqr 汇编（默认关；fold 边界与调度仍不及内联 C）
+option(CRYPTOLIB_FE64_ARM_ASM "启用 aarch64 x25519_fe64_arm64.S（默认关）" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -107,6 +113,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQ
     # Solinas 汇编默认关：宏定义使 fe256_solinas.h 退回 C 实现（含测试）
     if(NOT CRYPTOLIB_FE256_SOLINAS_ASM)
         add_compile_definitions(CRYPTOLIB_FE256_NO_SOLINAS_ASM)
+    endif()
+    if(CRYPTOLIB_FE64_ARM_ASM)
+        target_compile_definitions(cryptolib PRIVATE CRYPTOLIB_FE64_ARM_ASM=1)
     endif()
 endif()
 

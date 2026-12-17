@@ -648,6 +648,21 @@ FE64_HOT void c_fe64_reduce8(uint64_t out[4], uint64_t t0, uint64_t t1,
     c_fe64_fold38(out, c);
 }
 
+#if defined(__aarch64__) && defined(CRYPTOLIB_FE64_ARM_ASM)
+/* opt-in：x25519_fe64_arm64.S；M4 上尚未稳定超过内联 C，默认关 */
+void cl_fe64_mul_arm(uint64_t r[4], const uint64_t a[4], const uint64_t b[4]);
+void cl_fe64_sqr_arm(uint64_t r[4], const uint64_t a[4]);
+
+FE64_HOT void c_fe64_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+{
+    cl_fe64_mul_arm(r, a, b);
+}
+
+FE64_HOT void c_fe64_sqr(uint64_t r[4], const uint64_t a[4])
+{
+    cl_fe64_sqr_arm(r, a);
+}
+#else
 /*
  * 4×64 乘法/平方：展开 schoolbook，每次只累加一个 128 位积（保证不撑爆
  * __int128）。平方先算上三角再按肢加倍交叉项，对齐 x86 FE_SQR。
@@ -796,6 +811,7 @@ FE64_HOT void c_fe64_sqr(uint64_t r[4], const uint64_t a[4])
 
     c_fe64_reduce8(r, t0, t1, t2, t3, t4, t5, t6, t7);
 }
+#endif /* aarch64 && CRYPTOLIB_FE64_ARM_ASM */
 
 FE64_HOT void c_fe64_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
 {
