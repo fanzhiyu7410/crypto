@@ -1,36 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-aarch64 AES-GCM 融合汇编：256B = 2×AES8 + GHASH16。
-加密路径：密文留在 v0..v7，GHASH 不重读内存；Karatsuba 3×pmull。
+aarch64 AES-GCM：AES-128 加密路径 AESE 轮次∥上一窗 GHASH；
+每 32 块（4×8）才约化一次（对齐串行 H^32）。
 """
 from pathlib import Path
 
 
-def emit_aese8_mc(e):
-    for i in range(8):
-        e(f"    aese    v{i}.16b, v28.16b")
-        e(f"    aesmc   v{i}.16b, v{i}.16b")
-
-
-def emit_aese8_last(e):
-    for i in range(8):
-        e(f"    aese    v{i}.16b, v28.16b")
-
-
-def emit_aes_unrolled(e, nr: int):
-    for r in range(nr - 1):
-        e(f"    ldr     q28, [x19, #{r * 16}]")
-        emit_aese8_mc(e)
-    e(f"    ldr     q28, [x19, #{(nr - 1) * 16}]")
-    emit_aese8_last(e)
-    e(f"    ldr     q28, [x19, #{nr * 16}]")
-    for i in range(8):
-        e(f"    eor     v{i}.16b, v{i}.16b, v28.16b")
-
-
 def emit_pmull3_acc(e):
-    """Karatsuba：v14×v15 → 累加到 v26/v27。"""
     e("    pmull   v28.1q, v14.1d, v15.1d")
     e("    pmull2  v29.1q, v14.2d, v15.2d")
     e("    ext     v30.16b, v14.16b, v14.16b, #8")
@@ -102,7 +79,57 @@ def emit_ctr_fill8(e):
     e("    st1     {v28.16b}, [x22]")
 
 
-def emit_aes_dispatch(e, tag: str):
+def emit_aese8_round(e, mc=True):
+    for i in range(8):
+        e(f"    aese    v{i}.16b, v28.16b")
+        if mc:
+            e(f"    aesmc   v{i}.16b, v{i}.16b")
+
+
+def emit_aes_unrolled_n(e, nr: int):
+    for r in range(nr - 1):
+        e(f"    ldr     q28, [x19, #{r * 16}]")
+        emit_aese8_round(e, mc=True)
+    e(f"    ldr     q28, [x19, #{(nr - 1) * 16}]")
+    emit_aese8_round(e, mc=False)
+    e(f"    ldr     q28, [x19, #{nr * 16}]")
+    for i in range(8):
+        e(f"    eor     v{i}.16b, v{i}.16b, v28.16b")
+
+
+def emit_aes128_enc8(e, tag, ghash_h_top, eor_y):
+    """
+    AES-128 CTR 8 块 → v0..v7 密文并写回。
+    若 ghash_h_top 非 None：在轮次间用 v16..v23 做 8 次 pmull（H^top..H^{top-7}）。
+    """
+    emit_ctr_fill8(e)
+    e("    ldr     q28, [x19]")
+    emit_aese8_round(e, mc=True)
+    for r in range(1, 9):
+        e(f"    ldr     q28, [x19, #{r * 16}]")
+        emit_aese8_round(e, mc=True)
+        if ghash_h_top is not None:
+            bi = r - 1
+            hoff = (ghash_h_top - bi) * 16
+            e(f"    tbl     v14.16b, {{v{16 + bi}.16b}}, v25.16b")
+            if eor_y and bi == 0:
+                e("    eor     v14.16b, v14.16b, v24.16b")
+            e(f"    ldr     q15, [x17, #{hoff}]")
+            emit_pmull3_acc(e)
+    e("    ldr     q28, [x19, #144]")
+    emit_aese8_round(e, mc=False)
+    e("    ldr     q28, [x19, #160]")
+    for i in range(8):
+        e(f"    eor     v{i}.16b, v{i}.16b, v28.16b")
+    for i in range(8):
+        e(f"    ld1     {{v28.16b}}, [x20], #16")
+        e(f"    eor     v{i}.16b, v{i}.16b, v28.16b")
+        e(f"    st1     {{v{i}.16b}}, [x21], #16")
+        e(f"    mov     v{16 + i}.16b, v{i}.16b")
+
+
+def emit_ctr_xor8_generic(e, tag: str):
+    emit_ctr_fill8(e)
     e("    cmp     w26, #10")
     e(f"    b.eq    .La10_{tag}")
     e("    cmp     w26, #14")
@@ -113,24 +140,20 @@ def emit_aes_dispatch(e, tag: str):
     e("    add     w8, w8, #1")
     e("    cmp     w8, w26")
     e(f"    b.eq    .Lagen_last_{tag}")
-    emit_aese8_mc(e)
+    emit_aese8_round(e, mc=True)
     e(f"    b       .Lagen_{tag}")
     e(f".Lagen_last_{tag}:")
-    emit_aese8_last(e)
+    emit_aese8_round(e, mc=False)
     e("    ldr     q28, [x19, x8, lsl #4]")
     for i in range(8):
         e(f"    eor     v{i}.16b, v{i}.16b, v28.16b")
     e(f"    b       .Laes_done_{tag}")
     e(f".La10_{tag}:")
-    emit_aes_unrolled(e, 10)
+    emit_aes_unrolled_n(e, 10)
     e(f"    b       .Laes_done_{tag}")
     e(f".La14_{tag}:")
-    emit_aes_unrolled(e, 14)
+    emit_aes_unrolled_n(e, 14)
     e(f".Laes_done_{tag}:")
-
-
-def emit_xor_store8_keep(e, tag: str):
-    """异或后：解密把密文留在内存用 x28 指；加密密文留在 v0..v7。"""
     e("    cbnz    w27, 1f")
     for i in range(8):
         e(f"    ld1     {{v28.16b}}, [x20], #16")
@@ -145,31 +168,10 @@ def emit_xor_store8_keep(e, tag: str):
     e(f".Lxor_done_{tag}:")
 
 
-def emit_ctr_xor8(e, tag: str):
-    emit_ctr_fill8(e)
-    emit_aes_dispatch(e, tag)
-    emit_xor_store8_keep(e, tag)
-
-
-def emit_ghash_regs8(e, h_base: int):
-    """用 v0..v7 中的密文做 8 块 GHASH（加密路径）。h_base: H^8 在栈上偏移。"""
-    for bi in range(8):
-        hoff = (h_base - bi) * 16
-        e(f"    tbl     v14.16b, {{v{bi}.16b}}, v25.16b")
-        if bi == 0:
-            e("    eor     v14.16b, v14.16b, v24.16b")
-            e("    movi    v26.16b, #0")
-            e("    movi    v27.16b, #0")
-        e(f"    ldr     q15, [x17, #{hoff}]")
-        emit_pmull3_acc(e)
-
-
-def emit_ghash_mem(e, n: int, src="x28", h_top=None):
-    if h_top is None:
-        h_top = n - 1
+def emit_ghash_mem8(e, src="x28", h_top=7):
     e("    movi    v26.16b, #0")
     e("    movi    v27.16b, #0")
-    for bi in range(n):
+    for bi in range(8):
         hoff = (h_top - bi) * 16
         e(f"    ldr     q14, [{src}, #{bi * 16}]")
         e("    tbl     v14.16b, {v14.16b}, v25.16b")
@@ -183,7 +185,7 @@ def emit_ghash_mem(e, n: int, src="x28", h_top=None):
 def main() -> None:
     out: list[str] = []
     e = out.append
-    e("/* cryptolib aarch64 AES-GCM fused 256B (self-authored) */")
+    e("/* cryptolib aarch64 AES-GCM AESE∥PMULL + H^32 reduce */")
     e("/* Generated by tools/gen_aes_gcm_arm64_asm.py — do not edit by hand. */")
     e("#if defined(__aarch64__)")
     e("#if defined(__GNUC__) || defined(__clang__)")
@@ -220,7 +222,7 @@ def main() -> None:
     e("    stp     x23, x24, [sp, #-16]!")
     e("    stp     x25, x26, [sp, #-16]!")
     e("    stp     x27, x28, [sp, #-16]!")
-    e("    sub     sp, sp, #256")
+    e("    sub     sp, sp, #512")
     e("    mov     x17, sp")
     e("    mov     x15, x0")
     e("    ldr     x19, [x15, #0]")
@@ -247,7 +249,7 @@ def main() -> None:
     e("    fmov    v15.d[1], x11")
     e("    str     q15, [x17, x8, lsl #4]")
     e("    add     x8, x8, #1")
-    e("    cmp     x8, #16")
+    e("    cmp     x8, #32")
     e("    b.lo    .Lph")
     e("#if defined(__APPLE__)")
     e("    adrp    x11, .Lbswap_idx@PAGE")
@@ -259,80 +261,83 @@ def main() -> None:
     e("    ld1     {v25.16b}, [x11]")
     e("    cmp     x25, #128")
     e("    b.lo    .Ldone")
-    e("    cmp     x25, #256")
-    e("    b.lo    .Ltail")
 
-    # 主循环：加密走寄存器 GHASH；解密走内存 GHASH
-    e(".Lloop:")
-    e("    cbnz    w27, .Lenc_loop")
-    e("    mov     x28, x20")
-    emit_ctr_xor8(e, "da")
-    emit_ctr_xor8(e, "db")
-    emit_ghash_mem(e, 16, "x28")
-    e("    sub     x25, x25, #256")
-    e("    cmp     x25, #256")
-    e("    b.hs    .Lloop")
-    e("    b       .Ltail")
+    e("    cmp     w26, #10")
+    e("    b.ne    .Lgeneric")
+    e("    cbz     w27, .Lgeneric")
 
-    e(".Lenc_loop:")
-    emit_ctr_xor8(e, "ea")
-    # 第一组密文在 v0..v7：先累加到临时，暂存到栈以免第二组 AES 冲掉
+    # —— AES-128 enc：512B 超窗（4×8），H^32 约化 ——
+    e(".Lenc32:")
+    e("    cmp     x25, #512")
+    e("    b.lo    .Lenc_tail")
     e("    movi    v26.16b, #0")
     e("    movi    v27.16b, #0")
-    for bi in range(8):
-        hoff = (15 - bi) * 16  # H^16 .. H^9
-        e(f"    tbl     v14.16b, {{v{bi}.16b}}, v25.16b")
-        if bi == 0:
-            e("    eor     v14.16b, v14.16b, v24.16b")
-        e(f"    ldr     q15, [x17, #{hoff}]")
-        emit_pmull3_acc(e)
-    e("    stp     q26, q27, [sp, #-32]!")
-    emit_ctr_xor8(e, "eb")
-    # 第二组：H^8..H^1，再合并第一组积
-    e("    movi    v26.16b, #0")
-    e("    movi    v27.16b, #0")
+    # group0: AES only
+    emit_aes128_enc8(e, "g0", ghash_h_top=None, eor_y=False)
+    # group1: AES∥GHASH group0 with H^32..H^25, eor Y
+    emit_aes128_enc8(e, "g1", ghash_h_top=31, eor_y=True)
+    # group2: H^24..H^17
+    emit_aes128_enc8(e, "g2", ghash_h_top=23, eor_y=False)
+    # group3: H^16..H^9
+    emit_aes128_enc8(e, "g3", ghash_h_top=15, eor_y=False)
+    # GHASH group3 (now in v16) with H^8..H^1, then reduce
     for bi in range(8):
         hoff = (7 - bi) * 16
-        e(f"    tbl     v14.16b, {{v{bi}.16b}}, v25.16b")
+        e(f"    tbl     v14.16b, {{v{16 + bi}.16b}}, v25.16b")
         e(f"    ldr     q15, [x17, #{hoff}]")
         emit_pmull3_acc(e)
-    e("    ldp     q28, q29, [sp], #32")
-    e("    eor     v26.16b, v26.16b, v28.16b")
-    e("    eor     v27.16b, v27.16b, v29.16b")
     emit_reduce_to_y(e)
-    e("    sub     x25, x25, #256")
-    e("    cmp     x25, #256")
-    e("    b.hs    .Lenc_loop")
+    e("    sub     x25, x25, #512")
+    e("    cbnz    x25, .Lenc32")
+    e("    b       .Ldone")
 
-    e(".Ltail:")
+    e(".Lenc_tail:")
+    # 剩余 128 对齐：串行 8 块（H^8）
     e("    cmp     x25, #128")
     e("    b.lo    .Ldone")
-    e("    mov     x28, x21")
-    e("    cbnz    w27, 2f")
-    e("    mov     x28, x20")
-    e("2:")
-    emit_ctr_xor8(e, "t")
-    e("    cbnz    w27, .Ltail_enc")
-    emit_ghash_mem(e, 8, "x28")
-    e("    b       .Ldone")
-    e(".Ltail_enc:")
     e("    movi    v26.16b, #0")
     e("    movi    v27.16b, #0")
+    emit_aes128_enc8(e, "t0", ghash_h_top=None, eor_y=False)
+    e("    sub     x25, x25, #128")
+    e(".Lenc_tail_loop:")
+    e("    cmp     x25, #128")
+    e("    b.lo    .Lenc_tail_last")
+    emit_aes128_enc8(e, "tl", ghash_h_top=7, eor_y=True)
+    emit_reduce_to_y(e)
+    e("    movi    v26.16b, #0")
+    e("    movi    v27.16b, #0")
+    e("    sub     x25, x25, #128")
+    e("    b       .Lenc_tail_loop")
+    e(".Lenc_tail_last:")
     for bi in range(8):
         hoff = (7 - bi) * 16
-        e(f"    tbl     v14.16b, {{v{bi}.16b}}, v25.16b")
+        e(f"    tbl     v14.16b, {{v{16 + bi}.16b}}, v25.16b")
         if bi == 0:
             e("    eor     v14.16b, v14.16b, v24.16b")
         e(f"    ldr     q15, [x17, #{hoff}]")
         emit_pmull3_acc(e)
     emit_reduce_to_y(e)
+    e("    b       .Ldone")
+
+    e(".Lgeneric:")
+    e(".Lgen_loop:")
+    e("    cmp     x25, #128")
+    e("    b.lo    .Ldone")
+    emit_ctr_xor8_generic(e, "g")
+    e("    sub     x28, x21, #128")
+    e("    cbnz    w27, 2f")
+    e("    sub     x28, x20, #128")
+    e("2:")
+    emit_ghash_mem8(e, "x28")
+    e("    sub     x25, x25, #128")
+    e("    b       .Lgen_loop")
 
     e(".Ldone:")
     e("    fmov    x12, d24")
     e("    fmov    x11, v24.d[1]")
     e("    str     x11, [x23]")
     e("    str     x12, [x24]")
-    e("    add     sp, sp, #256")
+    e("    add     sp, sp, #512")
     e("    ldp     x27, x28, [sp], #16")
     e("    ldp     x25, x26, [sp], #16")
     e("    ldp     x23, x24, [sp], #16")
