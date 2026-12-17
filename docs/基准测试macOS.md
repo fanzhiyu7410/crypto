@@ -57,7 +57,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 
 | 项目 | 路径 | MiB/s 或 ops/s |
 | --- | --- | ---: |
-| SHA-256 | ARMv8-SHA2 | **2634.3** |
+| SHA-256 | ARMv8-SHA2 asm | **3236** |
 | SHA-384 | ARMv8-SHA512 | **1684.5** |
 | SHA-512 | ARMv8-SHA512 | **1703.7** |
 | SHA-512 | arm64-asm（关 ISA） | 676.4 |
@@ -67,7 +67,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | SM3 | software | 408.3 |
 | HMAC-SHA256 | ARMv8-SHA2 | 2544.3 |
 | AES-128-ECB | ARMv8-AES | **21191.6** |
-| AES-128-CBC | ARMv8-AES | 1914.6 |
+| AES-128-CBC | ARMv8-AES（轮密钥预载+展开） | **2441** |
 | AES-128-CTR | ARMv8-AES | **17823.2** |
 | AES-128-GCM | ARMv8-AES+PMULL | **8016.9**（GHASH：pmull 直出 + H^1..16 聚合 + EOR3） |
 | AES-256-CTR | ARMv8-AES | 13624.8 |
@@ -77,19 +77,19 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | ECDSA P-256 sign | Solinas C | 47388.4 ops/s |
 | SM2 sign | Solinas C | 44450.5 ops/s |
 | Ed25519 sign | software | 76424.8 ops/s |
-| X25519 agree | fe64 C（默认） | 21137.6 ops/s |
+| X25519 agree | fe64 C（展开 mul/专用 sqr） | **24795** ops/s |
 
 ## 对照与解读
 
 | 项目 | OpenSSL | cryptolib | 约差 |
 | --- | ---: | ---: | --- |
-| SHA-256 | 2995.8 | 2634.3 | 0.88× |
+| SHA-256 | 2995.8 | 3236 | **1.08×**（asm 调度；同机 OpenSSL 8MiB≈3334） |
 | SHA-384 | 1693.4 | 1684.5 | **0.99×** |
 | SHA-512 | 1639.6 | 1703.7 | **1.04×** |
 | SHA3-256 | 1008.6 | 1030.1（soft 更快） | soft 1.02× / ISA 0.91× |
 | AES-128-ECB | 21709.9 | 21191.6 | **0.98×** |
 | AES-128-CTR | 17361.5 | 17823.2 | **1.03×** |
-| AES-128-CBC | 2803.4 | 1914.6 | 0.68× |
+| AES-128-CBC | 2803.4 | 2441 | 0.87× |
 | AES-128-GCM | 10478.1 | 8016.9 | **0.77×**（原 0.59×；仍优先） |
 | AES-256-CTR | 13691.2 | 13624.8 | **1.00×** |
 | AES-256-GCM | 9097.8 | 6956.9 | **0.76×** |
@@ -98,21 +98,22 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | P-256 sign | 84969.1 | 47388.4 | 0.56× |
 | SM2 sign | 22100.8 | 44450.5 | **2.01×** |
 | Ed25519 sign | 62290.8 | 76424.8 | **1.23×** |
-| X25519 agree | 26710.9 | 21137.6 | 0.79× |
+| X25519 agree | 26710.9 | 24795 | **0.93×**（原 0.79×） |
 
 ### 结论（本轮）
 
 1. **Darwin 探测已打通**：AES / PMULL / SHA2 / SHA512 / SHA3 均在 M4 上运行时启用。
 2. **SHA-512 ISA 首次在真机验证**：约 **1704 MiB/s**，略超 OpenSSL（1.04×）；旧 OpenSSL 风格 5 寄存器序列在 M4 上算错，已换成 Mbed TLS 式 4 寄存器轮换。
-3. **SHA3 ISA 在 M4 上慢于软实现**（922 vs 1030）；后续可考虑运行时择优，或重写 θ/χ 调度。
-4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM 已从 0.59× 提到 0.77×**（仍落后）；CBC（0.68×）次之。
-5. **P-256 sign 约 0.56× OpenSSL**（Apple 硅上 OpenSSL 很强）；SM2 / Ed25519 已领先。
-6. C 级 CTR∥GHASH 融合在 M4 上实测更慢（与 OoO 已重叠、指令槽不足的结论一致）；再提 GCM 需 OpenSSL 风格 asm 排布。
+3. **SHA3**：Apple 上关闭 ISA 路径，默认 soft（~1030 MiB/s，对齐/略超 OpenSSL）。
+4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM ~0.77×**；**CBC 轮密钥预载+展开后约 2440 MiB/s（原 ~1915，约 0.87× OpenSSL 2803）**。
+5. **P-256 sign 约 0.57× OpenSSL**（Apple 硅上 OpenSSL 很强）；SM2 / Ed25519 已领先。
+6. **X25519 fe64 展开 mul/专用 sqr → ~0.93×**（原 0.79×）；**SHA-256 asm → ~0.97×** 同机 OpenSSL。
+7. C 级 CTR∥GHASH 融合在 M4 上实测更慢；asm 256B 窗单测通过但 ~7.3 < 串行 ~7.9，默认关（`-DCL_GCM_ARM64_ASM=1`）。
 
 ### 后续优先（Apple Silicon）
 
-1. AES-GCM：asm 级 8/16 路 CTR+GHASH 排布（目标逼近 OpenSSL ~10 GiB/s）。
-2. AES-CBC：减少 IV 转发与轮密钥重载（延迟受限，预期 <1.3×）。
-3. SHA3：ISA 慢于 soft → 择优或重调度。
-4. X25519 / P-256：汇编级域运算（对标 OpenSSL）。
+1. AES-GCM：反射域 GHASH / 真 AESE∥PMULL，超过串行并逼近 OpenSSL ~10 GiB/s。
+2. AES-CBC：继续逼近 OpenSSL（链依赖上限）；评估解密侧单独口径。
+3. X25519：再逼近需 aarch64 域运算 asm（对齐 s2n-bignum）。
+4. P-256：点运算/表级 asm（对齐 nistz256）；Solinas arm64.S 保持默认关。
 5. SM4：neon-aes 在 M4 上收益有限，评估是否换策略。

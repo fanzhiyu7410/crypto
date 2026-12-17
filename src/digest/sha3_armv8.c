@@ -26,7 +26,15 @@ static const uint64_t RC[24] = {
 
 int cl_keccak_armv8_available(void)
 {
+    /*
+     * Apple Silicon（M1+）上 SHA3 ISA 路径实测慢于软实现（M4：~922 vs ~1030 MiB/s）。
+     * 有 FEAT_SHA3 也优先走 soft；其它 aarch64 仍可启用 ISA。
+     */
+#if defined(__APPLE__)
+    return 0;
+#else
     return (cl_cpu_features() & CL_CPU_ARM_SHA3) ? 1 : 0;
+#endif
 }
 
 /* ROL(x,1) == (x<<1)|(x>>63) */

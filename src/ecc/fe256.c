@@ -393,8 +393,8 @@ static void jac_add(Jac *r, const Jac *p, const Jac *q, const FeCtx *c)
 }
 
 /* Q 为仿射（Z = R = Mont(1)）时的混合加点；调用方跳过无穷远表项。 */
-static void jac_add_mixed_xy(Jac *r, const Jac *p, const Fe *qx, const Fe *qy,
-                             const FeCtx *c)
+FE_ALWAYS_INLINE void jac_add_mixed_xy(Jac *r, const Jac *p, const Fe *qx,
+                                       const Fe *qy, const FeCtx *c)
 {
     Fe z1z1, u2, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
 

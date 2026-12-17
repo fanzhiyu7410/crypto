@@ -84,6 +84,10 @@ void cl_aesni_ctr_xor_n(const uint8_t *rk, int rounds, uint8_t counter[16],
                         const uint8_t *in, uint8_t *out, size_t nblocks);
 #endif
 
+#if defined(__aarch64__)
+void cl_aes_gcm_arm64_crypt8(ClAesGcmBlk8 *p);
+#endif
+
 size_t cl_gcm_aesni_crypt(const AesCtx *ctx, uint8_t counter[16],
                           const uint8_t *in, uint8_t *out, size_t len,
                           uint64_t *y_hi, uint64_t *y_lo,

@@ -554,8 +554,21 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
             }
         }
 
-        /* ARMv8-AES（±PMULL）：先 CTR32 再 GHASH。
-         * M4 上 C 级融合实测更慢（OoO 已重叠；融合徒增拷贝），保持串行。 */
+        /* ARMv8-AES+PMULL：8 路 CTR32∥GHASH asm；失败再串行 CTR+GHASH */
+        if (gs->stream_off == 0 && gs->vt == &aes_vtable &&
+            aes_is_arm((const AesCtx *)gs->cipher_ctx) && gs->use_clmul &&
+            (in_len - off) >= 128) {
+            size_t n = cl_gcm_arm_crypt(
+                (const AesCtx *)gs->cipher_ctx, gs->counter, in + off, out + off,
+                in_len - off, &gs->y_hi, &gs->y_lo, gs->h_pow_hi, gs->h_pow_lo,
+                gs->encrypt);
+            if (n > 0) {
+                gs->ct_len += n;
+                off += n;
+                gs->stream_len = 0;
+                continue;
+            }
+        }
         if (gs->stream_off == 0 && gs->vt == &aes_vtable &&
             aes_is_arm((const AesCtx *)gs->cipher_ctx) &&
             (in_len - off) >= 128) {

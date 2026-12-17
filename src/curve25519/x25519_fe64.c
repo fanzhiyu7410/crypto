@@ -625,48 +625,176 @@ FE64_HOT void c_fe64_fold38_sub(uint64_t h[4], uint64_t c)
     h[0] = (uint64_t)u;
 }
 
-FE64_HOT void c_fe64_reduce_wide(uint64_t out[4], const uint64_t t[8])
+/* 宽积约简：避免先落 8 肢数组再读回 */
+FE64_HOT void c_fe64_reduce8(uint64_t out[4], uint64_t t0, uint64_t t1,
+                             uint64_t t2, uint64_t t3, uint64_t t4,
+                             uint64_t t5, uint64_t t6, uint64_t t7)
 {
     unsigned __int128 u;
     uint64_t c;
 
-    u = (unsigned __int128)t[0] + (unsigned __int128)t[4] * 38ULL;
+    u = (unsigned __int128)t0 + (unsigned __int128)t4 * 38ULL;
     out[0] = (uint64_t)u;
     c = (uint64_t)(u >> 64);
-    u = (unsigned __int128)t[1] + (unsigned __int128)t[5] * 38ULL + c;
+    u = (unsigned __int128)t1 + (unsigned __int128)t5 * 38ULL + c;
     out[1] = (uint64_t)u;
     c = (uint64_t)(u >> 64);
-    u = (unsigned __int128)t[2] + (unsigned __int128)t[6] * 38ULL + c;
+    u = (unsigned __int128)t2 + (unsigned __int128)t6 * 38ULL + c;
     out[2] = (uint64_t)u;
     c = (uint64_t)(u >> 64);
-    u = (unsigned __int128)t[3] + (unsigned __int128)t[7] * 38ULL + c;
+    u = (unsigned __int128)t3 + (unsigned __int128)t7 * 38ULL + c;
     out[3] = (uint64_t)u;
     c = (uint64_t)(u >> 64);
     c_fe64_fold38(out, c);
 }
 
+/*
+ * 4×64 乘法/平方：展开 schoolbook，每次只累加一个 128 位积（保证不撑爆
+ * __int128）。平方先算上三角再按肢加倍交叉项，对齐 x86 FE_SQR。
+ */
 FE64_HOT void c_fe64_mul(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
 {
-    uint64_t t[8];
-    int i, j;
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    uint64_t b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3];
+    unsigned __int128 p;
+    uint64_t t0, t1, t2, t3, t4, t5, t6, t7;
 
-    memset(t, 0, sizeof(t));
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 carry = 0;
-        for (j = 0; j < 4; j++) {
-            carry += (unsigned __int128)t[i + j] +
-                     (unsigned __int128)a[i] * b[j];
-            t[i + j] = (uint64_t)carry;
-            carry >>= 64;
-        }
-        t[i + 4] = (uint64_t)carry;
-    }
-    c_fe64_reduce_wide(r, t);
+    /* row a0 */
+    p = (unsigned __int128)a0 * b0;
+    t0 = (uint64_t)p;
+    t1 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a0 * b1 + t1;
+    t1 = (uint64_t)p;
+    t2 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a0 * b2 + t2;
+    t2 = (uint64_t)p;
+    t3 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a0 * b3 + t3;
+    t3 = (uint64_t)p;
+    t4 = (uint64_t)(p >> 64);
+
+    /* row a1 */
+    p = (unsigned __int128)a1 * b0 + t1;
+    t1 = (uint64_t)p;
+    t5 = (uint64_t)(p >> 64); /* tmp carry into t2 */
+    p = (unsigned __int128)a1 * b1 + t2 + t5;
+    t2 = (uint64_t)p;
+    t5 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a1 * b2 + t3 + t5;
+    t3 = (uint64_t)p;
+    t5 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a1 * b3 + t4 + t5;
+    t4 = (uint64_t)p;
+    t5 = (uint64_t)(p >> 64);
+
+    /* row a2 */
+    p = (unsigned __int128)a2 * b0 + t2;
+    t2 = (uint64_t)p;
+    t6 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a2 * b1 + t3 + t6;
+    t3 = (uint64_t)p;
+    t6 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a2 * b2 + t4 + t6;
+    t4 = (uint64_t)p;
+    t6 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a2 * b3 + t5 + t6;
+    t5 = (uint64_t)p;
+    t6 = (uint64_t)(p >> 64);
+
+    /* row a3 */
+    p = (unsigned __int128)a3 * b0 + t3;
+    t3 = (uint64_t)p;
+    t7 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a3 * b1 + t4 + t7;
+    t4 = (uint64_t)p;
+    t7 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a3 * b2 + t5 + t7;
+    t5 = (uint64_t)p;
+    t7 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a3 * b3 + t6 + t7;
+    t6 = (uint64_t)p;
+    t7 = (uint64_t)(p >> 64);
+
+    c_fe64_reduce8(r, t0, t1, t2, t3, t4, t5, t6, t7);
 }
 
 FE64_HOT void c_fe64_sqr(uint64_t r[4], const uint64_t a[4])
 {
-    c_fe64_mul(r, a, a);
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    unsigned __int128 p;
+    uint64_t x1, x2, x3, x4, x5, x6;
+    uint64_t t0, t1, t2, t3, t4, t5, t6, t7;
+    uint64_t c, d1, d2, d3;
+
+    /* 交叉项各累加一次，再整链加倍，最后加对角 */
+    p = (unsigned __int128)a0 * a1;
+    x1 = (uint64_t)p;
+    x2 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a0 * a2 + x2;
+    x2 = (uint64_t)p;
+    x3 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a0 * a3 + x3;
+    x3 = (uint64_t)p;
+    x4 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a1 * a2 + x3;
+    x3 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a1 * a3 + x4 + c;
+    x4 = (uint64_t)p;
+    x5 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a2 * a3 + x5;
+    x5 = (uint64_t)p;
+    x6 = (uint64_t)(p >> 64);
+
+    p = (unsigned __int128)x1 << 1;
+    t1 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = ((unsigned __int128)x2 << 1) + c;
+    t2 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = ((unsigned __int128)x3 << 1) + c;
+    t3 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = ((unsigned __int128)x4 << 1) + c;
+    t4 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = ((unsigned __int128)x5 << 1) + c;
+    t5 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = ((unsigned __int128)x6 << 1) + c;
+    t6 = (uint64_t)p;
+    t7 = (uint64_t)(p >> 64);
+
+    p = (unsigned __int128)a0 * a0;
+    t0 = (uint64_t)p;
+    d1 = (uint64_t)(p >> 64);
+    p = (unsigned __int128)a1 * a1;
+    d2 = (uint64_t)p;
+    d3 = (uint64_t)(p >> 64);
+
+    p = (unsigned __int128)t1 + d1;
+    t1 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = (unsigned __int128)t2 + d2 + c;
+    t2 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = (unsigned __int128)t3 + d3 + c;
+    t3 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+
+    p = (unsigned __int128)a2 * a2 + t4 + c;
+    t4 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    p = (unsigned __int128)t5 + c;
+    t5 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+
+    p = (unsigned __int128)a3 * a3 + t6 + c;
+    t6 = (uint64_t)p;
+    c = (uint64_t)(p >> 64);
+    t7 += c;
+
+    c_fe64_reduce8(r, t0, t1, t2, t3, t4, t5, t6, t7);
 }
 
 FE64_HOT void c_fe64_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
@@ -732,12 +860,18 @@ FE64_HOT void c_fe64_mul121665(uint64_t r[4], const uint64_t a[4])
 
 FE64_HOT void c_fe64_cswap(uint64_t p[4], uint64_t q[4], uint64_t mask)
 {
-    int i;
-    for (i = 0; i < 4; i++) {
-        uint64_t x = (p[i] ^ q[i]) & mask;
-        p[i] ^= x;
-        q[i] ^= x;
-    }
+    uint64_t x0 = (p[0] ^ q[0]) & mask;
+    uint64_t x1 = (p[1] ^ q[1]) & mask;
+    uint64_t x2 = (p[2] ^ q[2]) & mask;
+    uint64_t x3 = (p[3] ^ q[3]) & mask;
+    p[0] ^= x0;
+    q[0] ^= x0;
+    p[1] ^= x1;
+    q[1] ^= x1;
+    p[2] ^= x2;
+    q[2] ^= x2;
+    p[3] ^= x3;
+    q[3] ^= x3;
 }
 
 static void c_fe64_frombytes(uint64_t r[4], const uint8_t s[32])

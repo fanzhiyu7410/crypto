@@ -372,25 +372,151 @@ void cl_aes_arm_ctr_xor(const AesCtx *ctx, uint8_t counter[16],
     }
 }
 
+/* CBC 加密：轮密钥一次预载，避免每块每轮从内存重取 */
+static uint8x16_t aes_arm_enc1_rk(const uint8x16_t *rk, int rounds, uint8x16_t s)
+{
+    int r;
+
+    s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
+    for (r = 1; r < rounds - 1; r++)
+        s = vaesmcq_u8(vaeseq_u8(s, rk[r]));
+    s = vaeseq_u8(s, rk[rounds - 1]);
+    return veorq_u8(s, rk[rounds]);
+}
+
 void cl_aes_arm_cbc_encrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in,
                             uint8_t *out, size_t nblocks)
 {
     size_t i;
+    int r;
+    int rounds = ctx->rounds;
+    uint8x16_t rk[15];
     uint8x16_t prev = vld1q_u8(iv);
 
-    /* CBC 加密串行依赖；链留寄存器，避免每块经内存中转 */
-    for (i = 0; i < nblocks; i++) {
-        prev = aes_arm_enc1(ctx, veorq_u8(vld1q_u8(in + i * 16u), prev));
-        vst1q_u8(out + i * 16u, prev);
+    for (r = 0; r <= rounds; r++)
+        rk[r] = load_rk(ctx->rk, r);
+
+    /* AES-128：完全展开，利于把轮密钥留在 NEON */
+    if (rounds == 10) {
+        for (i = 0; i < nblocks; i++) {
+            uint8x16_t s = veorq_u8(vld1q_u8(in + i * 16u), prev);
+
+            s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[1]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[2]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[3]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[4]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[5]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[6]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[7]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[8]));
+            s = vaeseq_u8(s, rk[9]);
+            prev = veorq_u8(s, rk[10]);
+            vst1q_u8(out + i * 16u, prev);
+        }
+    } else if (rounds == 14) {
+        for (i = 0; i < nblocks; i++) {
+            uint8x16_t s = veorq_u8(vld1q_u8(in + i * 16u), prev);
+
+            s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[1]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[2]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[3]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[4]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[5]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[6]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[7]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[8]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[9]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[10]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[11]));
+            s = vaesmcq_u8(vaeseq_u8(s, rk[12]));
+            s = vaeseq_u8(s, rk[13]);
+            prev = veorq_u8(s, rk[14]);
+            vst1q_u8(out + i * 16u, prev);
+        }
+    } else {
+        for (i = 0; i < nblocks; i++) {
+            prev = aes_arm_enc1_rk(rk, rounds,
+                                   veorq_u8(vld1q_u8(in + i * 16u), prev));
+            vst1q_u8(out + i * 16u, prev);
+        }
     }
     vst1q_u8(iv, prev);
+}
+
+/* 解密轮密钥：中间轮预做 InvMixColumns，与 aes_arm_dec8 语义一致 */
+static void aes_arm_dec8_rk(const uint8x16_t *dk, const uint8x16_t *rk0,
+                            const uint8x16_t *rkl, int rounds, uint8x16_t b[8])
+{
+    int r;
+
+    b[0] = vaesdq_u8(b[0], *rkl);
+    b[1] = vaesdq_u8(b[1], *rkl);
+    b[2] = vaesdq_u8(b[2], *rkl);
+    b[3] = vaesdq_u8(b[3], *rkl);
+    b[4] = vaesdq_u8(b[4], *rkl);
+    b[5] = vaesdq_u8(b[5], *rkl);
+    b[6] = vaesdq_u8(b[6], *rkl);
+    b[7] = vaesdq_u8(b[7], *rkl);
+    for (r = rounds - 1; r >= 1; r--) {
+        uint8x16_t k = dk[r];
+
+        b[0] = vaesdq_u8(vaesimcq_u8(b[0]), k);
+        b[1] = vaesdq_u8(vaesimcq_u8(b[1]), k);
+        b[2] = vaesdq_u8(vaesimcq_u8(b[2]), k);
+        b[3] = vaesdq_u8(vaesimcq_u8(b[3]), k);
+        b[4] = vaesdq_u8(vaesimcq_u8(b[4]), k);
+        b[5] = vaesdq_u8(vaesimcq_u8(b[5]), k);
+        b[6] = vaesdq_u8(vaesimcq_u8(b[6]), k);
+        b[7] = vaesdq_u8(vaesimcq_u8(b[7]), k);
+    }
+    b[0] = veorq_u8(b[0], *rk0);
+    b[1] = veorq_u8(b[1], *rk0);
+    b[2] = veorq_u8(b[2], *rk0);
+    b[3] = veorq_u8(b[3], *rk0);
+    b[4] = veorq_u8(b[4], *rk0);
+    b[5] = veorq_u8(b[5], *rk0);
+    b[6] = veorq_u8(b[6], *rk0);
+    b[7] = veorq_u8(b[7], *rk0);
+}
+
+static void aes_arm_dec4_rk(const uint8x16_t *dk, const uint8x16_t *rk0,
+                            const uint8x16_t *rkl, int rounds, uint8x16_t b[4])
+{
+    int r;
+
+    b[0] = vaesdq_u8(b[0], *rkl);
+    b[1] = vaesdq_u8(b[1], *rkl);
+    b[2] = vaesdq_u8(b[2], *rkl);
+    b[3] = vaesdq_u8(b[3], *rkl);
+    for (r = rounds - 1; r >= 1; r--) {
+        uint8x16_t k = dk[r];
+
+        b[0] = vaesdq_u8(vaesimcq_u8(b[0]), k);
+        b[1] = vaesdq_u8(vaesimcq_u8(b[1]), k);
+        b[2] = vaesdq_u8(vaesimcq_u8(b[2]), k);
+        b[3] = vaesdq_u8(vaesimcq_u8(b[3]), k);
+    }
+    b[0] = veorq_u8(b[0], *rk0);
+    b[1] = veorq_u8(b[1], *rk0);
+    b[2] = veorq_u8(b[2], *rk0);
+    b[3] = veorq_u8(b[3], *rk0);
 }
 
 void cl_aes_arm_cbc_decrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in,
                             uint8_t *out, size_t nblocks)
 {
     size_t i = 0;
+    int r;
+    int rounds = ctx->rounds;
     uint8x16_t prev = vld1q_u8(iv);
+    uint8x16_t rk0 = load_rk(ctx->rk, 0);
+    uint8x16_t rkl = load_rk(ctx->rk, rounds);
+    uint8x16_t dk[15];
+
+    for (r = 1; r < rounds; r++)
+        dk[r] = vaesimcq_u8(load_rk(ctx->rk, r));
 
     while (i + 8u <= nblocks) {
         uint8x16_t c[8];
@@ -401,7 +527,7 @@ void cl_aes_arm_cbc_decrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
             c[j] = vld1q_u8(in + (i + (size_t)j) * 16u);
             b[j] = c[j];
         }
-        aes_arm_dec8(ctx, b);
+        aes_arm_dec8_rk(dk, &rk0, &rkl, rounds, b);
         vst1q_u8(out + i * 16u, veorq_u8(b[0], prev));
         for (j = 1; j < 8; j++)
             vst1q_u8(out + (i + (size_t)j) * 16u, veorq_u8(b[j], c[j - 1]));
@@ -417,7 +543,7 @@ void cl_aes_arm_cbc_decrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
             c[j] = vld1q_u8(in + (i + (size_t)j) * 16u);
             b[j] = c[j];
         }
-        aes_arm_dec4(ctx, b);
+        aes_arm_dec4_rk(dk, &rk0, &rkl, rounds, b);
         vst1q_u8(out + i * 16u, veorq_u8(b[0], prev));
         for (j = 1; j < 4; j++)
             vst1q_u8(out + (i + (size_t)j) * 16u, veorq_u8(b[j], c[j - 1]));
@@ -426,8 +552,11 @@ void cl_aes_arm_cbc_decrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
     }
     for (; i < nblocks; i++) {
         uint8x16_t c = vld1q_u8(in + i * 16u);
-        uint8x16_t d = aes_arm_dec1(ctx, c);
+        uint8x16_t d = vaesdq_u8(c, rkl);
 
+        for (r = rounds - 1; r >= 1; r--)
+            d = vaesdq_u8(vaesimcq_u8(d), dk[r]);
+        d = veorq_u8(d, rk0);
         vst1q_u8(out + i * 16u, veorq_u8(d, prev));
         prev = c;
     }

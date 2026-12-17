@@ -500,8 +500,17 @@ size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
                         const uint64_t h_pow_lo[CL_GCM_H_POWERS],
                         int encrypt)
 {
-    /* C 级 CTR∥GHASH 在 Apple Silicon 上实测慢于串行；保留入口供日后 asm */
-    (void)ctx;
+    size_t n;
+    ClAesGcmBlk8 p;
+
+    if (ctx == NULL || !aes_is_arm(ctx) || !cl_gcm_clmul_available())
+        return 0;
+    /*
+     * aes_gcm_arm64.S：256B 窗 2×AES8+GHASH16，单测通过。
+     * M4 ~7.3 GiB/s，仍低于串行 CTR+H^16/EOR3 ~7.9；默认关。
+     * -DCL_GCM_ARM64_ASM=1 强制启用。
+     */
+#if !defined(CL_GCM_ARM64_ASM)
     (void)counter;
     (void)in;
     (void)out;
@@ -512,6 +521,26 @@ size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
     (void)h_pow_lo;
     (void)encrypt;
     return 0;
+#else
+    n = len - (len % 128u);
+    if (n == 0)
+        return 0;
+
+    p.rk = ctx->rk;
+    p.in = in;
+    p.out = out;
+    p.counter = counter;
+    p.y_hi = y_hi;
+    p.y_lo = y_lo;
+    p.pow_hi = h_pow_hi;
+    p.pow_lo = h_pow_lo;
+    p.rounds = ctx->rounds;
+    p.encrypt = encrypt;
+    p.hash_src = NULL;
+    p.nbytes = n;
+    cl_aes_gcm_arm64_crypt8(&p);
+    return n;
+#endif
 }
 
 #else
