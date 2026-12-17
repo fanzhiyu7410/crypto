@@ -183,8 +183,16 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
 ### P3 新硬件覆盖
 
 13. **HWCAP 扩充**：`src/common/cpu.c` 增加 `SHA3(17)/SM3(18)/SM4(19)/SHA512(21)`
-    与 HWCAP2 的 `SVE2/I8MM/BF16/DOTPROD`，`cpu.h` 增加对应位。
-    用 `getauxval(AT_HWCAP/AT_HWCAP2)`，保留 override。
+    与 HWCAP2 的 `SVE2/I8MM/BF16/DOTPROD`，`cpu.h` 增加对应位，
+    并 `getauxval(AT_HWCAP/AT_HWCAP2)`，保留 override。
+    - 状态（已落地）：`cpu.h` 新增 `CL_CPU_ARM_SHA3/SM3/SM4/SHA512/DOTPROD/SVE2/I8MM/BF16`；
+      `cpu.c` 在 Linux/Android 读取 `AT_HWCAP`+`AT_HWCAP2`（含兼容宏定义），保持
+      `cl_cpu_features_override()`/soft-forced 语义不变；`bench_hw.c` 输出/JSON 同步暴露新位。
+    - 验证：host/soft `ctest --output-on-failure` 通过；Android arm64 构建通过；
+      Pixel 3 XL (sdm845, A75 CPU7 -Pin) `cryptolib_tests` 96 通过 / 0 失败 / 15 跳过。
+      3 次 `-Bulk 16777216 -MinSec 2 -Pin` 中位：SHA-256 software 139.4 / ARMv8-SHA2 1042.5 MiB/s，
+      SHA-512 software 210.0 / arm64-asm 268.9 MiB/s（对照基线 214.8/264.3 MiB/s，无回退；
+      设备无 SHA512/SHA3 ISA，仅验证探测/回退）。
 14. **SHA-512 ISA 路径**：`vsha512hq_u64` 等内建函数实现 2 块流水，
     在支持 ARMv8.2-SHA512 的机器上 **800~1200**；不支持时保持现有汇编。
 15. **SHA3 补充**：新 SoC 的 `eor3/rax1/bcax`（ARMv8.2-SHA3）可做 Keccak 两路；

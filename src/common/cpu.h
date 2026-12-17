@@ -17,12 +17,20 @@
 #define CL_CPU_GFNI   (1u << 11)
 #define CL_CPU_AVX512BW (1u << 12)
 /* aarch64 / Android：ARMv8 Crypto + ASIMD（与 x86 位不重叠） */
-#define CL_CPU_ARM_AES   (1u << 16)
-#define CL_CPU_ARM_PMULL (1u << 17)
-#define CL_CPU_ARM_SHA1  (1u << 18)
-#define CL_CPU_ARM_SHA2  (1u << 19)
-#define CL_CPU_ARM_ASIMD (1u << 20)
-#define CL_CPU_ARM_CRC32 (1u << 21)
+#define CL_CPU_ARM_AES    (1u << 16)
+#define CL_CPU_ARM_PMULL  (1u << 17)
+#define CL_CPU_ARM_SHA1   (1u << 18)
+#define CL_CPU_ARM_SHA2   (1u << 19)
+#define CL_CPU_ARM_ASIMD  (1u << 20)
+#define CL_CPU_ARM_CRC32  (1u << 21)
+#define CL_CPU_ARM_SHA3   (1u << 22)
+#define CL_CPU_ARM_SM3    (1u << 23)
+#define CL_CPU_ARM_SM4    (1u << 24)
+#define CL_CPU_ARM_SHA512 (1u << 25)
+#define CL_CPU_ARM_DOTPROD (1u << 26)
+#define CL_CPU_ARM_SVE2   (1u << 27)
+#define CL_CPU_ARM_I8MM   (1u << 28)
+#define CL_CPU_ARM_BF16   (1u << 29)
 
 /* 惰性探测并缓存。可被 override 覆盖。 */
 uint32_t cl_cpu_features(void);

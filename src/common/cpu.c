@@ -104,23 +104,50 @@ static uint32_t detect_x86(void)
 #if defined(__aarch64__) || defined(_M_ARM64)
 #if defined(__linux__) || defined(__ANDROID__)
 #include <sys/auxv.h>
+#ifndef HWCAP_ASIMD
+#define HWCAP_ASIMD (1UL << 1)
+#endif
 #ifndef HWCAP_AES
-#define HWCAP_AES (1 << 3)
+#define HWCAP_AES (1UL << 3)
 #endif
 #ifndef HWCAP_PMULL
-#define HWCAP_PMULL (1 << 4)
+#define HWCAP_PMULL (1UL << 4)
 #endif
 #ifndef HWCAP_SHA1
-#define HWCAP_SHA1 (1 << 5)
+#define HWCAP_SHA1 (1UL << 5)
 #endif
 #ifndef HWCAP_SHA2
-#define HWCAP_SHA2 (1 << 6)
+#define HWCAP_SHA2 (1UL << 6)
 #endif
 #ifndef HWCAP_CRC32
-#define HWCAP_CRC32 (1 << 7)
+#define HWCAP_CRC32 (1UL << 7)
 #endif
-#ifndef HWCAP_ASIMD
-#define HWCAP_ASIMD (1 << 1)
+#ifndef HWCAP_SHA3
+#define HWCAP_SHA3 (1UL << 17)
+#endif
+#ifndef HWCAP_SM3
+#define HWCAP_SM3 (1UL << 18)
+#endif
+#ifndef HWCAP_SM4
+#define HWCAP_SM4 (1UL << 19)
+#endif
+#ifndef HWCAP_ASIMDDP
+#define HWCAP_ASIMDDP (1UL << 20) /* dotprod */
+#endif
+#ifndef HWCAP_SHA512
+#define HWCAP_SHA512 (1UL << 21)
+#endif
+#ifndef HWCAP2_SVE2
+#define HWCAP2_SVE2 (1UL << 1)
+#endif
+#ifndef HWCAP2_I8MM
+#define HWCAP2_I8MM (1UL << 13)
+#endif
+#ifndef HWCAP2_BF16
+#define HWCAP2_BF16 (1UL << 14)
+#endif
+#ifndef AT_HWCAP2
+#define AT_HWCAP2 26
 #endif
 #endif
 
@@ -129,6 +156,9 @@ static uint32_t detect_arm(void)
     uint32_t feats = 0;
 #if defined(__linux__) || defined(__ANDROID__)
     unsigned long hwcap = getauxval(AT_HWCAP);
+    unsigned long hwcap2 = 0;
+
+    hwcap2 = getauxval(AT_HWCAP2);
 
     if (hwcap & HWCAP_ASIMD)
         feats |= CL_CPU_ARM_ASIMD;
@@ -142,6 +172,22 @@ static uint32_t detect_arm(void)
         feats |= CL_CPU_ARM_SHA2;
     if (hwcap & HWCAP_CRC32)
         feats |= CL_CPU_ARM_CRC32;
+    if (hwcap & HWCAP_SHA3)
+        feats |= CL_CPU_ARM_SHA3;
+    if (hwcap & HWCAP_SM3)
+        feats |= CL_CPU_ARM_SM3;
+    if (hwcap & HWCAP_SM4)
+        feats |= CL_CPU_ARM_SM4;
+    if (hwcap & HWCAP_SHA512)
+        feats |= CL_CPU_ARM_SHA512;
+    if (hwcap & HWCAP_ASIMDDP)
+        feats |= CL_CPU_ARM_DOTPROD;
+    if (hwcap2 & HWCAP2_SVE2)
+        feats |= CL_CPU_ARM_SVE2;
+    if (hwcap2 & HWCAP2_I8MM)
+        feats |= CL_CPU_ARM_I8MM;
+    if (hwcap2 & HWCAP2_BF16)
+        feats |= CL_CPU_ARM_BF16;
 #endif
     return feats;
 }

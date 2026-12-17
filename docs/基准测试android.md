@@ -4,6 +4,29 @@
 口径与 Windows 文档一致：固定块大小，墙钟 ≥ min_sec；两侧统一 `-Pin` 绑最后一个大核（方案 P0）。
 非对称默认 **内联 Montgomery**（无独立 mont 汇编）。
 
+## 2026-04-16（P3 第 13 项：HWCAP/HWCAP2 扩充，ARM 能力探测）
+
+- 代码：`cpu.h` 新增 `CL_CPU_ARM_SHA3/SM3/SM4/SHA512/DOTPROD/SVE2/I8MM/BF16`；
+  `cpu.c`（Linux/Android aarch64）读取 `AT_HWCAP`+`AT_HWCAP2`（含兼容宏定义），保留
+  `cl_cpu_features_override()`/soft-forced 语义；`bench_hw.c` 文本/JSON 输出同步暴露新位。
+- 设备：Pixel 3 XL (sdm845, A75 CPU7 `-Pin`)，特征 `aes pmull sha1 sha2 asimd crc32`
+  （无 SHA512/SHA3/SM3/SM4 ISA）。
+- 构建/测试：
+  - `cmake --build build-host -j 8` + `ctest --test-dir build-host --output-on-failure`：通过。
+  - `cmake --build build-soft -j 8` + `ctest --test-dir build-soft --output-on-failure`：通过。
+  - `cmake --build build-android-arm64 -j 8`，设备 `cryptolib_tests`：**96 通过 / 0 失败 / 15 跳过**。
+- 性能（`-Bulk 16777216 -MinSec 2 -Pin`，3 次取中位；本项仅探测扩充，不改算法路径）：
+
+| 算法 | run1 | run2 | run3 | 中位 | 基线(前置) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SHA-256 software | 140.2 | 139.4 | 137.1 | **139.4 MiB/s** | 139 MiB/s |
+| SHA-256 ARMv8-SHA2 | 1042.5 | 1041.6 | 1049.6 | **1042.5 MiB/s** | 1041 MiB/s |
+| SHA-512 software | 210.0 | 209.1 | 210.5 | **210.0 MiB/s** | 214.8 MiB/s |
+| SHA-512 arm64-asm | 269.8 | 268.9 | 267.8 | **268.9 MiB/s** | 264.3 MiB/s |
+
+- 结论：无回退（SHA-256/512 均在波动内）。新 ISA 位在本设备上按预期均为 no，仅验证了探测/回退安全；
+  SHA-512/SM4/SHA3 硬件 ISA 性能待支持对应扩展的设备复测。
+
 ## 环境
 
 | 项 | 值 |

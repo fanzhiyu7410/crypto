@@ -697,7 +697,8 @@ int main(int argc, char **argv)
                     "\"native\":%u,\"aesni\":%d,\"shani\":%d,\"pclmul\":%d,"
                     "\"avx2\":%d,\"vaes\":%d,\"avx512\":%d,\"gfni\":%d,"
                     "\"arm_aes\":%d,\"arm_pmull\":%d,\"arm_sha1\":%d,"
-                    "\"arm_sha2\":%d,\"arm_asimd\":%d,\"arm_crc32\":%d}\n",
+                    "\"arm_sha2\":%d,\"arm_sha512\":%d,\"arm_sha3\":%d,\"arm_sm3\":%d,\"arm_sm4\":%d,"
+                    "\"arm_asimd\":%d,\"arm_crc32\":%d,\"arm_dotprod\":%d,\"arm_sve2\":%d,\"arm_i8mm\":%d,\"arm_bf16\":%d}\n",
                     crypto_version(),
 #if defined(NDEBUG)
                     1,
@@ -716,8 +717,16 @@ int main(int argc, char **argv)
                     (native & CL_CPU_ARM_PMULL) ? 1 : 0,
                     (native & CL_CPU_ARM_SHA1) ? 1 : 0,
                     (native & CL_CPU_ARM_SHA2) ? 1 : 0,
+                    (native & CL_CPU_ARM_SHA512) ? 1 : 0,
+                    (native & CL_CPU_ARM_SHA3) ? 1 : 0,
+                    (native & CL_CPU_ARM_SM3) ? 1 : 0,
+                    (native & CL_CPU_ARM_SM4) ? 1 : 0,
                     (native & CL_CPU_ARM_ASIMD) ? 1 : 0,
-                    (native & CL_CPU_ARM_CRC32) ? 1 : 0);
+                    (native & CL_CPU_ARM_CRC32) ? 1 : 0,
+                    (native & CL_CPU_ARM_DOTPROD) ? 1 : 0,
+                    (native & CL_CPU_ARM_SVE2) ? 1 : 0,
+                    (native & CL_CPU_ARM_I8MM) ? 1 : 0,
+                    (native & CL_CPU_ARM_BF16) ? 1 : 0);
     }
     printf("cryptolib %s benchmark\n", crypto_version());
 #if defined(NDEBUG)
@@ -735,13 +744,22 @@ int main(int argc, char **argv)
            (native & CL_CPU_VAES) ? "yes" : "no",
            (native & CL_CPU_AVX512) ? "yes" : "no",
            (native & CL_CPU_GFNI) ? "yes" : "no");
-    printf("ARM:  AES=%s PMULL=%s SHA1=%s SHA2=%s ASIMD=%s CRC32=%s\n",
+    printf("ARM:  AES=%s PMULL=%s SHA1=%s SHA2=%s SHA512=%s SHA3=%s SM3=%s SM4=%s\n",
            (native & CL_CPU_ARM_AES) ? "yes" : "no",
            (native & CL_CPU_ARM_PMULL) ? "yes" : "no",
            (native & CL_CPU_ARM_SHA1) ? "yes" : "no",
            (native & CL_CPU_ARM_SHA2) ? "yes" : "no",
+           (native & CL_CPU_ARM_SHA512) ? "yes" : "no",
+           (native & CL_CPU_ARM_SHA3) ? "yes" : "no",
+           (native & CL_CPU_ARM_SM3) ? "yes" : "no",
+           (native & CL_CPU_ARM_SM4) ? "yes" : "no");
+    printf("ARM2: ASIMD=%s CRC32=%s DOTPROD=%s SVE2=%s I8MM=%s BF16=%s\n",
            (native & CL_CPU_ARM_ASIMD) ? "yes" : "no",
-           (native & CL_CPU_ARM_CRC32) ? "yes" : "no");
+           (native & CL_CPU_ARM_CRC32) ? "yes" : "no",
+           (native & CL_CPU_ARM_DOTPROD) ? "yes" : "no",
+           (native & CL_CPU_ARM_SVE2) ? "yes" : "no",
+           (native & CL_CPU_ARM_I8MM) ? "yes" : "no",
+           (native & CL_CPU_ARM_BF16) ? "yes" : "no");
     printf("Accel: AES-NI/VAES 或 ARMv8 AES; GHASH PCLMUL/soft; SHA-NI 或 ARMv8 SHA2\n");
     printf("       RSA/ECC/SM2: soft vs ADX/IFMA/arm64-mont; Ed/X25519: soft vs fe64\n");
 
