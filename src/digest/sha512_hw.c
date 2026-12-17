@@ -1,6 +1,6 @@
 /*
- * SHA-512：x86-64 BMI2 汇编；AArch64 软汇编（sha512_arm64.S）。
- * 有 SHA512 ISA 的 SoC 可另接；本路径不依赖该 HWCAP。
+ * SHA-512: x86-64 BMI2/AVX512 asm; AArch64 asm (sha512_arm64.S) or
+ * ARMv8.2-SHA512 ISA (sha512_armv8.c, runtime-gated).
  */
 #include "digest/digest_internal.h"
 #include "common/cpu.h"
@@ -28,7 +28,10 @@ static void sha512_blocks(uint64_t h[8], const uint8_t *data, size_t blocks)
     else
         cl_sha512_blocks_asm(h, data, blocks);
 #elif defined(CL_SHA512_ARM_ASM)
-    cl_sha512_blocks_arm(h, data, blocks);
+    if (cl_sha512_armv8_available())
+        cl_sha512_armv8_blocks(h, data, blocks);
+    else
+        cl_sha512_blocks_arm(h, data, blocks);
 #else
     (void)h;
     (void)data;

@@ -4,6 +4,27 @@
 口径与 Windows 文档一致：固定块大小，墙钟 ≥ min_sec；两侧统一 `-Pin` 绑最后一个大核（方案 P0）。
 非对称默认 **内联 Montgomery**（无独立 mont 汇编）。
 
+## 2026-04-16（P3 第 14 项：SHA-512 ARMv8.2-SHA512 ISA 路径，待支持设备实测）
+
+- 代码：新增 `src/digest/sha512_armv8.c`（ARMv8.2 SHA-512 扩展，`vsha512hq/h2q/su0q/su1q`，
+  指令序列按 OpenSSL `sha512-armv8`；`__attribute__((target("sha3")))`，
+  CMake 单文件 `-march=armv8.2-a+sha3`）；`digest_internal.h` 声明；
+  `sha512_hw.c` 在 aarch64 上运行时门控：`CL_CPU_ARM_SHA512` 且非 soft-forced 时走 ISA，
+  否则回退 `sha512_arm64.S`/软路径。
+- 设备：Pixel 3 XL (sdm845, A75 CPU7 `-Pin`)，`SHA512` ISA = no（仅能验证回退路径）。
+- 构建/测试：
+  - `cmake --build build-host -j 8` + `ctest --test-dir build-host --output-on-failure`：通过。
+  - `cmake --build build-soft -j 8` + `ctest --test-dir build-soft --output-on-failure`：通过。
+  - `cmake --build build-android-arm64 -j 8`，设备 `cryptolib_tests`：**96 通过 / 0 失败 / 15 跳过**。
+- 性能（`-Bulk 16777216 -MinSec 2 -Pin`，3 次取中位；本设备不支持 SHA512 ISA，实测为回退路径无回退确认）：
+
+| 算法 | run1 | run2 | run3 | 中位 | P13 基线 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SHA-512 software | 209.9 | 214.1 | 213.3 | **213.3 MiB/s** | 210.0 MiB/s |
+| SHA-512 arm64-asm(回退) | 267.4 | 265.4 | 263.8 | **265.4 MiB/s** | 268.9 MiB/s |
+
+- 结论：回退路径无回退（波动内）。**ISA 实际性能未在本设备验证**（缺 ARMv8.2-SHA512）；待支持设备按同参做 3 次成对复测并更新目标值（方案目标 800~1200 MiB/s）。
+
 ## 2026-04-16（P3 第 13 项：HWCAP/HWCAP2 扩充，ARM 能力探测）
 
 - 代码：`cpu.h` 新增 `CL_CPU_ARM_SHA3/SM3/SM4/SHA512/DOTPROD/SVE2/I8MM/BF16`；

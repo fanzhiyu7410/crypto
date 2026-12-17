@@ -195,6 +195,14 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
       设备无 SHA512/SHA3 ISA，仅验证探测/回退）。
 14. **SHA-512 ISA 路径**：`vsha512hq_u64` 等内建函数实现 2 块流水，
     在支持 ARMv8.2-SHA512 的机器上 **800~1200**；不支持时保持现有汇编。
+    - 状态（已落地，待支持设备实测）：新增 `src/digest/sha512_armv8.c`（`vsha512hq/h2q/su0q/su1q`，
+      OpenSSL sha512-armv8 序列；`__attribute__((target("sha3")))` + CMake `-march=armv8.2-a+sha3`）；
+      `digest_internal.h`/`sha512_hw.c` 接入，运行时仅在 `CL_CPU_ARM_SHA512` 且非 soft-forced 时进入，
+      否则回退 `sha512_arm64.S`（再回退软路径）。
+    - 验证：host/soft `ctest --output-on-failure` 通过；Android arm64 构建通过；
+      Pixel 3 XL (sdm845, 无 SHA512 ISA) `cryptolib_tests` 96/0/15。
+      3 次 `-Bulk 16777216 -MinSec 2 -Pin` 中位：SHA-512 software 213.3 / arm64-asm 265.4 MiB/s
+      （对照 P13 210.0/268.9 MiB/s，波动内无回退；ISA 路径因设备不支持未激活，性能待 ARMv8.2-SHA512 设备复测）。
 15. **SHA3 补充**：新 SoC 的 `eor3/rax1/bcax`（ARMv8.2-SHA3）可做 Keccak 两路；
     当前 220 MiB/s 优先级低于上面各项，视需求再做。
 16. **`mont_arm64.S` 维持默认关闭**：只有重写为“a/b/m 常驻、无栈溢出”并实测超过

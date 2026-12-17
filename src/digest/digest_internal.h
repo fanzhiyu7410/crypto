@@ -88,9 +88,12 @@ size_t cl_sha256_update_hw(uint32_t h[8], const uint8_t *data, size_t len);
 int cl_sha256_arm_available(void);
 void cl_sha256_arm_blocks(uint32_t state[8], const uint8_t *data,
                           size_t nblocks);
-/* SHA-512：x86-64 BMI2 汇编可用则压缩/多块 update，否则返回 0 */
+/* SHA-512：x86-64 BMI2/AVX512；AArch64 asm 或 ARMv8.2-SHA512 ISA；否则返回 0 */
 int cl_sha512_compress_hw(uint64_t h[8], const uint8_t block[128]);
 size_t cl_sha512_update_hw(uint64_t h[8], const uint8_t *data, size_t len);
+int cl_sha512_armv8_available(void);
+void cl_sha512_armv8_blocks(uint64_t state[8], const uint8_t *data, size_t nblocks);
+
 /* 双缓冲：同时哈希两条等长消息（提高 ILP；不加速单流） */
 void cl_sha512_mb2(const uint8_t *data0, const uint8_t *data1, size_t len,
                    uint8_t out0[64], uint8_t out1[64]);
