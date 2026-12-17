@@ -518,6 +518,70 @@ void cl_aes_arm_cbc_decrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
     for (r = 1; r < rounds; r++)
         dk[r] = vaesimcq_u8(load_rk(ctx->rk, r));
 
+    /* AES-128：8 路完全展开，轮密钥常驻 */
+    if (rounds == 10) {
+        while (i + 8u <= nblocks) {
+            uint8x16_t c0, c1, c2, c3, c4, c5, c6, c7;
+            uint8x16_t b0, b1, b2, b3, b4, b5, b6, b7;
+
+            c0 = b0 = vld1q_u8(in + (i + 0) * 16u);
+            c1 = b1 = vld1q_u8(in + (i + 1) * 16u);
+            c2 = b2 = vld1q_u8(in + (i + 2) * 16u);
+            c3 = b3 = vld1q_u8(in + (i + 3) * 16u);
+            c4 = b4 = vld1q_u8(in + (i + 4) * 16u);
+            c5 = b5 = vld1q_u8(in + (i + 5) * 16u);
+            c6 = b6 = vld1q_u8(in + (i + 6) * 16u);
+            c7 = b7 = vld1q_u8(in + (i + 7) * 16u);
+#define DEC_RND(k)                                                             \
+            do {                                                               \
+                b0 = vaesdq_u8(vaesimcq_u8(b0), (k));                          \
+                b1 = vaesdq_u8(vaesimcq_u8(b1), (k));                          \
+                b2 = vaesdq_u8(vaesimcq_u8(b2), (k));                          \
+                b3 = vaesdq_u8(vaesimcq_u8(b3), (k));                          \
+                b4 = vaesdq_u8(vaesimcq_u8(b4), (k));                          \
+                b5 = vaesdq_u8(vaesimcq_u8(b5), (k));                          \
+                b6 = vaesdq_u8(vaesimcq_u8(b6), (k));                          \
+                b7 = vaesdq_u8(vaesimcq_u8(b7), (k));                          \
+            } while (0)
+            b0 = vaesdq_u8(b0, rkl);
+            b1 = vaesdq_u8(b1, rkl);
+            b2 = vaesdq_u8(b2, rkl);
+            b3 = vaesdq_u8(b3, rkl);
+            b4 = vaesdq_u8(b4, rkl);
+            b5 = vaesdq_u8(b5, rkl);
+            b6 = vaesdq_u8(b6, rkl);
+            b7 = vaesdq_u8(b7, rkl);
+            DEC_RND(dk[9]);
+            DEC_RND(dk[8]);
+            DEC_RND(dk[7]);
+            DEC_RND(dk[6]);
+            DEC_RND(dk[5]);
+            DEC_RND(dk[4]);
+            DEC_RND(dk[3]);
+            DEC_RND(dk[2]);
+            DEC_RND(dk[1]);
+#undef DEC_RND
+            b0 = veorq_u8(b0, rk0);
+            b1 = veorq_u8(b1, rk0);
+            b2 = veorq_u8(b2, rk0);
+            b3 = veorq_u8(b3, rk0);
+            b4 = veorq_u8(b4, rk0);
+            b5 = veorq_u8(b5, rk0);
+            b6 = veorq_u8(b6, rk0);
+            b7 = veorq_u8(b7, rk0);
+            vst1q_u8(out + (i + 0) * 16u, veorq_u8(b0, prev));
+            vst1q_u8(out + (i + 1) * 16u, veorq_u8(b1, c0));
+            vst1q_u8(out + (i + 2) * 16u, veorq_u8(b2, c1));
+            vst1q_u8(out + (i + 3) * 16u, veorq_u8(b3, c2));
+            vst1q_u8(out + (i + 4) * 16u, veorq_u8(b4, c3));
+            vst1q_u8(out + (i + 5) * 16u, veorq_u8(b5, c4));
+            vst1q_u8(out + (i + 6) * 16u, veorq_u8(b6, c5));
+            vst1q_u8(out + (i + 7) * 16u, veorq_u8(b7, c6));
+            prev = c7;
+            i += 8u;
+        }
+    }
+
     while (i + 8u <= nblocks) {
         uint8x16_t c[8];
         uint8x16_t b[8];
