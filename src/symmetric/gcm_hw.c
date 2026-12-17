@@ -294,28 +294,16 @@ static inline uint8x16_t gcm_pmull_11(uint8x16_t a, uint8x16_t b)
     return r;
 }
 
-static inline uint8x16_t gcm_pmull_01(uint8x16_t a, uint8x16_t b)
-{
-    /* a.lo * b.hi：把 b 的高半移到低半再 pmull */
-    uint8x16_t bh = vextq_u8(b, b, 8);
-    uint8x16_t r;
-    __asm__("pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(a), "w"(bh));
-    return r;
-}
-
-static inline uint8x16_t gcm_pmull_10(uint8x16_t a, uint8x16_t b)
-{
-    uint8x16_t ah = vextq_u8(a, a, 8);
-    uint8x16_t r;
-    __asm__("pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(ah), "w"(b));
-    return r;
-}
-
-static uint8x16_t gcm_pmull_bswap(uint8x16_t x)
+static inline uint8x16_t gcm_pmull_bswap_mask(void)
 {
     static const uint8_t idx[16] = { 15, 14, 13, 12, 11, 10, 9, 8,
                                      7, 6, 5, 4, 3, 2, 1, 0 };
-    return vqtbl1q_u8(x, vld1q_u8(idx));
+    return vld1q_u8(idx);
+}
+
+static inline uint8x16_t gcm_pmull_bswap_m(uint8x16_t x, uint8x16_t m)
+{
+    return vqtbl1q_u8(x, m);
 }
 
 static void gcm_pmull_store(uint8x16_t y, uint64_t *y_hi, uint64_t *y_lo)
@@ -332,14 +320,16 @@ static uint8x16_t gcm_pmull_from_words(uint64_t hi, uint64_t lo)
 static void gcm_pmull_prod(uint8x16_t a, uint8x16_t b, uint8x16_t *lo,
                            uint8x16_t *hi)
 {
-    uint8x16_t t3 = gcm_pmull_00(a, b);
-    uint8x16_t t6 = gcm_pmull_11(a, b);
-    uint8x16_t t4 = veorq_u8(gcm_pmull_01(a, b), gcm_pmull_10(a, b));
-    uint8x16_t t5 = GCM_PMULL_SLLI8(t4);
+    /* Karatsuba：3×pmull 代替 4×（M4 上 GHASH 热路径） */
+    uint8x16_t t0 = gcm_pmull_00(a, b);
+    uint8x16_t t1 = gcm_pmull_11(a, b);
+    uint8x16_t aa = veorq_u8(a, vextq_u8(a, a, 8)); /* a.lo ^ a.hi */
+    uint8x16_t bb = veorq_u8(b, vextq_u8(b, b, 8)); /* b.lo ^ b.hi */
+    uint8x16_t t2 = gcm_pmull_00(aa, bb);
+    uint8x16_t mid = veorq_u8(veorq_u8(t2, t0), t1);
 
-    t4 = GCM_PMULL_SRLI8(t4);
-    *lo = veorq_u8(t3, t5);
-    *hi = veorq_u8(t6, t4);
+    *lo = veorq_u8(t0, GCM_PMULL_SLLI8(mid));
+    *hi = veorq_u8(t1, GCM_PMULL_SRLI8(mid));
 }
 
 static inline uint32x4_t gcm_eor3_u32(uint32x4_t a, uint32x4_t b, uint32x4_t c)
@@ -437,19 +427,22 @@ static void gcm_pmull_acc(uint8x16_t *lo, uint8x16_t *hi, uint8x16_t a,
     *hi = veorq_u8(*hi, p1);
 }
 
-/* hp[0]=H^1 .. hp[n-1]=H^n，一次预载、整段 update 复用 */
+/* hp[0]=H^1 .. hp[n-1]=H^n；bswap 掩码由调用方预载 */
 static void gcm_pmull_update_n_hp(uint8x16_t *y, const uint8x16_t *hp, int n,
-                                  const uint8_t *data, int use_eor3)
+                                  const uint8_t *data, uint8x16_t bswap,
+                                  int use_eor3)
 {
     uint8x16_t lo = vdupq_n_u8(0);
     uint8x16_t hi = vdupq_n_u8(0);
     int i;
 
-    gcm_pmull_acc(&lo, &hi, veorq_u8(*y, gcm_pmull_bswap(vld1q_u8(data))),
+    gcm_pmull_acc(&lo, &hi,
+                  veorq_u8(*y, gcm_pmull_bswap_m(vld1q_u8(data), bswap)),
                   hp[n - 1]);
     for (i = 1; i < n; i++)
         gcm_pmull_acc(&lo, &hi,
-                      gcm_pmull_bswap(vld1q_u8(data + (size_t)i * 16u)),
+                      gcm_pmull_bswap_m(vld1q_u8(data + (size_t)i * 16u),
+                                        bswap),
                       hp[n - 1 - i]);
     *y = gcm_pmull_reduce_ex(lo, hi, use_eor3);
 }
@@ -460,31 +453,36 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
                                 const uint8_t *data, size_t nblocks)
 {
     uint8x16_t y = gcm_pmull_from_words(*y_hi, *y_lo);
-    uint8x16_t hp16[16];
+    uint8x16_t hp[CL_GCM_H_POWERS];
     uint8x16_t h1;
+    uint8x16_t bswap = gcm_pmull_bswap_mask();
     size_t i = 0;
     int k;
     int use_eor3 = (cl_cpu_features() & CL_CPU_ARM_SHA3) ? 1 : 0;
 
-    /* 预载 H^1..H^16（表已有 32 项） */
-    for (k = 0; k < 16; k++)
-        hp16[k] = gcm_pmull_from_words(pow_hi[k], pow_lo[k]);
-    h1 = hp16[0];
+    /* 预载 H^1..H^32，大块少约化 */
+    for (k = 0; k < CL_GCM_H_POWERS; k++)
+        hp[k] = gcm_pmull_from_words(pow_hi[k], pow_lo[k]);
+    h1 = hp[0];
 
+    while (i + 32u <= nblocks) {
+        gcm_pmull_update_n_hp(&y, hp, 32, data + i * 16u, bswap, use_eor3);
+        i += 32u;
+    }
     while (i + 16u <= nblocks) {
-        gcm_pmull_update_n_hp(&y, hp16, 16, data + i * 16u, use_eor3);
+        gcm_pmull_update_n_hp(&y, hp, 16, data + i * 16u, bswap, use_eor3);
         i += 16u;
     }
     while (i + 8u <= nblocks) {
-        gcm_pmull_update_n_hp(&y, hp16, 8, data + i * 16u, use_eor3);
+        gcm_pmull_update_n_hp(&y, hp, 8, data + i * 16u, bswap, use_eor3);
         i += 8u;
     }
     if (i + 4u <= nblocks) {
-        gcm_pmull_update_n_hp(&y, hp16, 4, data + i * 16u, use_eor3);
+        gcm_pmull_update_n_hp(&y, hp, 4, data + i * 16u, bswap, use_eor3);
         i += 4u;
     }
     for (; i < nblocks; i++) {
-        uint8x16_t x = gcm_pmull_bswap(vld1q_u8(data + i * 16u));
+        uint8x16_t x = gcm_pmull_bswap_m(vld1q_u8(data + i * 16u), bswap);
         uint8x16_t lo, hi;
 
         gcm_pmull_prod(veorq_u8(y, x), h1, &lo, &hi);
@@ -500,15 +498,11 @@ size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
                         const uint64_t h_pow_lo[CL_GCM_H_POWERS],
                         int encrypt)
 {
-    size_t n;
-    ClAesGcmBlk8 p;
-
     if (ctx == NULL || !aes_is_arm(ctx) || !cl_gcm_clmul_available())
         return 0;
     /*
-     * aes_gcm_arm64.S：256B 窗 2×AES8+GHASH16，单测通过。
-     * M4 ~7.3 GiB/s，仍低于串行 CTR+H^16/EOR3 ~7.9；默认关。
-     * -DCL_GCM_ARM64_ASM=1 强制启用。
+     * aes_gcm_arm64.S（寄存器 GHASH+Karatsuba）在 M4 上仍慢于串行 CTR+H^32；默认关。
+     * -DCL_GCM_ARM64_ASM=1 强制 asm。
      */
 #if !defined(CL_GCM_ARM64_ASM)
     (void)counter;
@@ -522,24 +516,27 @@ size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
     (void)encrypt;
     return 0;
 #else
-    n = len - (len % 128u);
-    if (n == 0)
-        return 0;
+    {
+        size_t n = len - (len % 128u);
+        ClAesGcmBlk8 p;
 
-    p.rk = ctx->rk;
-    p.in = in;
-    p.out = out;
-    p.counter = counter;
-    p.y_hi = y_hi;
-    p.y_lo = y_lo;
-    p.pow_hi = h_pow_hi;
-    p.pow_lo = h_pow_lo;
-    p.rounds = ctx->rounds;
-    p.encrypt = encrypt;
-    p.hash_src = NULL;
-    p.nbytes = n;
-    cl_aes_gcm_arm64_crypt8(&p);
-    return n;
+        if (n == 0)
+            return 0;
+        p.rk = ctx->rk;
+        p.in = in;
+        p.out = out;
+        p.counter = counter;
+        p.y_hi = y_hi;
+        p.y_lo = y_lo;
+        p.pow_hi = h_pow_hi;
+        p.pow_lo = h_pow_lo;
+        p.rounds = ctx->rounds;
+        p.encrypt = encrypt;
+        p.hash_src = NULL;
+        p.nbytes = n;
+        cl_aes_gcm_arm64_crypt8(&p);
+        return n;
+    }
 #endif
 }
 

@@ -2,11 +2,12 @@
  * cryptolib full benchmark (ASCII output for Windows consoles).
  *
  * Covers digests / MAC / AES(+HW) / SM4(+SIMD) / RSA / ECC / SM2 / Ed25519 / X25519.
- * Usage: bench_hw [bulk_bytes [min_sec]] [-Pin]
+ * Usage: bench_hw [bulk_bytes [min_sec]] [-Pin] [-AsymOnly]
  *   默认 64 MiB 块，至少跑满 3 秒墙钟（与 bench_openssl / openssl speed -elapsed 对齐）。
  *   固定 rounds 在 AES-HW 上往往只有 0.1–0.2s，睿频会把数字打出数倍抖动。
  *   -Pin（POSIX）：绑到最后一个最高频核并打印核号/频率/governor，
  *   避免 sdm845 这类大小核 SoC 上调度漂移 10~30%（方案 P0）。
+ *   -AsymOnly：跳过摘要/对称，只跑非对称（RSA/ECC/SM2/Ed/X25519）。
  *
  * Accel: AES-NI, SHA-NI, PCLMUL; SM4 = AVX2 S-box or x64 T-table.
  * Asymmetric: software（soft_forced）vs ADX/IFMA/arm64-mont。
@@ -524,7 +525,9 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
     cl_cpu_features_override(0, 0);
     accel = cl_mont_accel_name();
     if (accel == NULL) {
-        printf("  %-28s %s\n", "accel", "unavailable");
+        /* 无 ADX/IFMA/arm64-mont 时 soft_forced 与默认同路径（Solinas/fe64 仍开） */
+        printf("  %-28s %s\n", "note", "default==software (no mont asm)");
+        (void)soft_sign;
         return;
     }
     hw_sign = bench_sign_verify_once(algo, scheme, title, accel, min_sec);
@@ -537,11 +540,28 @@ static double bench_agree_pair_once(AsymmetricAlgorithm algo, const char *title,
 {
     CryptoKey *a = NULL;
     CryptoKey *b = NULL;
+    CryptoKey *k = NULL;
     uint8_t s1[96];
     uint8_t s2[96];
     size_t n1 = 0, n2 = 0;
     int ops;
     double t0, t1;
+
+    /* keygen（与 sign 路径同口径单独计量） */
+    ops = 0;
+    t0 = now_sec();
+    do {
+        if (crypto_key_generate(algo, 0, &k) != CryptoOK) {
+            fprintf(stderr, "keygen %s failed\n", title);
+            crypto_key_free(k);
+            return 0;
+        }
+        crypto_key_free(k);
+        k = NULL;
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    print_ops_labeled(path, "keygen", ops, t1 - t0);
 
     if (crypto_key_generate(algo, 0, &a) != CryptoOK ||
         crypto_key_generate(algo, 0, &b) != CryptoOK) {
@@ -580,7 +600,8 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
     cl_cpu_features_override(0, 0);
     accel = cl_mont_accel_name();
     if (accel == NULL) {
-        printf("  %-28s %s\n", "accel", "unavailable");
+        printf("  %-28s %s\n", "note", "default==software (no mont asm)");
+        (void)soft_r;
         return;
     }
     hw_r = bench_agree_pair_once(algo, title, accel, min_sec);
@@ -643,10 +664,90 @@ static void bench_sm2_exchange(double min_sec)
     cl_cpu_features_override(0, 0);
     accel = cl_mont_accel_name();
     if (accel == NULL) {
-        printf("  %-28s %s\n", "accel", "unavailable");
+        printf("  %-28s %s\n", "note", "default==software (no mont asm)");
+        (void)soft_r;
         return;
     }
     hw_r = bench_sm2_exchange_once(accel, min_sec);
+    if (soft_r > 0 && hw_r > 0)
+        printf("  %-28s %8.2fx\n", "speedup", hw_r / soft_r);
+}
+
+/* SM2 公钥加密 / 私钥解密（32B 明文，C1C3C2） */
+static double bench_sm2_encrypt_once(const char *path, double min_sec)
+{
+    CryptoKey *key = NULL;
+    uint8_t plain[32];
+    uint8_t cipher[256];
+    uint8_t recovered[64];
+    size_t clen = 0, plen = 0;
+    int ops;
+    double t0, t1, enc_ops = 0;
+
+    fill_pattern(plain, sizeof(plain));
+    if (crypto_key_generate(AsymmetricSM2, 0, &key) != CryptoOK) {
+        fprintf(stderr, "SM2 encrypt keygen failed\n");
+        return 0;
+    }
+    if (crypto_public_encrypt(key, NULL, plain, sizeof(plain), cipher,
+                              sizeof(cipher), &clen) != CryptoOK) {
+        fprintf(stderr, "SM2 encrypt warmup failed\n");
+        crypto_key_free(key);
+        return 0;
+    }
+
+    ops = 0;
+    t0 = now_sec();
+    do {
+        if (crypto_public_encrypt(key, NULL, plain, sizeof(plain), cipher,
+                                  sizeof(cipher), &clen) != CryptoOK) {
+            fprintf(stderr, "SM2 encrypt failed\n");
+            crypto_key_free(key);
+            return 0;
+        }
+        g_sink ^= cipher[0] ^ cipher[clen - 1];
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    print_ops_labeled(path, "encrypt", ops, t1 - t0);
+    enc_ops = (double)ops / (t1 - t0);
+
+    ops = 0;
+    t0 = now_sec();
+    do {
+        if (crypto_private_decrypt(key, NULL, cipher, clen, recovered,
+                                   sizeof(recovered), &plen) != CryptoOK) {
+            fprintf(stderr, "SM2 decrypt failed\n");
+            crypto_key_free(key);
+            return 0;
+        }
+        g_sink ^= recovered[0];
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    print_ops_labeled(path, "decrypt", ops, t1 - t0);
+
+    crypto_key_free(key);
+    return enc_ops;
+}
+
+static void bench_sm2_encrypt(double min_sec)
+{
+    const char *accel;
+    double soft_r, hw_r;
+
+    bench_section("SM2 encrypt");
+    cl_cpu_features_override(1, 0);
+    soft_r = bench_sm2_encrypt_once("software", min_sec);
+
+    cl_cpu_features_override(0, 0);
+    accel = cl_mont_accel_name();
+    if (accel == NULL) {
+        printf("  %-28s %s\n", "note", "default==software (no mont asm)");
+        (void)soft_r;
+        return;
+    }
+    hw_r = bench_sm2_encrypt_once(accel, min_sec);
     if (soft_r > 0 && hw_r > 0)
         printf("  %-28s %8.2fx\n", "speedup", hw_r / soft_r);
 }
@@ -656,6 +757,7 @@ int main(int argc, char **argv)
     size_t bytes = 64u * 1024u * 1024u;
     double min_sec = 3.0;
     int pin = 0;
+    int asym_only = 0;
     int pos = 0;
     int ai;
     const char *json_path = NULL;
@@ -687,6 +789,10 @@ int main(int argc, char **argv)
     for (ai = 1; ai < argc; ai++) {
         if (strcmp(argv[ai], "-Pin") == 0) {
             pin = 1;
+            continue;
+        }
+        if (strcmp(argv[ai], "-AsymOnly") == 0) {
+            asym_only = 1;
             continue;
         }
         if (strcmp(argv[ai], "-Json") == 0 && ai + 1 < argc) {
@@ -787,7 +893,10 @@ int main(int argc, char **argv)
            (native & CL_CPU_ARM_BF16) ? "yes" : "no");
     printf("Accel: AES-NI/VAES 或 ARMv8 AES; GHASH PCLMUL/soft; SHA-NI 或 ARMv8 SHA2\n");
     printf("       RSA/ECC/SM2: soft vs ADX/IFMA/arm64-mont; Ed/X25519: soft vs fe64\n");
+    if (asym_only)
+        printf("mode=AsymOnly (skip digests/symmetric)\n");
 
+    if (!asym_only) {
     out_cap = bytes + 32;
     data = (uint8_t *)malloc(bytes);
     out = (uint8_t *)malloc(out_cap);
@@ -949,6 +1058,7 @@ int main(int argc, char **argv)
     free(out);
     if (g_sink == 0xdeadbeefULL)
         fprintf(stderr, "sink\n");
+    } /* !asym_only */
 
     printf("\n== Asymmetric ==\n");
     printf("  (software=soft_forced; accel=ADX/IFMA/arm64-mont)\n");
@@ -971,6 +1081,7 @@ int main(int argc, char **argv)
     bench_agree_pair(AsymmetricECC512, "ECDH P-521", min_sec);
     bench_agree_pair(AsymmetricX25519, "X25519", min_sec);
     bench_sm2_exchange(min_sec);
+    bench_sm2_encrypt(min_sec);
 
     printf("\nDone.\n");
     if (g_jsonf != NULL)

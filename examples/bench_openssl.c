@@ -1,6 +1,6 @@
 /*
  * OpenSSL 固定块大小 × 最短墙钟时间基准（与 bench_hw 同口径）。
- * 用法: bench_openssl [bulk_bytes [min_sec]] [-Pin]
+ * 用法: bench_openssl [bulk_bytes [min_sec]] [-Pin] [-AsymOnly]
  * 默认: 64 MiB 块，至少跑满 3 秒（对齐 openssl speed -elapsed -seconds）。
  * 非对称：与 bench_hw 同口径，按 min_sec 墙钟循环（避免短 burst 睿频偏差）。
  * -Pin（POSIX）：绑到最后一个最高频核，与 bench_hw -Pin 成对可比（方案 P0）。
@@ -348,13 +348,29 @@ static EVP_PKEY *ossl_gen_ed25519(void)
 static void bench_agree_pair(const char *title, const char *alg_name,
                              double min_sec)
 {
-    EVP_PKEY *a = NULL, *b = NULL;
+    EVP_PKEY *a = NULL, *b = NULL, *k = NULL;
     uint8_t s1[66], s2[66];
     size_t n1 = sizeof(s1), n2 = sizeof(s2);
     int ops;
     double t0, t1;
 
     printf("\n[%s]\n", title);
+    ops = 0;
+    t0 = now_sec();
+    do {
+        k = EVP_PKEY_Q_keygen(NULL, NULL, alg_name);
+        if (k == NULL) {
+            fprintf(stderr, "openssl %s keygen failed\n", title);
+            ERR_print_errors_fp(stderr);
+            goto done;
+        }
+        EVP_PKEY_free(k);
+        k = NULL;
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    print_ops("keygen", ops, t1 - t0);
+
     a = EVP_PKEY_Q_keygen(NULL, NULL, alg_name);
     b = EVP_PKEY_Q_keygen(NULL, NULL, alg_name);
     if (a == NULL || b == NULL) {
@@ -393,13 +409,31 @@ done:
 static void bench_ecdh_named(const char *title, const char *curve,
                              const char *curve_alt, double min_sec)
 {
-    EVP_PKEY *a = NULL, *b = NULL;
+    EVP_PKEY *a = NULL, *b = NULL, *k = NULL;
     uint8_t s1[96], s2[96];
     size_t n1, n2;
     int ops;
     double t0, t1;
 
     printf("\n[%s]\n", title);
+    ops = 0;
+    t0 = now_sec();
+    do {
+        k = EVP_EC_gen(curve);
+        if (k == NULL && curve_alt != NULL)
+            k = EVP_EC_gen(curve_alt);
+        if (k == NULL) {
+            fprintf(stderr, "openssl %s keygen failed\n", title);
+            ERR_print_errors_fp(stderr);
+            goto done;
+        }
+        EVP_PKEY_free(k);
+        k = NULL;
+        ops++;
+        t1 = now_sec();
+    } while ((t1 - t0) < min_sec);
+    print_ops("keygen", ops, t1 - t0);
+
     a = EVP_EC_gen(curve);
     b = EVP_EC_gen(curve);
     if ((a == NULL || b == NULL) && curve_alt != NULL) {
@@ -479,6 +513,71 @@ static void run_asymmetric(double min_sec)
     /* 上游 OpenSSL 无 GM/T KAP 一键 API，与 cryptolib SM2 exchange 不对齐 */
     printf("\n[SM2 key exchange KAP]\n");
     printf("  %-28s %s\n", "OpenSSL", "unavailable (no KAP API)");
+
+    /* SM2 加解密（与 cryptolib 32B 明文同口径；无 SM2 时跳过） */
+    {
+        EVP_PKEY *pkey = ossl_gen_sm2();
+        uint8_t plain[32], cipher[256], recovered[64];
+        size_t clen = sizeof(cipher), plen = sizeof(recovered);
+        EVP_PKEY_CTX *ctx;
+        int ops;
+        double t0, t1;
+
+        fill_pattern(plain, sizeof(plain));
+        printf("\n[SM2 encrypt]\n");
+        if (pkey == NULL) {
+            printf("  %-28s %s\n", "OpenSSL", "SM2 unavailable");
+        } else {
+            ctx = EVP_PKEY_CTX_new(pkey, NULL);
+            if (ctx == NULL || EVP_PKEY_encrypt_init(ctx) != 1 ||
+                EVP_PKEY_encrypt(ctx, cipher, &clen, plain, sizeof(plain)) !=
+                    1) {
+                printf("  %-28s %s\n", "OpenSSL", "SM2 encrypt unavailable");
+                ERR_print_errors_fp(stderr);
+            } else {
+                ops = 0;
+                t0 = now_sec();
+                do {
+                    clen = sizeof(cipher);
+                    if (EVP_PKEY_encrypt(ctx, cipher, &clen, plain,
+                                         sizeof(plain)) != 1) {
+                        fprintf(stderr, "openssl SM2 encrypt failed\n");
+                        break;
+                    }
+                    g_sink ^= cipher[0] ^ cipher[clen - 1];
+                    ops++;
+                    t1 = now_sec();
+                } while ((t1 - t0) < min_sec);
+                print_ops("encrypt", ops, t1 - t0);
+
+                EVP_PKEY_CTX_free(ctx);
+                ctx = EVP_PKEY_CTX_new(pkey, NULL);
+                if (ctx != NULL && EVP_PKEY_decrypt_init(ctx) == 1 &&
+                    EVP_PKEY_decrypt(ctx, recovered, &plen, cipher, clen) ==
+                        1) {
+                    ops = 0;
+                    t0 = now_sec();
+                    do {
+                        plen = sizeof(recovered);
+                        if (EVP_PKEY_decrypt(ctx, recovered, &plen, cipher,
+                                             clen) != 1) {
+                            fprintf(stderr, "openssl SM2 decrypt failed\n");
+                            break;
+                        }
+                        g_sink ^= recovered[0];
+                        ops++;
+                        t1 = now_sec();
+                    } while ((t1 - t0) < min_sec);
+                    print_ops("decrypt", ops, t1 - t0);
+                } else {
+                    printf("  %-28s %s\n", "decrypt", "unavailable");
+                    ERR_print_errors_fp(stderr);
+                }
+            }
+            EVP_PKEY_CTX_free(ctx);
+            EVP_PKEY_free(pkey);
+        }
+    }
 }
 
 static int digest_once(const EVP_MD *md, const uint8_t *data, size_t len,
@@ -669,6 +768,7 @@ int main(int argc, char **argv)
     size_t bytes = 64u * 1024u * 1024u;
     double min_sec = 3.0;
     int pin = 0;
+    int asym_only = 0;
     int pos = 0;
     int ai;
     uint8_t *data = NULL;
@@ -681,6 +781,10 @@ int main(int argc, char **argv)
     for (ai = 1; ai < argc; ai++) {
         if (strcmp(argv[ai], "-Pin") == 0) {
             pin = 1;
+            continue;
+        }
+        if (strcmp(argv[ai], "-AsymOnly") == 0) {
+            asym_only = 1;
             continue;
         }
         if (pos == 0) {
@@ -704,7 +808,10 @@ int main(int argc, char **argv)
            OpenSSL_version(OPENSSL_VERSION));
     printf("bulk=%zu MiB  min_sec=%.1f  (digest==cipher; pair with bench_hw)\n",
            bytes / (1024u * 1024u), min_sec);
+    if (asym_only)
+        printf("mode=AsymOnly (skip digests/symmetric)\n");
 
+    if (!asym_only) {
     data = (uint8_t *)malloc(bytes);
     out = (uint8_t *)malloc(bytes + 64);
     if (data == NULL || out == NULL) {
@@ -792,6 +899,7 @@ int main(int argc, char **argv)
 
     free(data);
     free(out);
+    } /* !asym_only */
 
     run_asymmetric(min_sec);
 
