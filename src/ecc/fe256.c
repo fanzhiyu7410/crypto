@@ -1,12 +1,14 @@
 /*
  * 256-bit ECC 紧凑域/点运算（P-256 / SM2）：
- *   - 域元素 uint64[4]，Montgomery 乘走 cl_mont_mul256_u64（ADX）
+ *   - P-256：专用 Montgomery（n0=1 幻方约化；aarch64 默认 asm）
+ *   - SM2：Solinas 规范域乘；其余曲线：通用 mont_mul256
  *   - Jacobian 点约 96 字节，标量乘用指针交换，避免 Bn(~644B) 反复拷贝
  *   - 固定基 G：P-256 / SM2 均为 8-bit 有符号窗（约 32 次混合加、无倍点），表不共用
  *   - 可变基：奇数窗 + 表批仿射；验签：G 固定基 ∥ Q-comb
  */
 #include "ecc/fe256.h"
 #include "ecc/fe256_solinas.h"
+#include "ecc/fe256_p256_mont.h"
 
 #include "bignum/mont_adx.h"
 #include "bignum/mont_inline.h"
@@ -119,12 +121,15 @@ static int fe_is_sm2(const FeCtx *c)
            c->mod[3] == 0xFFFFFFFEFFFFFFFFULL;
 }
 
-/* 该域乘走 Solinas 快速约简（P-256 / SM2 且开关已打开）。 */
+/*
+ * Solinas 规范域仅留给 SM2（素数形态适合带符号折叠）。
+ * P-256 改走专用 Montgomery（n0=1 幻方约化），与 OpenSSL nistz256 同族。
+ */
 static int fe256_solinas_curve(const FeCtx *c)
 {
     if (!FE256_SOLINAS)
         return 0;
-    return fe_is_p256(c) || fe_is_sm2(c);
+    return fe_is_sm2(c);
 }
 
 static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
@@ -137,7 +142,7 @@ static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
         c->n0 = cl_mont_n0_u64(c->mod[0]);
     c->a_is_minus3 = curve->a_is_minus3;
     if (fe256_solinas_curve(c)) {
-        /* P-256 / SM2：Fe 直接用规范表示（z=1 即仿射），不走 Montgomery */
+        /* SM2：Fe 直接用规范表示（z=1 即仿射），不走 Montgomery */
         memset(c->one, 0, sizeof(c->one));
         c->one[0] = 1;
     }
@@ -145,14 +150,13 @@ static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
 
 FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
-#if FE256_SOLINAS
+#if defined(__GNUC__) || defined(__clang__)
     if (fe_is_p256(c)) {
-        uint64_t z[8];
-
-        fe_sol_mul512(z, a->v, b->v);
-        fe_solinas_reduce_p256(r->v, z, c->mod);
+        fe_p256_mul_mont(r->v, a->v, b->v);
         return;
     }
+#endif
+#if FE256_SOLINAS
     if (fe_is_sm2(c)) {
         uint64_t z[8];
 
@@ -174,14 +178,13 @@ FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 
 FE_ALWAYS_INLINE void fe_sqr(Fe *r, const Fe *a, const FeCtx *c)
 {
-#if FE256_SOLINAS
+#if defined(__GNUC__) || defined(__clang__)
     if (fe_is_p256(c)) {
-        uint64_t z[8];
-
-        fe_solinas_sqr512(z, a->v);
-        fe_solinas_reduce_p256(r->v, z, c->mod);
+        fe_p256_sqr_mont(r->v, a->v);
         return;
     }
+#endif
+#if FE256_SOLINAS
     if (fe_is_sm2(c)) {
         uint64_t z[8];
 

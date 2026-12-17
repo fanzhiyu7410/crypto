@@ -883,10 +883,47 @@ void x25519_scalarmult_fe51(uint8_t *q, const uint8_t *n, const uint8_t *p)
     cl_secure_zero(z, sizeof(z));
 }
 
+/*
+ * 固定基：s·B_ed → Montgomery u=(Z+Y)/(Z-Y)。
+ * 复用 Ed25519 ge_scalarbase 表，keygen 可接近 Ed25519 速度。
+ */
+static void x25519_scalarmult_base(uint8_t *q, const uint8_t *n)
+{
+    uint8_t z[32];
+    Ge p;
+    gf zp, zm, inv;
+
+    memcpy(z, n, 32);
+    clamp_x25519(z);
+    ge_scalarbase(&p, z);
+    /* u = (Z+Y)/(Z-Y) */
+    A(zp, p.z, p.y);
+    Z(zm, p.z, p.y);
+    inv25519(inv, zm);
+    M(zp, zp, inv);
+    pack25519(q, zp);
+    cl_secure_zero(z, sizeof(z));
+    cl_secure_zero(&p, sizeof(p));
+}
+
+static int x25519_is_basepoint(const uint8_t p[32])
+{
+    int i;
+    int ok = (p[0] == 9);
+
+    for (i = 1; i < 32; i++)
+        ok &= (p[i] == 0);
+    return ok;
+}
+
 /* Broadwell 及以后（x86 BMI2+ADX 汇编），或 aarch64（可移植 C）：4×64 fe64；
- * 其余回落 fe51。 */
+ * 其余回落 fe51。固定基走 Edwards 表。 */
 static void x25519_scalarmult(uint8_t *q, const uint8_t *n, const uint8_t *p)
 {
+    if (x25519_is_basepoint(p)) {
+        x25519_scalarmult_base(q, n);
+        return;
+    }
     if (x25519_fe64_available()) {
         x25519_scalarmult_fe64(q, n, p);
         return;

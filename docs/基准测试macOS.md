@@ -17,7 +17,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | 口径 | 对称 bulk=16 MiB，min_sec=2.0；非对称 min_sec=1.5 + `-AsymOnly -Pin` |
 | 原始输出 | `build/bench_openssl_out.txt`、`build/bench_out.txt` |
 | CPU 特征（sysctl） | AES / PMULL / SHA1 / SHA256 / SHA512 / SHA3 / DotProd / I8MM / BF16 / CRC32 / neon |
-| cryptolib 加速 | Darwin `sysctl` 探测 → ARMv8 AES/PMULL/SHA2；ARMv8.2 SHA512/SHA3 ISA；SHA-512 回退 `sha512_arm64.S`；SM4 neon-aes |
+| cryptolib 加速 | Darwin `sysctl` 探测 → ARMv8 AES/PMULL/SHA2；ARMv8.2 SHA512/SHA3 ISA；SHA-512 回退 `sha512_arm64.S`；SM4 neon-aes；P-256 `fe_p256_mul_mont` asm |
 
 ## 对照方法
 
@@ -99,15 +99,15 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | RSA-2048 PKCS1v15 | software（内联 mont） | 39.2 | 2292.1 | 63326.0 |
 | RSA-3072 PKCS1v15 | software（内联 mont；48 肢 schoolbook） | 5.5 | 711.5 | 25153.9 |
 | RSA-4096 PKCS1v15 | software（内联 mont；64 肢 schoolbook） | 3.2 | 282.5 | 13927.7 |
-| ECDSA P-256 | Solinas C（P-256 专用约简） | 62023.2 | 48560.8 | 40970.5 |
+| ECDSA P-256 | 专用 mont asm（n0=1） | **81771.5** | **59973.1** | **49495.3** |
 | ECDSA P-384 | software | 31627.1 | 25427.4 | 17882.7 |
 | ECDSA P-521 | software | 11451.3 | 8339.9 | 4931.2 |
 | SM2 sign | Solinas C | 67198.5 | 44096.0 | 54316.3 |
 | Ed25519 | software | 66264.8 | 80950.8 | 25297.9 |
-| ECDH P-256 | Solinas C | 61328.5 | 41149.1 | — |
+| ECDH P-256 | 专用 mont asm | **81470.9** | **56831.5** | — |
 | ECDH P-384 | software | 31599.6 | 15182.9 | — |
 | ECDH P-521 | software | 11453.6 | 4141.4 | — |
-| X25519 | fe64 C | 35829.1 | 24338.7 | — |
+| X25519 | fe64 C；keygen=Edwards 固定基 | **67602.7** | 24395.7 | — |
 | SM2 KAP | Solinas C | — | 19453.0 | — |
 | SM2 encrypt（32B） | Solinas C | — | 13564.0 | 10484.7 |
 
@@ -138,15 +138,15 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | RSA-2048 | **1.09×** | 0.74× | 0.58× |
 | RSA-3072 | 0.48× | 0.67× | **0.47×** |
 | RSA-4096 | 0.84× | 0.58× | **0.44×** |
-| ECDSA P-256 | 0.47× | 0.57× | **1.38×** |
+| ECDSA P-256 | **0.62×** | **0.70×** | **1.66×** |
 | ECDSA P-384 | **2.31×** | **2.57×** | **3.89×** |
 | ECDSA P-521 | 0.85× | **1.08×** | **1.16×** |
 | SM2 sign | **1.78×** | **1.99×** | **5.04×** |
 | Ed25519 | **1.07×** | **1.30×** | **1.00×** |
-| ECDH P-256 | 0.46× | **2.32×** | — |
+| ECDH P-256 | **0.62×** | **3.20×** | — |
 | ECDH P-384 | **2.43×** | **4.86×** | — |
 | ECDH P-521 | 0.87× | **1.15×** | — |
-| X25519 | 0.57× | **0.91×** | — |
+| X25519 | **1.07×** | **0.91×** | — |
 | SM2 KAP | — | CL-only 19453 ops/s | — |
 | SM2 encrypt | — | **1.24×** | 0.65× |
 
@@ -156,15 +156,14 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 2. **SHA-512 ISA 首次在真机验证**：约 **1704 MiB/s**，略超 OpenSSL（1.04×）；旧 OpenSSL 风格 5 寄存器序列在 M4 上算错，已换成 Mbed TLS 式 4 寄存器轮换。
 3. **SHA3**：Apple 上关闭 ISA 路径，默认 soft（~1030 MiB/s，对齐/略超 OpenSSL）。
 4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM ~0.90×**（反射域 twist+H 2×pmull 约化）；**CBC ~0.87×**。
-5. **非对称已全覆盖**（RSA-2048/3072/4096、ECDSA/ECDH P-256/384/521、Ed25519、X25519、SM2 sign/KAP/encrypt）：P-256 keygen/sign ~0.5×（OpenSSL `nistz256` asm），但 **verify 1.38×**、**ECDH 2.32×**；**P-384 / SM2 全面领先**。
+5. **非对称已全覆盖**（RSA-2048/3072/4096、ECDSA/ECDH P-256/384/521、Ed25519、X25519、SM2 sign/KAP/encrypt）：P-256 换专用 mont asm 后 keygen/sign **0.62× / 0.70×**（原 Solinas ~0.47/0.57），**verify 1.66×**、**ECDH agree 3.20×**；**P-384 / SM2 全面领先**。
 6. **RSA-3072/4096 verify**：大宽度 schoolbook×分离 REDC + almost-Mont → **0.47× / 0.44×**（原 ~0.32× / 0.30×）；2048 仍走 CIOS 以免拖慢 sign。
-7. **X25519 fe64 → agree ~0.91×**；**SHA-256 asm → ~1.08×**。
-8. AESE∥PMULL asm 已改反射域约化且正确，但 M4 上仍慢于串行（~0.93× 串行 / ~8930 vs ~9640），默认关（`-DCL_GCM_ARM64_ASM=1`）。
+7. **X25519 keygen**：复用 Ed25519 `ge_scalarbase` 再映 Montgomery u → **~67.6k（1.07× OpenSSL）**；agree 仍 fe64 阶梯 ~0.91×。
+8. **SHA-256 asm → ~1.08×**；AESE∥PMULL asm 默认关（M4 上慢于串行）。
 
 ### 后续优先（Apple Silicon）
 
-1. AES-GCM：真指令级 AESE∥PMULL（128B/512B 窗 asm 均慢于串行 ~9580；C 流水/切窗亦回归）。
-2. P-256 keygen/sign：移植 OpenSSL `ecp_nistz256` 点运算 asm（C 侧已榨干，~0.47×）。
-3. RSA-3072/4096 verify：大宽度 mont asm（Karatsuba C 在 M4 上回退；~0.44×）。
-4. X25519 keygen：固定基预计算表（当前仅基点 frombytes 快路径；~0.57×）。
-5. AES-CBC 加密（链依赖，~0.87×）。
+1. AES-GCM：真指令级 AESE∥PMULL（128B/512B 窗 asm 均慢于串行 ~9580）。
+2. P-256 keygen/sign：点运算 asm（`point_add_affine` 级；域乘已至 ~0.62×/~0.70×）。
+3. RSA-3072/4096 verify：大宽度 mont asm（~0.44×）。
+4. AES-CBC 加密（链依赖，~0.87×）。
