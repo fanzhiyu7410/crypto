@@ -90,9 +90,11 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQ
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/gcm_hw.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm.c"
         PROPERTIES COMPILE_OPTIONS "-march=armv8-a+crypto")
-    # ARMv8.2-SHA512 (sha512h/q/su0/su1) 需要 +sha3 特性；运行时由 CL_CPU_ARM_SHA512 门控
+    # ARMv8.2-SHA512/SHA3 extension intrinsics (sha512h/q, eor3) need +sha3.
+    # Runtime-gated by CL_CPU_ARM_SHA512 / CL_CPU_ARM_SHA3.
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_armv8.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha3_armv8.c"
         PROPERTIES COMPILE_OPTIONS "-march=armv8.2-a+sha3")
     if(CRYPTOLIB_ARM64_MONT_ASM)
         target_compile_definitions(cryptolib PRIVATE CRYPTOLIB_ARM64_MONT_ASM=1)

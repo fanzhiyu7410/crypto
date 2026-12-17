@@ -203,8 +203,22 @@ aarch64（`__int128` + `umulh`）实测 2779 → 3737，绕开了 fe51 的进位
       Pixel 3 XL (sdm845, 无 SHA512 ISA) `cryptolib_tests` 96/0/15。
       3 次 `-Bulk 16777216 -MinSec 2 -Pin` 中位：SHA-512 software 213.3 / arm64-asm 265.4 MiB/s
       （对照 P13 210.0/268.9 MiB/s，波动内无回退；ISA 路径因设备不支持未激活，性能待 ARMv8.2-SHA512 设备复测）。
-15. **SHA3 补充**：新 SoC 的 `eor3/rax1/bcax`（ARMv8.2-SHA3）可做 Keccak 两路；
-    当前 220 MiB/s 优先级低于上面各项，视需求再做。
+15. **SHA3 ISA 路径**（已落地，待支持设备实测）：新增 `src/digest/sha3_armv8.c`，
+    Keccak-f[1600] 24 轮（RC iota）；θ 用 `veor3q`（EOR3），ρ/π 按 b_src/b_rot 表
+    用 `vshlq_n_u64`/`vshrq_n_u64` + `vorrq_u64` 生成旋转，χ 用
+    `veor/vand` 的等价表达式（b_i ^ (~b_j1 & b_j2)）；`digest_internal.h` 声明
+    `cl_keccak_armv8_available`/`cl_keccak_f1600_armv8`；`sha3.c` 的
+    `keccak_f1600`/`keccak_fastloop` 在 `CL_CPU_ARM_SHA3` 且非 soft-forced 时优先走
+    ISA，否则回退 C/AVX2/soft；CMake 对该文件加 `-march=armv8.2-a+sha3`（与
+    sha512_armv8.c 同一组）。
+    - 表与 χ 分组公式从 `keccak_f1600_soft`（KECCAK_ROUND 宏）提取，标量转写核对
+      （50 组随机状态 × 24 轮）与 soft 完全一致；NDK clang `-march=armv8.2-a+sha3
+      -Wall -Wextra` 无警告。
+    - 验证：host/soft `ctest --output-on-failure` 通过；Android arm64 构建通过；
+       Pixel 3 XL（sdm845，无 SHA3 ISA）`cryptolib_tests` 96/0/15。
+    3 次 `-Bulk 16777216 -MinSec 2 -Pin` 中位：SHA-512 software 212.8 / SHA3-256
+    software 221.3 MiB/s（对照基线 213.3/219.8 MiB/s，软件路径无回退）；
+    ISA 路径因设备不支持未激活，性能待 ARMv8.2-SHA3 设备复测。
 16. **`mont_arm64.S` 维持默认关闭**：只有重写为“a/b/m 常驻、无栈溢出”并实测超过
     内联 C 才切换，否则不再投入。
 

@@ -94,6 +94,9 @@ size_t cl_sha512_update_hw(uint64_t h[8], const uint8_t *data, size_t len);
 int cl_sha512_armv8_available(void);
 void cl_sha512_armv8_blocks(uint64_t state[8], const uint8_t *data, size_t nblocks);
 
+int cl_keccak_armv8_available(void);
+void cl_keccak_f1600_armv8(uint64_t s[25]);
+
 /* 双缓冲：同时哈希两条等长消息（提高 ILP；不加速单流） */
 void cl_sha512_mb2(const uint8_t *data0, const uint8_t *data1, size_t len,
                    uint8_t out0[64], uint8_t out1[64]);

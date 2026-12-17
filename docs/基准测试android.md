@@ -4,6 +4,29 @@
 口径与 Windows 文档一致：固定块大小，墙钟 ≥ min_sec；两侧统一 `-Pin` 绑最后一个大核（方案 P0）。
 非对称默认 **内联 Montgomery**（无独立 mont 汇编）。
 
+## 2026-12-17（P3 第 15 项：SHA3 ARMv8.2-SHA3 ISA 路径，待支持设备实测）
+
+- 代码：新增 `src/digest/sha3_armv8.c`（Keccak-f[1600]，24 轮 RC iota；
+  θ 用 `veor3q`（EOR3），ρ/π 按 b_src/b_rot 表用 `vshlq/vshrq + vorr` 生成旋转，
+  χ 用 `veor/vand` 等价表达式）；`digest_internal.h` 声明
+  `cl_keccak_armv8_available`/`cl_keccak_f1600_armv8`；`sha3.c` 的
+  `keccak_f1600`/`keccak_fastloop` 在 `CL_CPU_ARM_SHA3` 且非 soft-forced 时优先走 ISA，
+  否则回退 C/AVX2/soft；CMake 对该文件加 `-march=armv8.2-a+sha3`。
+- 设备：Pixel 3 XL (sdm845)，`SHA3` ISA = no（仅能验证探测/回退路径）。
+- 构建/测试：
+  - host/soft `cmake --build` + `ctest --test-dir --output-on-failure`：通过。
+  - Android arm64 构建通过（NDK clang 对该文件 `-march=armv8.2-a+sha3 -Wall -Wextra` 无警告）。
+  - 设备 `cryptolib_tests`：**96 通过 / 0 失败 / 15 跳过**。
+- 性能（`-Bulk 16777216 -MinSec 2 -Pin`，3 次取中位；本设备不支持 SHA3 ISA，实测为软件路径）：
+
+| 算法 | run1 | run2 | run3 | 中位 | 基线 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SHA-512 software | 213.7 | 212.8 | 212.4 | **212.8 MiB/s** | 213.3 MiB/s |
+| SHA3-256 software | 221.2 | 221.3 | 221.4 | **221.3 MiB/s** | 219.8 MiB/s |
+
+- 结论：软路径无回退（SHA-512 中位 212.8 与基线 213.3 波动内；SHA3-256 221.3 与基线 219.8 无回退）。
+  ISA 路径因设备无 SHA3 扩展无法激活，性能待 ARMv8.2-SHA3 设备复测。
+
 ## 2026-04-16（P3 第 14 项：SHA-512 ARMv8.2-SHA512 ISA 路径，待支持设备实测）
 
 - 代码：新增 `src/digest/sha512_armv8.c`（ARMv8.2 SHA-512 扩展，`vsha512hq/h2q/su0q/su1q`，

@@ -230,6 +230,12 @@ static void keccak_from_avx2(uint64_t s[25], const uint64_t p[25])
 
 static void keccak_f1600(uint64_t s[25])
 {
+#if defined(__aarch64__)
+    if (!cl_cpu_soft_forced() && cl_keccak_armv8_available()) {
+        cl_keccak_f1600_armv8(s);
+        return;
+    }
+#endif
 #if defined(CL_SHA3_AVX2)
     if (sha3_avx2_enabled()) {
         uint64_t p[25];
@@ -432,9 +438,31 @@ static size_t keccak_fastloop_avx2(uint64_t s[25], const uint8_t *data,
 }
 #endif
 
+#if defined(__aarch64__)
+static size_t keccak_fastloop_armv8(uint64_t s[25], const uint8_t *data, size_t len,
+                                    size_t rate)
+{
+    size_t done = 0;
+    unsigned lanes = (unsigned)(rate / 8u);
+
+    while (len >= rate) {
+        keccak_xor_lanes_a64(s, 0, data, lanes);
+        cl_keccak_f1600_armv8(s);
+        data += rate;
+        len -= rate;
+        done += rate;
+    }
+    return done;
+}
+#endif
+
 static size_t keccak_fastloop(uint64_t s[25], const uint8_t *data, size_t len,
                               size_t rate)
 {
+#if defined(__aarch64__)
+    if (!cl_cpu_soft_forced() && cl_keccak_armv8_available())
+        return keccak_fastloop_armv8(s, data, len, rate);
+#endif
 #if defined(CL_SHA3_AVX2)
     if (sha3_avx2_enabled())
         return keccak_fastloop_avx2(s, data, len, rate);
