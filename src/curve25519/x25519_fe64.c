@@ -1000,7 +1000,20 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
     z[0] &= 248;
     z[31] &= 127;
     z[31] |= 64;
-    c_fe64_frombytes(x, p);
+    /* 基点 u=9：跳过 frombytes（keygen 热路径） */
+    {
+        int is_base = (p[0] == 9);
+        int k;
+
+        for (k = 1; k < 32; k++)
+            is_base &= (p[k] == 0);
+        if (is_base) {
+            memset(x, 0, sizeof(x));
+            x[0] = 9;
+        } else {
+            c_fe64_frombytes(x, p);
+        }
+    }
     memcpy(b, x, 32);
     a[0] = 1;
     d[0] = 1;

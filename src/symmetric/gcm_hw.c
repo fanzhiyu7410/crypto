@@ -493,7 +493,7 @@ size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
     if (ctx == NULL || !aes_is_arm(ctx) || !cl_gcm_clmul_available())
         return 0;
     /*
-     * aes_gcm_arm64.S（AESE∥PMULL+反射域 H^32）在 M4 上仍慢于串行；默认关。
+     * aes_gcm_arm64.S（AESE∥PMULL+反射域 H^8 窗）在 M4 上仍慢于串行；默认关。
      * -DCL_GCM_ARM64_ASM=1 强制 asm。
      */
 #if !defined(CL_GCM_ARM64_ASM)

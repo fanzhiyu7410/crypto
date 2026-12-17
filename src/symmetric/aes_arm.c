@@ -405,7 +405,11 @@ void cl_aes_arm_cbc_encrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in
         nin = vld1q_u8(in);
         for (i = 0; i + 1u < nblocks; i++) {
             uint8x16_t s = veorq_u8(nin, prev);
-            uint8x16_t nxt = vld1q_u8(in + (i + 1u) * 16u);
+            uint8x16_t nxt;
+
+            if (i + 2u < nblocks)
+                __builtin_prefetch(in + (i + 2u) * 16u, 0, 3);
+            nxt = vld1q_u8(in + (i + 1u) * 16u);
 
             s = vaesmcq_u8(vaeseq_u8(s, rk[0]));
             s = vaesmcq_u8(vaeseq_u8(s, rk[1]));

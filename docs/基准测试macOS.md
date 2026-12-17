@@ -90,7 +90,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | AES-128-GCM | ARMv8-AES+PMULL | **9685**（反射域：Linux twist H + OpenSSL 2×pmull(C2) 约化；H^1..32；融合 asm 默认关） |
 | AES-256-CTR | ARMv8-AES | 13624.8 |
 | AES-256-GCM | ARMv8-AES+PMULL | **8328** |
-| SM4-CTR | neon-aes | 109.8 |
+| SM4-CTR | neon-aes（8 路并行 S 盒） | **207** |
 
 ### 非对称（keygen / sign·agree / verify·encrypt，min_sec=1.5，`-AsymOnly -Pin`）
 
@@ -129,7 +129,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | AES-128-GCM | 10760.6 | 9685 | **0.90×**（反射域约化后；原 Gueron<<1 ~0.84×） |
 | AES-256-CTR | 13691.2 | 13624.8 | **1.00×** |
 | AES-256-GCM | 9077 | 8328 | **0.92×** |
-| SM4-CTR | 166.0 | 109.8 | 0.66× |
+| SM4-CTR | 166.0 | 207 | **1.25×**（8 路 NEON S 盒） |
 
 ### 非对称（CL / OpenSSL）
 
@@ -163,8 +163,8 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 
 ### 后续优先（Apple Silicon）
 
-1. AES-GCM：更紧的 AESE∥PMULL（或更小窗 C 交织；512B 窗 asm 仍慢于串行）。
-2. P-256 keygen/sign：对齐 OpenSSL `ecp_nistz256` 点运算 asm（~0.47×）。
-3. RSA verify：大宽度 mont asm / Karatsuba（4096 仍 ~0.44×）。
-4. AES-CBC 加密（链依赖，~0.87×）。
-5. SM4：neon-aes 收益有限；X25519 keygen。
+1. AES-GCM：真指令级 AESE∥PMULL（128B/512B 窗 asm 均慢于串行 ~9580；C 流水/切窗亦回归）。
+2. P-256 keygen/sign：移植 OpenSSL `ecp_nistz256` 点运算 asm（C 侧已榨干，~0.47×）。
+3. RSA-3072/4096 verify：大宽度 mont asm（Karatsuba C 在 M4 上回退；~0.44×）。
+4. X25519 keygen：固定基预计算表（当前仅基点 frombytes 快路径；~0.57×）。
+5. AES-CBC 加密（链依赖，~0.87×）。
