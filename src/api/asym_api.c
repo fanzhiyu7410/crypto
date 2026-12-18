@@ -65,6 +65,19 @@ static int is_c25519_algorithm(AsymmetricAlgorithm algorithm)
     return algorithm == AsymmetricEd25519 || algorithm == AsymmetricX25519;
 }
 
+/* 联合体按 RsaKey≈16KB 定长；ECC/C25519 只清自己的成员，避免每次扫整包。 */
+static CryptoKey *crypto_key_alloc(void)
+{
+    CryptoKey *key = (CryptoKey *)malloc(sizeof(*key));
+
+    if (key == NULL)
+        return NULL;
+    key->algorithm = AsymmetricNone;
+    key->bits = 0;
+    key->kind = KeyKindNone;
+    return key;
+}
+
 int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
                         CryptoKey **key_out)
 {
@@ -75,7 +88,7 @@ int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
         return CryptoErrParam;
     *key_out = NULL;
 
-    key = (CryptoKey *)calloc(1, sizeof(*key));
+    key = crypto_key_alloc();
     if (key == NULL)
         return CryptoErrInternal;
 
@@ -91,6 +104,7 @@ int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
             free(key);
             return CryptoErrParam;
         }
+        memset(&key->u.ecc, 0, sizeof(key->u.ecc));
         rc = ecc_generate(&key->u.ecc, algorithm);
         if (rc != CryptoOK) {
             free(key);
@@ -108,6 +122,7 @@ int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
             free(key);
             return CryptoErrParam;
         }
+        memset(&key->u.c25519, 0, sizeof(key->u.c25519));
         rc = c25519_generate(&key->u.c25519, algorithm);
         if (rc != CryptoOK) {
             free(key);
@@ -130,6 +145,7 @@ int crypto_key_generate(AsymmetricAlgorithm algorithm, uint32_t bits,
         if (bits == 0)
             bits = rsa_bits;
 
+        memset(&key->u.rsa, 0, sizeof(key->u.rsa));
         rc = rsa_generate(&key->u.rsa, bits);
         if (rc != CryptoOK) {
             free(key);
@@ -234,9 +250,17 @@ void crypto_key_free(CryptoKey *key)
 {
     if (key == NULL)
         return;
-    if (key->kind == KeyKindEcc)
+    if (key->kind == KeyKindEcc) {
         ecc_key_clear(&key->u.ecc);
-    cl_secure_zero(key, sizeof(*key));
+        cl_secure_zero(&key->u.ecc, sizeof(key->u.ecc));
+    } else if (key->kind == KeyKindRsa) {
+        cl_secure_zero(&key->u.rsa, sizeof(key->u.rsa));
+    } else if (key->kind == KeyKindC25519) {
+        cl_secure_zero(&key->u.c25519, sizeof(key->u.c25519));
+    }
+    key->algorithm = AsymmetricNone;
+    key->bits = 0;
+    key->kind = KeyKindNone;
     free(key);
 }
 

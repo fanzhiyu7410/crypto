@@ -9,6 +9,7 @@
 #include "ecc/fe256.h"
 #include "ecc/fe256_solinas.h"
 #include "ecc/fe256_p256_mont.h"
+#include "ecc/fe256_nistz.h"
 
 #include "bignum/mont_adx.h"
 #include "bignum/mont_inline.h"
@@ -152,6 +153,7 @@ FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
 #if defined(__GNUC__) || defined(__clang__)
     if (fe_is_p256(c)) {
+        /* 轻量专用 asm；nistz 外层 mul 多一层栈帧，求逆等热路径更慢 */
         fe_p256_mul_mont(r->v, a->v, b->v);
         return;
     }
@@ -214,76 +216,100 @@ static int jac_is_affine(const Jac *p, const FeCtx *c)
 
 FE_ALWAYS_INLINE void fe_add(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
-    uint64_t t[5];
-    unsigned __int128 s;
-    uint64_t borrow;
-    int i;
-    int ge;
-
-    s = 0;
-    for (i = 0; i < 4; i++) {
-        s += (unsigned __int128)a->v[i] + b->v[i];
-        t[i] = (uint64_t)s;
-        s >>= 64;
-    }
-    t[4] = (uint64_t)s;
-
-    ge = (t[4] != 0);
-    if (!ge) {
-        for (i = 3; i >= 0; i--) {
-            if (t[i] != c->mod[i]) {
-                ge = t[i] > c->mod[i];
-                break;
-            }
-        }
-        if (i < 0)
-            ge = 1;
-    }
-    if (!ge) {
-        for (i = 0; i < 4; i++)
-            r->v[i] = t[i];
+#if defined(__GNUC__) || defined(__clang__)
+    if (fe_is_p256(c)) {
+        fe_p256_add(r->v, a->v, b->v);
         return;
     }
-    borrow = 0;
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 v =
-            (unsigned __int128)t[i] - c->mod[i] - borrow;
-        r->v[i] = (uint64_t)v;
-        borrow = (uint64_t)(v >> 64) ? 1u : 0u;
+#endif
+    {
+        uint64_t t[5];
+        unsigned __int128 s;
+        uint64_t borrow;
+        int i;
+        int ge;
+
+        s = 0;
+        for (i = 0; i < 4; i++) {
+            s += (unsigned __int128)a->v[i] + b->v[i];
+            t[i] = (uint64_t)s;
+            s >>= 64;
+        }
+        t[4] = (uint64_t)s;
+
+        ge = (t[4] != 0);
+        if (!ge) {
+            for (i = 3; i >= 0; i--) {
+                if (t[i] != c->mod[i]) {
+                    ge = t[i] > c->mod[i];
+                    break;
+                }
+            }
+            if (i < 0)
+                ge = 1;
+        }
+        if (!ge) {
+            for (i = 0; i < 4; i++)
+                r->v[i] = t[i];
+            return;
+        }
+        borrow = 0;
+        for (i = 0; i < 4; i++) {
+            unsigned __int128 v =
+                (unsigned __int128)t[i] - c->mod[i] - borrow;
+            r->v[i] = (uint64_t)v;
+            borrow = (uint64_t)(v >> 64) ? 1u : 0u;
+        }
     }
 }
 
 FE_ALWAYS_INLINE void fe_sub(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
-    uint64_t diff[4];
-    uint64_t borrow = 0;
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 v =
-            (unsigned __int128)a->v[i] - b->v[i] - borrow;
-        diff[i] = (uint64_t)v;
-        borrow = (uint64_t)(v >> 64) ? 1u : 0u;
-    }
-    if (borrow) {
-        unsigned __int128 s = 0;
-        for (i = 0; i < 4; i++) {
-            s += (unsigned __int128)diff[i] + c->mod[i];
-            r->v[i] = (uint64_t)s;
-            s >>= 64;
-        }
+#if defined(__GNUC__) || defined(__clang__)
+    if (fe_is_p256(c)) {
+        fe_p256_sub(r->v, a->v, b->v);
         return;
     }
-    for (i = 0; i < 4; i++)
-        r->v[i] = diff[i];
+#endif
+    {
+        uint64_t diff[4];
+        uint64_t borrow = 0;
+        int i;
+
+        for (i = 0; i < 4; i++) {
+            unsigned __int128 v =
+                (unsigned __int128)a->v[i] - b->v[i] - borrow;
+            diff[i] = (uint64_t)v;
+            borrow = (uint64_t)(v >> 64) ? 1u : 0u;
+        }
+        if (borrow) {
+            unsigned __int128 s = 0;
+            for (i = 0; i < 4; i++) {
+                s += (unsigned __int128)diff[i] + c->mod[i];
+                r->v[i] = (uint64_t)s;
+                s >>= 64;
+            }
+            return;
+        }
+        for (i = 0; i < 4; i++)
+            r->v[i] = diff[i];
+    }
 }
 
 FE_ALWAYS_INLINE void fe_neg(Fe *r, const Fe *a, const FeCtx *c)
 {
-    Fe z;
+#if defined(__GNUC__) || defined(__clang__)
+    if (fe_is_p256(c)) {
+        fe_p256_neg(r->v, a->v);
+        return;
+    }
+#endif
+    {
+        Fe z;
 
-    z.v[0] = z.v[1] = z.v[2] = z.v[3] = 0;
-    fe_sub(r, &z, a, c);
+        z.v[0] = z.v[1] = z.v[2] = z.v[3] = 0;
+        fe_sub(r, &z, a, c);
+    }
 }
 
 static void fe_to_mont(Fe *r, const Fe *a, const FeCtx *c)
@@ -310,9 +336,26 @@ static int jac_is_inf(const Jac *p)
     return fe_is_zero(&p->z);
 }
 
+/* Jac 与 ClNistzPoint 均为 3×4×u64，可直接别名，避免热路径 memcpy。 */
+#if FE256_NISTZ
+_Static_assert(sizeof(Jac) == sizeof(ClNistzPoint), "Jac/ClNistzPoint layout");
+#endif
+
 static void jac_dbl(Jac *r, const Jac *p, const FeCtx *c)
 {
     Fe xx, yy, yyyy, zz, s, t, u, m, x3, y3, z3;
+
+#if FE256_NISTZ
+    if (fe_is_p256(c)) {
+        if (jac_is_inf(p) || fe_is_zero(&p->y)) {
+            jac_inf(r);
+            return;
+        }
+        cl_ecp_nistz256_point_double((ClNistzPoint *)r,
+                                     (const ClNistzPoint *)p);
+        return;
+    }
+#endif
 
     if (jac_is_inf(p) || fe_is_zero(&p->y)) {
         jac_inf(r);
@@ -364,6 +407,22 @@ static void jac_dbl(Jac *r, const Jac *p, const FeCtx *c)
 static void jac_add(Jac *r, const Jac *p, const Jac *q, const FeCtx *c)
 {
     Fe z1z1, z2z2, u1, u2, s1, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
+
+#if FE256_NISTZ
+    if (fe_is_p256(c)) {
+        if (jac_is_inf(p)) {
+            *r = *q;
+            return;
+        }
+        if (jac_is_inf(q)) {
+            *r = *p;
+            return;
+        }
+        cl_ecp_nistz256_point_add((ClNistzPoint *)r, (const ClNistzPoint *)p,
+                                  (const ClNistzPoint *)q);
+        return;
+    }
+#endif
 
     if (jac_is_inf(p)) {
         *r = *q;
@@ -420,6 +479,24 @@ FE_ALWAYS_INLINE void jac_add_mixed_xy(Jac *r, const Jac *p, const Fe *qx,
                                        const Fe *qy, const FeCtx *c)
 {
     Fe z1z1, u2, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
+
+#if FE256_NISTZ
+    if (fe_is_p256(c)) {
+        ClNistzAffine b;
+
+        if (jac_is_inf(p)) {
+            r->x = *qx;
+            r->y = *qy;
+            r->z = *(const Fe *)c->one;
+            return;
+        }
+        memcpy(b.X, qx->v, 32);
+        memcpy(b.Y, qy->v, 32);
+        cl_ecp_nistz256_point_add_affine((ClNistzPoint *)r,
+                                         (const ClNistzPoint *)p, &b);
+        return;
+    }
+#endif
 
     if (jac_is_inf(p)) {
         r->x = *qx;
@@ -1134,6 +1211,52 @@ FE_ALWAYS_INLINE void jac_add_mixed_xy_fast(Jac *r, const Jac *p, const Fe *qx,
     r->z = z3;
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+/* P-256 混合加：优先 nistz 融合 asm；否则 mul/sqr_mont + 专用 add/sub */
+FE_ALWAYS_INLINE void jac_add_mixed_xy_p256(Jac *r, const Jac *p, const Fe *qx,
+                                             const Fe *qy)
+{
+#if FE256_NISTZ
+    ClNistzAffine b;
+
+    memcpy(b.X, qx->v, 32);
+    memcpy(b.Y, qy->v, 32);
+    cl_ecp_nistz256_point_add_affine((ClNistzPoint *)r, (const ClNistzPoint *)p,
+                                     &b);
+#else
+    uint64_t z1z1[4], u2[4], s2[4], h[4], hh[4], hhh[4], rc[4], v[4], t[4];
+    uint64_t x3[4], y3[4], z3[4];
+
+    fe_p256_sqr_mont(z1z1, p->z.v);
+    fe_p256_mul_mont(u2, qx->v, z1z1);
+    fe_p256_mul_mont(t, p->z.v, z1z1);
+    fe_p256_mul_mont(s2, qy->v, t);
+    fe_p256_sub(h, u2, p->x.v);
+    fe_p256_sub(rc, s2, p->y.v);
+
+    fe_p256_sqr_mont(hh, h);
+    fe_p256_mul_mont(hhh, h, hh);
+    fe_p256_mul_mont(v, p->x.v, hh);
+
+    fe_p256_sqr_mont(x3, rc);
+    fe_p256_sub(x3, x3, hhh);
+    fe_p256_sub(x3, x3, v);
+    fe_p256_sub(x3, x3, v);
+
+    fe_p256_sub(t, v, x3);
+    fe_p256_mul_mont(y3, rc, t);
+    fe_p256_mul_mont(t, p->y.v, hhh);
+    fe_p256_sub(y3, y3, t);
+
+    fe_p256_mul_mont(z3, p->z.v, h);
+
+    memcpy(r->x.v, x3, sizeof(x3));
+    memcpy(r->y.v, y3, sizeof(y3));
+    memcpy(r->z.v, z3, sizeof(z3));
+#endif
+}
+#endif
+
 /* 在线：最多 33 次混合加，没有倍点。标量超过 256 位时先约到阶上。 */
 static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
                            const FeCtx *c, const Affine *base,
@@ -1168,7 +1291,14 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
         ad = d < 0 ? -d : d;
         pt = &base[(size_t)i * W8_DIG + (size_t)(ad - 1)];
         if (d < 0) {
-            fe_neg(&y, &pt->y, c);
+#if defined(__GNUC__) || defined(__clang__)
+            if (curve->algorithm == AsymmetricECC256) {
+                fe_p256_neg(y.v, pt->y.v);
+            } else
+#endif
+            {
+                fe_neg(&y, &pt->y, c);
+            }
             py = &y;
         } else {
             py = &pt->y;
@@ -1179,7 +1309,12 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
             nxt->z = *(const Fe *)c->one;
             seeded = 1;
         } else {
-            jac_add_mixed_xy_fast(nxt, cur, &pt->x, py, c);
+#if defined(__GNUC__) || defined(__clang__)
+            if (curve->algorithm == AsymmetricECC256)
+                jac_add_mixed_xy_p256(nxt, cur, &pt->x, py);
+            else
+#endif
+                jac_add_mixed_xy_fast(nxt, cur, &pt->x, py, c);
         }
         swp = cur;
         cur = nxt;
@@ -1191,7 +1326,12 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
             cur->y = carry->y;
             cur->z = *(const Fe *)c->one;
         } else {
-            jac_add_mixed_xy_fast(nxt, cur, &carry->x, &carry->y, c);
+#if defined(__GNUC__) || defined(__clang__)
+            if (curve->algorithm == AsymmetricECC256)
+                jac_add_mixed_xy_p256(nxt, cur, &carry->x, &carry->y);
+            else
+#endif
+                jac_add_mixed_xy_fast(nxt, cur, &carry->x, &carry->y, c);
             cur = nxt;
         }
     }
@@ -1202,6 +1342,10 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
 static int scalar_mul_g(Jac *out, const Bn *k, const EccCurve *curve,
                         const FeCtx *c)
 {
+    /*
+     * 固定基：Apple Silicon 上 w8 索引表（~32 次混合加）快于 booth-w7
+     * 常数时间 gather（每窗扫 64 项）；混合加本身走 nistz 融合 asm。
+     */
     if (curve->algorithm == AsymmetricECC256)
         return scalar_mul_g_w8(out, k, curve, c, &g_p256_base[0][0],
                                &g_p256_carry);

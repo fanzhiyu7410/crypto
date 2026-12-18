@@ -7,7 +7,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 
 | 项 | 值 |
 | --- | --- |
-| 日期 | 2026-12-17 |
+| 日期 | 2026-12-18 |
 | 机型 / SoC | Apple M4 |
 | CPU 架构 | arm64 |
 | 内存 | 16 GiB |
@@ -17,7 +17,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | 口径 | 对称 bulk=16 MiB，min_sec=2.0；非对称 min_sec=1.5 + `-AsymOnly -Pin` |
 | 原始输出 | `build/bench_openssl_out.txt`、`build/bench_out.txt` |
 | CPU 特征（sysctl） | AES / PMULL / SHA1 / SHA256 / SHA512 / SHA3 / DotProd / I8MM / BF16 / CRC32 / neon |
-| cryptolib 加速 | Darwin `sysctl` 探测 → ARMv8 AES/PMULL/SHA2；ARMv8.2 SHA512/SHA3 ISA；SHA-512 回退 `sha512_arm64.S`；SM4 neon-aes；P-256 `fe_p256_mul_mont` asm；RSA `armv8-mont` |
+| cryptolib 加速 | Darwin `sysctl` 探测 → ARMv8 AES/PMULL/SHA2；ARMv8.2 SHA512/SHA3 ISA；SHA-512 回退 `sha512_arm64.S`；SM4 neon-aes；P-256 nistz 点运算 + w8 固定基 + `fe_p256_mul_mont`；RSA `armv8-mont` |
 
 ## 对照方法
 
@@ -57,12 +57,12 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | RSA-2048 PKCS1v15 | 36.0 | 3076.1 | 108612.5 |
 | RSA-3072 PKCS1v15 | 11.4 | 1067.9 | 53442.1 |
 | RSA-4096 PKCS1v15 | 3.8 | 484.6 | 31544.0 |
-| ECDSA P-256 | 132201.0 | 85422.8 | 29745.9 |
+| ECDSA P-256 | 131584.7 | 86528.5 | 29964.6 |
 | ECDSA P-384 | 13685.0 | 9895.4 | 4591.7 |
 | ECDSA P-521 | 13531.1 | 7693.0 | 4267.4 |
 | SM2 sign | 37752.6 | 22157.0 | 10771.0 |
 | Ed25519 | 62210.2 | 62371.9 | 25261.1 |
-| ECDH P-256 | 131903.2 | 17745.9 | — |
+| ECDH P-256 | 131905.2 | 17816.2 | — |
 | ECDH P-384 | 12986.4 | 3127.3 | — |
 | ECDH P-521 | 13202.0 | 3595.7 | — |
 | X25519 | 62990.4 | 26850.2 | — |
@@ -99,12 +99,12 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | RSA-2048 PKCS1v15 | armv8-mont | **46.0** | **3677.9** | **114447.9** |
 | RSA-3072 PKCS1v15 | armv8-mont | **14.6** | **1271.9** | **56564.0** |
 | RSA-4096 PKCS1v15 | armv8-mont | **4.8** | **573.3** | **33282.1** |
-| ECDSA P-256 | 专用 mont asm（n0=1） | **81771.5** | **59973.1** | **49495.3** |
+| ECDSA P-256 | nistz 点运算 + w8 固定基 | **142108.0** | **67740.4** | **59933.8** |
 | ECDSA P-384 | software | 31627.1 | 25427.4 | 17882.7 |
 | ECDSA P-521 | software | 11451.3 | 8339.9 | 4931.2 |
 | SM2 sign | Solinas C | 67198.5 | 44096.0 | 54316.3 |
 | Ed25519 | software | 66264.8 | 80950.8 | 25297.9 |
-| ECDH P-256 | 专用 mont asm | **81470.9** | **56831.5** | — |
+| ECDH P-256 | nistz 点运算 + w8 固定基 | **140178.9** | **77395.5** | — |
 | ECDH P-384 | software | 31599.6 | 15182.9 | — |
 | ECDH P-521 | software | 11453.6 | 4141.4 | — |
 | X25519 | fe64 C；keygen=Edwards 固定基 | **67602.7** | 24395.7 | — |
@@ -138,12 +138,12 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 | RSA-2048 | **1.28×** | **1.20×** | **1.05×** |
 | RSA-3072 | **1.28×** | **1.19×** | **1.06×** |
 | RSA-4096 | **1.26×** | **1.18×** | **1.05×** |
-| ECDSA P-256 | **0.62×** | **0.70×** | **1.66×** |
+| ECDSA P-256 | **1.08×** | **0.78×** | **2.00×** |
 | ECDSA P-384 | **2.31×** | **2.57×** | **3.89×** |
 | ECDSA P-521 | 0.85× | **1.08×** | **1.16×** |
 | SM2 sign | **1.78×** | **1.99×** | **5.04×** |
 | Ed25519 | **1.07×** | **1.30×** | **1.00×** |
-| ECDH P-256 | **0.62×** | **3.20×** | — |
+| ECDH P-256 | **1.06×** | **4.34×** | — |
 | ECDH P-384 | **2.43×** | **4.86×** | — |
 | ECDH P-521 | 0.87× | **1.15×** | — |
 | X25519 | **1.07×** | **0.91×** | — |
@@ -156,7 +156,7 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 2. **SHA-512 ISA 首次在真机验证**：约 **1704 MiB/s**，略超 OpenSSL（1.04×）；旧 OpenSSL 风格 5 寄存器序列在 M4 上算错，已换成 Mbed TLS 式 4 寄存器轮换。
 3. **SHA3**：Apple 上关闭 ISA 路径，默认 soft（~1030 MiB/s，对齐/略超 OpenSSL）。
 4. **AES-ECB/CTR 已与 OpenSSL 持平**；**GCM ~0.90×**（反射域 twist+H 2×pmull 约化）；**CBC ~0.87×**。
-5. **非对称已全覆盖**（RSA-2048/3072/4096、ECDSA/ECDH P-256/384/521、Ed25519、X25519、SM2 sign/KAP/encrypt）：P-256 换专用 mont asm 后 keygen/sign **0.62× / 0.70×**（原 Solinas ~0.47/0.57），**verify 1.66×**、**ECDH agree 3.20×**；**P-384 / SM2 全面领先**。
+5. **非对称已全覆盖**（RSA-2048/3072/4096、ECDSA/ECDH P-256/384/521、Ed25519、X25519、SM2 sign/KAP/encrypt）：P-256 走 nistz 融合点运算 + w8 固定基，并去掉 CryptoKey 16KB 联合体整包清零；keygen/verify **1.08× / 2.00×**，sign **0.78×**，ECDH agree **4.34×**；**P-384 / SM2 全面领先**。
 6. **RSA armv8-mont**：OpenSSL 系 sqr8x/mul4x → verify **1.05×/1.06×/1.05×**（2048/3072/4096；原 schoolbook ~0.58/0.47/0.44）；sign 亦约 **1.2×**。
 7. **X25519 keygen**：复用 Ed25519 `ge_scalarbase` 再映 Montgomery u → **~67.6k（1.07× OpenSSL）**；agree 仍 fe64 阶梯 ~0.91×。
 8. **SHA-256 asm → ~1.08×**；AESE∥PMULL asm 默认关（M4 上慢于串行）。
@@ -164,6 +164,6 @@ macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 
 ### 后续优先（Apple Silicon）
 
 1. AES-GCM：真指令级 AESE∥PMULL（128B/512B 窗 asm 均慢于串行 ~9580）。
-2. P-256 keygen/sign：点运算 asm（`point_add_affine` 级；域乘已至 ~0.62×/~0.70×）。
+2. P-256 sign：阶域 `ord_mul_mont` / 更快 `k⁻¹`（当前 ~0.78×）。
 3. AES-CBC 加密（链依赖，~0.87×）。
 4. RSA：可选开启 `cl_armv8_rsa_neonized` NEON 8x 路径再榨。

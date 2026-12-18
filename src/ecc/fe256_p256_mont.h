@@ -19,9 +19,101 @@
 #define FE_P256_POLY1 0x00000000FFFFFFFFULL
 #define FE_P256_POLY3 0xFFFFFFFF00000001ULL
 
+/* r = (a+b) mod p，常数时间 csel（与 nistz256_add 同形） */
+static inline __attribute__((always_inline)) void
+fe_p256_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+{
+    unsigned __int128 s;
+    uint64_t acc0, acc1, acc2, acc3, carry;
+    uint64_t d0, d1, d2, d3, br, mask;
+
+    s = (unsigned __int128)a[0] + b[0];
+    acc0 = (uint64_t)s;
+    carry = (uint64_t)(s >> 64);
+    s = (unsigned __int128)a[1] + b[1] + carry;
+    acc1 = (uint64_t)s;
+    carry = (uint64_t)(s >> 64);
+    s = (unsigned __int128)a[2] + b[2] + carry;
+    acc2 = (uint64_t)s;
+    carry = (uint64_t)(s >> 64);
+    s = (unsigned __int128)a[3] + b[3] + carry;
+    acc3 = (uint64_t)s;
+    carry = (uint64_t)(s >> 64);
+
+    s = (unsigned __int128)acc0 + 1u;
+    d0 = (uint64_t)s;
+    br = ((uint64_t)(s >> 64)) ? 0u : 1u;
+    s = (unsigned __int128)acc1 - FE_P256_POLY1 - br;
+    d1 = (uint64_t)s;
+    br = (uint64_t)(s >> 64) & 1u;
+    s = (unsigned __int128)acc2 - br;
+    d2 = (uint64_t)s;
+    br = (uint64_t)(s >> 64) & 1u;
+    s = (unsigned __int128)acc3 - FE_P256_POLY3 - br;
+    d3 = (uint64_t)s;
+    br = (uint64_t)(s >> 64) & 1u;
+    br = (carry < br) ? 1u : 0u;
+    mask = (uint64_t)0 - br;
+    r[0] = (acc0 & mask) | (d0 & ~mask);
+    r[1] = (acc1 & mask) | (d1 & ~mask);
+    r[2] = (acc2 & mask) | (d2 & ~mask);
+    r[3] = (acc3 & mask) | (d3 & ~mask);
+}
+
+/* r = (a-b) mod p */
+static inline __attribute__((always_inline)) void
+fe_p256_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
+{
+    unsigned __int128 s;
+    uint64_t d0, d1, d2, d3, br;
+    uint64_t t0, t1, t2, t3, mask;
+
+    s = (unsigned __int128)a[0] - b[0];
+    d0 = (uint64_t)s;
+    br = (uint64_t)(s >> 64) & 1u;
+    s = (unsigned __int128)a[1] - b[1] - br;
+    d1 = (uint64_t)s;
+    br = (uint64_t)(s >> 64) & 1u;
+    s = (unsigned __int128)a[2] - b[2] - br;
+    d2 = (uint64_t)s;
+    br = (uint64_t)(s >> 64) & 1u;
+    s = (unsigned __int128)a[3] - b[3] - br;
+    d3 = (uint64_t)s;
+    br = (uint64_t)(s >> 64) & 1u;
+
+    /* tmp = d + p（借位时选用）；p0=2^64-1 */
+    s = (unsigned __int128)d0 + 0xFFFFFFFFFFFFFFFFULL;
+    t0 = (uint64_t)s;
+    {
+        uint64_t c = (uint64_t)(s >> 64);
+        s = (unsigned __int128)d1 + FE_P256_POLY1 + c;
+        t1 = (uint64_t)s;
+        c = (uint64_t)(s >> 64);
+        s = (unsigned __int128)d2 + c;
+        t2 = (uint64_t)s;
+        c = (uint64_t)(s >> 64);
+        s = (unsigned __int128)d3 + FE_P256_POLY3 + c;
+        t3 = (uint64_t)s;
+    }
+    mask = (uint64_t)0 - br; /* borrow → 全 1，选 d+p */
+    r[0] = (t0 & mask) | (d0 & ~mask);
+    r[1] = (t1 & mask) | (d1 & ~mask);
+    r[2] = (t2 & mask) | (d2 & ~mask);
+    r[3] = (t3 & mask) | (d3 & ~mask);
+}
+
+static inline __attribute__((always_inline)) void
+fe_p256_neg(uint64_t r[4], const uint64_t a[4])
+{
+    static const uint64_t z[4] = {0, 0, 0, 0};
+
+    fe_p256_sub(r, z, a);
+}
+
 #if defined(__aarch64__) && defined(CRYPTOLIB_FE256_P256_MONT_ASM)
 extern void fe_p256_mul_mont_asm(uint64_t r[4], const uint64_t a[4],
                                  const uint64_t b[4]);
+extern void fe_p256_sqr_mont_asm(uint64_t r[4], const uint64_t a[4]);
 
 static inline __attribute__((always_inline)) void
 fe_p256_mul_mont(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
@@ -32,7 +124,7 @@ fe_p256_mul_mont(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
 static inline __attribute__((always_inline)) void
 fe_p256_sqr_mont(uint64_t r[4], const uint64_t a[4])
 {
-    fe_p256_mul_mont_asm(r, a, a);
+    fe_p256_sqr_mont_asm(r, a);
 }
 #else
 

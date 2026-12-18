@@ -51,8 +51,16 @@ int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
     if (curve == NULL)
         return CryptoErrAlgo;
 
-    memset(key, 0, sizeof(*key));
+    /* 只清元数据与私钥槽；pub 由 mul_g 覆写，避免扫 2.7KB 全结构。 */
     key->curve = curve;
+    key->has_private = 0;
+    key->pub_valid = 0;
+    key->fe_comb = NULL;
+    key->sm2_inv_ready = 0;
+    key->sm2_za_ready = 0;
+    key->sm2_za_id_len = 0;
+    key->fe_var_seen = 0;
+    bn_init(&key->d);
 
     for (attempt = 0; attempt < 128; attempt++) {
         Bn n_minus_1;
@@ -69,11 +77,22 @@ int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
                 continue;
         }
 
-        rc = ecc_point_mul_g(&key->pub, &d, curve);
-        if (rc != CryptoOK)
-            goto fail;
-        if (ecc_point_is_infinity(&key->pub))
-            continue;
+        if (fe256_curve_ok(curve)) {
+            Bn x, y;
+
+            rc = fe256_point_mul_g_xy(&x, &y, &d, curve);
+            if (rc != CryptoOK)
+                goto fail;
+            bn_copy(&key->pub.x, &x);
+            bn_copy(&key->pub.y, &y);
+            bn_set_u32(&key->pub.z, 1);
+        } else {
+            rc = ecc_point_mul_g(&key->pub, &d, curve);
+            if (rc != CryptoOK)
+                goto fail;
+            if (ecc_point_is_infinity(&key->pub))
+                continue;
+        }
 
         bn_copy(&key->d, &d);
         key->has_private = 1;

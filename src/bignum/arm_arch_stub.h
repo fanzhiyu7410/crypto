@@ -13,4 +13,7 @@
 #ifndef AARCH64_BTI_J
 #define AARCH64_BTI_J
 #endif
+#ifndef AARCH64_VALID_CALL_TARGET
+#define AARCH64_VALID_CALL_TARGET
+#endif
 #endif

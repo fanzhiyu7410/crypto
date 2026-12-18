@@ -34,6 +34,10 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI S
             list(APPEND CRYPTOLIB_ASM_SOURCES
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/fe256_p256_mont_arm64.S")
         endif()
+        if(CRYPTOLIB_FE256_NISTZ_ASM)
+            list(APPEND CRYPTOLIB_ASM_SOURCES
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/ecp_nistz256_arm64.S")
+        endif()
         if(CRYPTOLIB_ARMV8_MONT_ASM)
             list(APPEND CRYPTOLIB_ASM_SOURCES
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/armv8_mont_arm64.S")
@@ -59,6 +63,8 @@ option(CRYPTOLIB_ARM64_MONT_ASM "启用 aarch64 mont_arm64.S（默认关）" OFF
 option(CRYPTOLIB_ARMV8_MONT_ASM "启用 aarch64 armv8_mont_arm64.S（默认开）" ON)
 # aarch64：P-256 专用 mul_mont 汇编（默认开）
 option(CRYPTOLIB_FE256_P256_MONT_ASM "启用 aarch64 fe256_p256_mont_arm64.S（默认开）" ON)
+# aarch64：完整 nistz256 点运算 + 固定基表（默认开）
+option(CRYPTOLIB_FE256_NISTZ_ASM "启用 aarch64 ecp_nistz256_arm64.S（默认开）" ON)
 # aarch64：Solinas fe_mul/fe_sqr 汇编（默认关，需单独验证）
 option(CRYPTOLIB_FE256_SOLINAS_ASM "启用 aarch64 fe256_solinas_arm64.S（默认关）" OFF)
 # aarch64：X25519 fe64 mul/sqr 汇编（默认关；fold 边界与调度仍不及内联 C）
@@ -125,6 +131,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQ
     if(CRYPTOLIB_FE256_P256_MONT_ASM)
         # 头文件与测试均需看见 asm 路径
         add_compile_definitions(CRYPTOLIB_FE256_P256_MONT_ASM=1)
+    endif()
+    if(CRYPTOLIB_FE256_NISTZ_ASM)
+        add_compile_definitions(CRYPTOLIB_FE256_NISTZ_ASM=1)
     endif()
     if(CRYPTOLIB_ARMV8_MONT_ASM)
         add_compile_definitions(CRYPTOLIB_ARMV8_MONT_ASM=1)
