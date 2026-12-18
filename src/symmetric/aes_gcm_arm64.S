@@ -87,24 +87,37 @@ CL_ASM_SYM(cl_aes_gcm_arm64_crypt8):
     movi    v29.4s, #0
     mov     w8, #1
     mov     v29.s[3], w8
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v0.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v1.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v2.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v3.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v4.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v5.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v6.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v7.16b, v28.16b
-    rev32   v28.16b, v28.16b
-    st1     {v28.16b}, [x22]
+    add     v0.4s, v28.4s, v29.4s
+    rev32   v0.16b, v0.16b
+    mov     w8, #2
+    mov     v29.s[3], w8
+    add     v1.4s, v28.4s, v29.4s
+    rev32   v1.16b, v1.16b
+    mov     w8, #3
+    mov     v29.s[3], w8
+    add     v2.4s, v28.4s, v29.4s
+    rev32   v2.16b, v2.16b
+    mov     w8, #4
+    mov     v29.s[3], w8
+    add     v3.4s, v28.4s, v29.4s
+    rev32   v3.16b, v3.16b
+    mov     w8, #5
+    mov     v29.s[3], w8
+    add     v4.4s, v28.4s, v29.4s
+    rev32   v4.16b, v4.16b
+    mov     w8, #6
+    mov     v29.s[3], w8
+    add     v5.4s, v28.4s, v29.4s
+    rev32   v5.16b, v5.16b
+    mov     w8, #7
+    mov     v29.s[3], w8
+    add     v6.4s, v28.4s, v29.4s
+    rev32   v6.16b, v6.16b
+    mov     w8, #8
+    mov     v29.s[3], w8
+    add     v7.4s, v28.4s, v29.4s
+    rev32   v7.16b, v7.16b
+    st1     {v7.16b}, [x22]
     ldr     q28, [x19]
     aese    v0.16b, v28.16b
     aesmc   v0.16b, v0.16b
@@ -317,24 +330,37 @@ CL_ASM_SYM(cl_aes_gcm_arm64_crypt8):
     movi    v29.4s, #0
     mov     w8, #1
     mov     v29.s[3], w8
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v0.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v1.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v2.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v3.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v4.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v5.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v6.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v7.16b, v28.16b
-    rev32   v28.16b, v28.16b
-    st1     {v28.16b}, [x22]
+    add     v0.4s, v28.4s, v29.4s
+    rev32   v0.16b, v0.16b
+    mov     w8, #2
+    mov     v29.s[3], w8
+    add     v1.4s, v28.4s, v29.4s
+    rev32   v1.16b, v1.16b
+    mov     w8, #3
+    mov     v29.s[3], w8
+    add     v2.4s, v28.4s, v29.4s
+    rev32   v2.16b, v2.16b
+    mov     w8, #4
+    mov     v29.s[3], w8
+    add     v3.4s, v28.4s, v29.4s
+    rev32   v3.16b, v3.16b
+    mov     w8, #5
+    mov     v29.s[3], w8
+    add     v4.4s, v28.4s, v29.4s
+    rev32   v4.16b, v4.16b
+    mov     w8, #6
+    mov     v29.s[3], w8
+    add     v5.4s, v28.4s, v29.4s
+    rev32   v5.16b, v5.16b
+    mov     w8, #7
+    mov     v29.s[3], w8
+    add     v6.4s, v28.4s, v29.4s
+    rev32   v6.16b, v6.16b
+    mov     w8, #8
+    mov     v29.s[3], w8
+    add     v7.4s, v28.4s, v29.4s
+    rev32   v7.16b, v7.16b
+    st1     {v7.16b}, [x22]
     ldr     q28, [x19]
     aese    v0.16b, v28.16b
     aesmc   v0.16b, v0.16b
@@ -776,24 +802,37 @@ CL_ASM_SYM(cl_aes_gcm_arm64_crypt8):
     movi    v29.4s, #0
     mov     w8, #1
     mov     v29.s[3], w8
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v0.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v1.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v2.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v3.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v4.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v5.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v6.16b, v28.16b
-    add     v28.4s, v28.4s, v29.4s
-    rev32   v7.16b, v28.16b
-    rev32   v28.16b, v28.16b
-    st1     {v28.16b}, [x22]
+    add     v0.4s, v28.4s, v29.4s
+    rev32   v0.16b, v0.16b
+    mov     w8, #2
+    mov     v29.s[3], w8
+    add     v1.4s, v28.4s, v29.4s
+    rev32   v1.16b, v1.16b
+    mov     w8, #3
+    mov     v29.s[3], w8
+    add     v2.4s, v28.4s, v29.4s
+    rev32   v2.16b, v2.16b
+    mov     w8, #4
+    mov     v29.s[3], w8
+    add     v3.4s, v28.4s, v29.4s
+    rev32   v3.16b, v3.16b
+    mov     w8, #5
+    mov     v29.s[3], w8
+    add     v4.4s, v28.4s, v29.4s
+    rev32   v4.16b, v4.16b
+    mov     w8, #6
+    mov     v29.s[3], w8
+    add     v5.4s, v28.4s, v29.4s
+    rev32   v5.16b, v5.16b
+    mov     w8, #7
+    mov     v29.s[3], w8
+    add     v6.4s, v28.4s, v29.4s
+    rev32   v6.16b, v6.16b
+    mov     w8, #8
+    mov     v29.s[3], w8
+    add     v7.4s, v28.4s, v29.4s
+    rev32   v7.16b, v7.16b
+    st1     {v7.16b}, [x22]
     cmp     w26, #10
     b.eq    .La10_g
     cmp     w26, #14

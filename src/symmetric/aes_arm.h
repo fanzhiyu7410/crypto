@@ -15,10 +15,12 @@ void cl_aes_arm_encrypt_blocks(const AesCtx *ctx, const uint8_t *in, uint8_t *ou
 void cl_aes_arm_decrypt_blocks(const AesCtx *ctx, const uint8_t *in, uint8_t *out,
                                size_t nblocks);
 
-void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t counter[16],
-                          const uint8_t *in, uint8_t *out, size_t nblocks);
-void cl_aes_arm_ctr_xor(const AesCtx *ctx, uint8_t counter[16],
-                        const uint8_t *in, uint8_t *out, size_t nblocks);
+void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t *restrict counter,
+                          const uint8_t *restrict in, uint8_t *restrict out,
+                          size_t nblocks);
+void cl_aes_arm_ctr_xor(const AesCtx *ctx, uint8_t *restrict counter,
+                        const uint8_t *restrict in, uint8_t *restrict out,
+                        size_t nblocks);
 
 void cl_aes_arm_cbc_encrypt(const AesCtx *ctx, uint8_t iv[16], const uint8_t *in,
                             uint8_t *out, size_t nblocks);

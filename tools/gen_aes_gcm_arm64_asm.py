@@ -47,16 +47,16 @@ def emit_reduce_to_y(e):
 
 
 def emit_ctr_fill8(e):
+    """GCM CTR32：+1..+8 独立向量加（无环路依赖），出口=最后已用。"""
     e("    ld1     {v28.16b}, [x22]")
     e("    rev32   v28.16b, v28.16b")
     e("    movi    v29.4s, #0")
-    e("    mov     w8, #1")
-    e("    mov     v29.s[3], w8")
     for i in range(8):
-        e("    add     v28.4s, v28.4s, v29.4s")
-        e(f"    rev32   v{i}.16b, v28.16b")
-    e("    rev32   v28.16b, v28.16b")
-    e("    st1     {v28.16b}, [x22]")
+        e(f"    mov     w8, #{i + 1}")
+        e("    mov     v29.s[3], w8")
+        e(f"    add     v{i}.4s, v28.4s, v29.4s")
+        e(f"    rev32   v{i}.16b, v{i}.16b")
+    e("    st1     {v7.16b}, [x22]")
 
 
 def emit_aese8_round(e, mc=True):
@@ -245,7 +245,7 @@ def main() -> None:
     e("    b.ne    .Lgeneric")
     e("    cbz     w27, .Lgeneric")
 
-    # —— AES-128 enc：仅 128B 窗 AESE∥PMULL（H^8）；512B 超窗在 M4 上更慢 ——
+    # —— AES-128 enc：128B 窗 AESE∥PMULL（H^8）；独立 CTR32 fill ——
     e("    cmp     x25, #128")
     e("    b.lo    .Ldone")
     emit_zero_acc(e)
