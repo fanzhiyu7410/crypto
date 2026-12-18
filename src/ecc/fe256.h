@@ -27,6 +27,10 @@ int fe256_mul2_g_key(EccPoint *r, const Bn *k1, const Bn *k2,
 
 /* 阶 n 上：r = a^{-1} mod n（普通域）；失败返回 -1 */
 int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve);
+/* 阶 n 上：r = (a·b) mod n（普通域）；失败返回 -1 */
+int fe256_order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve);
+/* 阶 n 上：r = (a+b) mod n；失败返回 -1 */
+int fe256_order_add(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve);
 /* SM2：取 (1+d)^{-1} mod n，并缓存在 key 上。失败返回 -1。 */
 int fe256_sm2_inv_1pd(Bn *out, const EccKey *key);
 /* 将 0≤a<p 的域元素约到 mod n（P-256/SM2 上通常至多一次减 n） */

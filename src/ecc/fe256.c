@@ -1992,6 +1992,79 @@ static void fe_ct_inv_n(uint64_t r[4], const uint64_t a[4],
 }
 #endif /* !CRYPTOLIB_FE256_NO_CT_EGCD */
 
+#if FE256_NISTZ
+/*
+ * P-256 阶逆：OpenSSL ecp_nistz256_inv_mod_ord 加法链
+ * (https://briansmith.org/ecc-inversion-addition-chains-01#p256_scalar_inversion)
+ */
+static void fe_ord_inv_p256_nistz(uint64_t r[4], const uint64_t a[4],
+                                  const uint64_t rr[4])
+{
+    enum {
+        i_1 = 0,
+        i_10,
+        i_11,
+        i_101,
+        i_111,
+        i_1010,
+        i_1111,
+        i_10101,
+        i_101010,
+        i_101111,
+        i_x6,
+        i_x8,
+        i_x16,
+        i_x32
+    };
+    static const uint64_t one[4] = {1, 0, 0, 0};
+    static const struct {
+        unsigned char p, i;
+    } chain[27] = {
+        {32, i_x32},   {6, i_101111}, {5, i_111},    {4, i_11},
+        {5, i_1111},   {5, i_10101},  {4, i_101},    {3, i_101},
+        {3, i_101},    {5, i_111},    {9, i_101111}, {6, i_1111},
+        {2, i_1},      {5, i_1},      {6, i_1111},   {5, i_111},
+        {4, i_111},    {5, i_111},    {5, i_101},    {3, i_11},
+        {10, i_101111},{2, i_11},     {5, i_11},     {5, i_11},
+        {3, i_1},      {7, i_10101},  {6, i_1111}
+    };
+    uint64_t table[14][4], out[4];
+    int i;
+
+    cl_ecp_nistz256_ord_mul_mont(table[i_1], a, rr);
+
+    cl_ecp_nistz256_ord_sqr_mont(table[i_10], table[i_1], 1);
+    cl_ecp_nistz256_ord_mul_mont(table[i_11], table[i_1], table[i_10]);
+    cl_ecp_nistz256_ord_mul_mont(table[i_101], table[i_11], table[i_10]);
+    cl_ecp_nistz256_ord_mul_mont(table[i_111], table[i_101], table[i_10]);
+    cl_ecp_nistz256_ord_sqr_mont(table[i_1010], table[i_101], 1);
+    cl_ecp_nistz256_ord_mul_mont(table[i_1111], table[i_1010], table[i_101]);
+    cl_ecp_nistz256_ord_sqr_mont(table[i_10101], table[i_1010], 1);
+    cl_ecp_nistz256_ord_mul_mont(table[i_10101], table[i_10101], table[i_1]);
+    cl_ecp_nistz256_ord_sqr_mont(table[i_101010], table[i_10101], 1);
+    cl_ecp_nistz256_ord_mul_mont(table[i_101111], table[i_101010],
+                                 table[i_101]);
+    cl_ecp_nistz256_ord_mul_mont(table[i_x6], table[i_101010],
+                                 table[i_10101]);
+    cl_ecp_nistz256_ord_sqr_mont(table[i_x8], table[i_x6], 2);
+    cl_ecp_nistz256_ord_mul_mont(table[i_x8], table[i_x8], table[i_11]);
+    cl_ecp_nistz256_ord_sqr_mont(table[i_x16], table[i_x8], 8);
+    cl_ecp_nistz256_ord_mul_mont(table[i_x16], table[i_x16], table[i_x8]);
+    cl_ecp_nistz256_ord_sqr_mont(table[i_x32], table[i_x16], 16);
+    cl_ecp_nistz256_ord_mul_mont(table[i_x32], table[i_x32], table[i_x16]);
+
+    cl_ecp_nistz256_ord_sqr_mont(out, table[i_x32], 64);
+    cl_ecp_nistz256_ord_mul_mont(out, out, table[i_x32]);
+    for (i = 0; i < 27; i++) {
+        cl_ecp_nistz256_ord_sqr_mont(out, out, chain[i].p);
+        cl_ecp_nistz256_ord_mul_mont(out, out, table[chain[i].i]);
+    }
+    cl_ecp_nistz256_ord_mul_mont(r, out, one);
+    cl_secure_zero(table, sizeof(table));
+    cl_secure_zero(out, sizeof(out));
+}
+#endif /* FE256_NISTZ */
+
 int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve)
 {
     FeCtx ctx;
@@ -2004,6 +2077,18 @@ int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve)
 
     ctx_from_order(&ctx, curve);
     fe_from_bn(&an, a);
+#if FE256_NISTZ
+    if (curve->algorithm == AsymmetricECC256) {
+        Fe rr;
+
+        fe_from_bn(&rr, &curve->order_mont.rr);
+        fe_ord_inv_p256_nistz(an.v, an.v, rr.v);
+        fe_to_bn(r, &an);
+        cl_secure_zero(&an, sizeof(an));
+        cl_secure_zero(&rr, sizeof(rr));
+        return 0;
+    }
+#endif
 #if defined(CRYPTOLIB_FE256_NO_CT_EGCD)
     {
         Fe am, inv;
@@ -2031,6 +2116,53 @@ int fe256_reduce_to_order(Bn *r, const Bn *a, const EccCurve *curve)
         return 0;
     }
     return bn_mod(r, a, &curve->n) == 0 ? 0 : -1;
+}
+
+int fe256_order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
+{
+    Bn am_bn, bm_bn, rm_bn;
+
+    if (r == NULL || a == NULL || b == NULL || !fe256_curve_ok(curve) ||
+        curve->order_mont.n != 8)
+        return -1;
+#if FE256_NISTZ
+    if (curve->algorithm == AsymmetricECC256) {
+        Fe aa, bb, rr, am, bm, rm, out;
+        static const uint64_t one[4] = {1, 0, 0, 0};
+
+        fe_from_bn(&aa, a);
+        fe_from_bn(&bb, b);
+        fe_from_bn(&rr, &curve->order_mont.rr);
+        cl_ecp_nistz256_ord_mul_mont(am.v, aa.v, rr.v);
+        cl_ecp_nistz256_ord_mul_mont(bm.v, bb.v, rr.v);
+        cl_ecp_nistz256_ord_mul_mont(rm.v, am.v, bm.v);
+        cl_ecp_nistz256_ord_mul_mont(out.v, rm.v, one);
+        fe_to_bn(r, &out);
+        cl_secure_zero(&aa, sizeof(aa));
+        cl_secure_zero(&bb, sizeof(bb));
+        cl_secure_zero(&am, sizeof(am));
+        cl_secure_zero(&bm, sizeof(bm));
+        cl_secure_zero(&rm, sizeof(rm));
+        cl_secure_zero(&out, sizeof(out));
+        return 0;
+    }
+#endif
+    mont_to(&am_bn, a, &curve->order_mont);
+    mont_to(&bm_bn, b, &curve->order_mont);
+    mont_mul(&rm_bn, &am_bn, &bm_bn, &curve->order_mont);
+    mont_from(r, &rm_bn, &curve->order_mont);
+    cl_secure_zero(&am_bn, sizeof(am_bn));
+    cl_secure_zero(&bm_bn, sizeof(bm_bn));
+    cl_secure_zero(&rm_bn, sizeof(rm_bn));
+    return 0;
+}
+
+int fe256_order_add(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
+{
+    if (r == NULL || a == NULL || b == NULL || !fe256_curve_ok(curve))
+        return -1;
+    bn_add_mod(r, a, b, &curve->n);
+    return 0;
 }
 
 /* d ∈ [1,n-2] ⇒ 1+d ∈ [2,n-1]。持锁求逆，避免与 fe256_key_clear 交叉写密钥。 */

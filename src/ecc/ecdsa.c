@@ -135,7 +135,17 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
         } else if (bn_mod_inverse(&kin, &k, &curve->n) != 0) {
             return CryptoErrInternal;
         }
-        {
+        if (fe256_curve_ok(curve)) {
+            Bn rd, t;
+
+            /* s = k^{-1}·(e + r·d) mod n；P-256 走紧凑 ord_mul */
+            if (fe256_order_mul(&rd, &r, &key->d, curve) != 0 ||
+                fe256_order_add(&t, &e, &rd, curve) != 0 ||
+                fe256_order_mul(&s, &kin, &t, curve) != 0)
+                return CryptoErrInternal;
+            cl_secure_zero(&rd, sizeof(rd));
+            cl_secure_zero(&t, sizeof(t));
+        } else {
             Bn rm, dm, em, kinm, tmpm, sm;
 
             order_to(&rm, &r, curve);
@@ -212,7 +222,11 @@ int ecc_verify(const EccKey *key, DigestAlgorithm digest,
     } else if (bn_mod_inverse(&w, &s, &curve->n) != 0) {
         return CryptoErrAuth;
     }
-    {
+    if (fe256_curve_ok(curve)) {
+        if (fe256_order_mul(&u1, &e, &w, curve) != 0 ||
+            fe256_order_mul(&u2, &r, &w, curve) != 0)
+            return CryptoErrAuth;
+    } else {
         Bn em, wm, rm, u1m, u2m;
 
         order_to(&em, &e, curve);
