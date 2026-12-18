@@ -29,7 +29,8 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI S
             "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_arm64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_arm64.S"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_gcm_arm64.S")
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_gcm_arm64.S"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_cbc_arm64.S")
         if(CRYPTOLIB_FE256_P256_MONT_ASM)
             list(APPEND CRYPTOLIB_ASM_SOURCES
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/fe256_p256_mont_arm64.S")
