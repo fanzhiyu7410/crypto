@@ -19,7 +19,7 @@
 .\tools\adb_bench.ps1 -Bulk 16777216 -MinSec 1 -Pin
 ```
 
-设备单测：103 通过 / 0 失败 / 15 跳过（跳过项依赖本机 `openssl` 命令行）。
+设备单测：107 通过 / 0 失败 / 15 跳过（跳过项依赖本机 `openssl` 命令行）。
 
 ## 结果
 
@@ -51,41 +51,41 @@
 
 | 项目 | 指标 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
 | --- | --- | ---: | --- | ---: | ---: | ---: |
-| RSA-2048 | keygen | 5.6 | armv8-mont | 8.3 | 4.0 | 2.08× |
-| RSA-2048 | sign | 281 | armv8-mont | 342 | 317 | 1.08× |
-| RSA-2048 | verify | 9336 | armv8-mont | 11729 | 10901 | 1.08× |
-| RSA-3072 | keygen | 1.6 | armv8-mont | 1.3 | 1.5 | **0.87×** |
-| RSA-3072 | sign | 86.6 | armv8-mont | 112 | 101 | 1.11× |
-| RSA-3072 | verify | 4561 | armv8-mont | 5479 | 4980 | 1.10× |
-| RSA-4096 | keygen | 0.4 | armv8-mont | 0.4 | 0.4 | 1.00× |
-| RSA-4096 | sign | 37.0 | armv8-mont | 48.7 | 44.8 | 1.09× |
-| RSA-4096 | verify | 2721 | armv8-mont | 3065 | 2823 | 1.09× |
-| ECDSA P-256 | keygen | 38801 | armv8-mont | 38408 | 20037 | 1.92× |
-| ECDSA P-256 | sign | 32778 | armv8-mont | 33213 | 14048 | 2.36× |
-| ECDSA P-256 | verify | 18190 | armv8-mont | 17852 | 4793 | 3.72× |
-| ECDSA P-384 | keygen | 5104 | armv8-mont | 5138 | 460 | 11× |
-| ECDSA P-384 | sign | 3596 | armv8-mont | 3467 | 439 | 7.89× |
-| ECDSA P-384 | verify | 2226 | armv8-mont | 2188 | 554 | 3.95× |
-| ECDSA P-521 | keygen | 1566 | armv8-mont | 1489 | 170 | 8.78× |
-| ECDSA P-521 | sign | 1080 | armv8-mont | 1070 | 163 | 6.56× |
-| ECDSA P-521 | verify | 640 | armv8-mont | 654 | 222 | 2.95× |
-| SM2 sign | keygen | 37127 | armv8-mont | 36985 | 8187 | 4.52× |
-| SM2 sign | sign | 35908 | armv8-mont | 35872 | 5058 | 7.09× |
-| SM2 sign | verify | 17604 | armv8-mont | 18124 | 2471 | 7.33× |
-| Ed25519 | keygen | 17533 | armv8-mont | 18084 | 12128 | 1.49× |
-| Ed25519 | sign | 15713 | armv8-mont | 16347 | 12590 | 1.30× |
-| Ed25519 | verify | 5498 | armv8-mont | 5612 | 4178 | 1.34× |
-| ECDH P-256 | keygen | 38773 | armv8-mont | 38286 | 20035 | 1.91× |
-| ECDH P-256 | agree | 15570 | armv8-mont | 15751 | 2919 | 5.40× |
-| ECDH P-384 | keygen | 5174 | armv8-mont | 5132 | 443 | 12× |
-| ECDH P-384 | agree | 1856 | armv8-mont | 1942 | 233 | 8.35× |
-| ECDH P-521 | keygen | 1567 | armv8-mont | 1509 | 174 | 8.65× |
-| ECDH P-521 | agree | 547 | armv8-mont | 540 | 87.5 | 6.17× |
-| X25519 | keygen | 18293 | armv8-mont | 18047 | 12300 | 1.47× |
-| X25519 | agree | 4077 | armv8-mont | 3907 | 2975 | 1.31× |
-| SM2 key exchange KAP | exchange | 6688 | armv8-mont | 6763 | — | — |
-| SM2 encrypt | encrypt | 5279 | armv8-mont | 5057 | 2576 | 1.96× |
-| SM2 encrypt | decrypt | 5877 | armv8-mont | 5891 | 3793 | 1.55× |
+| RSA-2048 | keygen | 4.7 | armv8-mont | 6.6 | 3.7 | 1.78× |
+| RSA-2048 | sign | 279 | armv8-mont | 358 | 316 | 1.13× |
+| RSA-2048 | verify | 9293 | armv8-mont | 11556 | 10553 | 1.09× |
+| RSA-3072 | keygen | 1.5 | armv8-mont | 1.1 | 1.3 | **0.85×** |
+| RSA-3072 | sign | 87.3 | armv8-mont | 109 | 97.1 | 1.12× |
+| RSA-3072 | verify | 4654 | armv8-mont | 5312 | 4857 | 1.09× |
+| RSA-4096 | keygen | 0.3 | armv8-mont | 0.3 | 0.7 | **0.43×** |
+| RSA-4096 | sign | 36.2 | armv8-mont | 48.6 | 44.8 | 1.08× |
+| RSA-4096 | verify | 2734 | armv8-mont | 3009 | 2826 | 1.06× |
+| ECDSA P-256 | keygen | 28870 | armv8-mont | 30317 | 20055 | 1.51× |
+| ECDSA P-256 | sign | 26128 | armv8-mont | 25693 | 14152 | 1.82× |
+| ECDSA P-256 | verify | 17985 | armv8-mont | 17569 | 4882 | 3.60× |
+| ECDSA P-384 | keygen | 4528 | armv8-mont | 4394 | 452 | 9.71× |
+| ECDSA P-384 | sign | 3277 | armv8-mont | 3131 | 440 | 7.12× |
+| ECDSA P-384 | verify | 2123 | armv8-mont | 2175 | 548 | 3.96× |
+| ECDSA P-521 | keygen | 1282 | armv8-mont | 1231 | 167 | 7.39× |
+| ECDSA P-521 | sign | 928 | armv8-mont | 928 | 162 | 5.71× |
+| ECDSA P-521 | verify | 543 | armv8-mont | 633 | 217 | 2.91× |
+| SM2 sign | keygen | 29055 | armv8-mont | 28922 | 8144 | 3.55× |
+| SM2 sign | sign | 27108 | armv8-mont | 28203 | 5043 | 5.59× |
+| SM2 sign | verify | 17563 | armv8-mont | 18342 | 2475 | 7.41× |
+| Ed25519 | keygen | 17536 | armv8-mont | 18063 | 12216 | 1.48× |
+| Ed25519 | sign | 15644 | armv8-mont | 16307 | 12443 | 1.31× |
+| Ed25519 | verify | 5648 | armv8-mont | 5421 | 4126 | 1.31× |
+| ECDH P-256 | keygen | 28952 | armv8-mont | 30466 | 20124 | 1.51× |
+| ECDH P-256 | agree | 12686 | armv8-mont | 12594 | 2922 | 4.31× |
+| ECDH P-384 | keygen | 4367 | armv8-mont | 4521 | 440 | 10× |
+| ECDH P-384 | agree | 1612 | armv8-mont | 1673 | 235 | 7.12× |
+| ECDH P-521 | keygen | 1280 | armv8-mont | 1243 | 175 | 7.11× |
+| ECDH P-521 | agree | 491 | armv8-mont | 498 | 87.2 | 5.72× |
+| X25519 | keygen | 18199 | armv8-mont | 17716 | 12146 | 1.46× |
+| X25519 | agree | 4074 | armv8-mont | 3942 | 3036 | 1.30× |
+| SM2 key exchange KAP | exchange | 5621 | armv8-mont | 5630 | — | — |
+| SM2 encrypt | encrypt | 4836 | armv8-mont | 4771 | 2578 | 1.85× |
+| SM2 encrypt | decrypt | 5555 | armv8-mont | 5694 | 3793 | 1.50× |
 
 ## 说明
 
@@ -96,7 +96,9 @@
 
 ## 安全性说明
 
-- **ECC / SM2 / ECDH 的私钥标量乘不是常数时间**：查表下标和窗口取值依赖秘密标量，存在缓存时序侧信道；OpenSSL 的对应实现是常数时间的。上表中这几项的领先有一部分来自这一差异，不应视为同等安全条件下的对比。
+- ECDSA、ECDH、SM2（签名、加解密、密钥交换）和密钥生成中，涉及私钥与 nonce 的运算是常数时间的：窗口数固定、取表时扫描整行、模加减无分支。CI 用 valgrind 检查 Linux 上生成的机器码，x86-64 与 arm64、gcc 与 clang 都没有发现依赖秘密的分支或下标；Windows、Android 和 macOS 的产物源码相同，但没有单独检查。
+- 验签只处理公开数据，仍用更快的变时算法。
+- 剩余的已知泄露：标量最高 32 位全为零时会少处理一个肢，概率 2^-32；这项检查不覆盖功耗、电磁和故障攻击。
 - RSA 私钥模幂的窗口查表同样依赖秘密指数。私钥运算后会用公钥回验，防止故障泄露素因子（已计入 sign 数字）。
 - AES / SM4 / GHASH 的**软件**实现使用查表，有时序泄露；有硬件指令时不走这条路径（SM4 单块/CBC 除外）。
 - X25519 与 Ed25519 签名的标量乘为常数时间。椭圆曲线模逆（64 位平台）使用常数时间 safegcd；RSA 计算 `qinv` 时仍用变时的二进制扩展欧几里得。

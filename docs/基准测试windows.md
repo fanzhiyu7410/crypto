@@ -20,7 +20,7 @@
 .\build\examples\bench_hw.exe 16777216 1.0 -Only SHA-512
 ```
 
-单测：103 通过 / 0 失败。优化思路见 [`优化方案windows.md`](优化方案windows.md)；表格由 `tools/bench_table.py` 生成。
+单测：107 通过 / 0 失败。优化思路见 [`优化方案windows.md`](优化方案windows.md)；表格由 `tools/bench_table.py` 生成。
 
 ## 结果
 
@@ -52,45 +52,46 @@
 
 | 项目 | 指标 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
 | --- | --- | ---: | --- | ---: | ---: | ---: |
-| RSA-2048 | keygen | 18.6 | AVX512-IFMA | 21.8 | 24.9 | **0.88×** |
-| RSA-2048 | sign | 1082 | AVX512-IFMA | 3866 | 3995 | **0.97×** |
-| RSA-2048 | verify | 31602 | AVX512-IFMA | 91916 | 58621 | 1.57× |
-| RSA-3072 | keygen | 4.7 | AVX512-IFMA | 8.2 | 7.7 | 1.06× |
-| RSA-3072 | sign | 333 | AVX512-IFMA | 1497 | 1442 | 1.04× |
-| RSA-3072 | verify | 14365 | AVX512-IFMA | 36057 | 30136 | 1.20× |
-| RSA-4096 | keygen | 1.3 | AVX512-IFMA | 4.0 | 2.7 | 1.48× |
-| RSA-4096 | sign | 136 | AVX512-IFMA | 704 | 727 | **0.97×** |
-| RSA-4096 | verify | 7850 | AVX512-IFMA | 29840 | 18019 | 1.66× |
-| ECDSA P-256 | keygen | 52434 | AVX512-IFMA | 146806 | 55280 | 2.66× |
-| ECDSA P-256 | sign | 49266 | AVX512-IFMA | 113192 | 45075 | 2.51× |
-| ECDSA P-256 | verify | 19946 | AVX512-IFMA | 61454 | 17141 | 3.59× |
-| ECDSA P-384 | keygen | 15495 | AVX512-IFMA | 15418 | 1384 | 11× |
-| ECDSA P-384 | sign | 11007 | AVX512-IFMA | 11222 | 1353 | 8.30× |
-| ECDSA P-384 | verify | 6720 | AVX512-IFMA | 6353 | 1622 | 3.92× |
-| ECDSA P-521 | keygen | 5618 | AVX512-IFMA | 5940 | 604 | 9.84× |
-| ECDSA P-521 | sign | 4052 | AVX512-IFMA | 4028 | 559 | 7.20× |
-| ECDSA P-521 | verify | 2358 | AVX512-IFMA | 2450 | 729 | 3.36× |
-| SM2 sign | keygen | 65823 | AVX512-IFMA | 136744 | 3028 | 45× |
-| SM2 sign | sign | 59998 | AVX512-IFMA | 118412 | 3046 | 39× |
-| SM2 sign | verify | 25186 | AVX512-IFMA | 60431 | 3497 | 17× |
-| Ed25519 | keygen | 76761 | AVX512-IFMA | 74289 | 31285 | 2.37× |
-| Ed25519 | sign | 62736 | AVX512-IFMA | 63154 | 32231 | 1.96× |
-| Ed25519 | verify | 26656 | AVX512-IFMA | 27549 | 11242 | 2.45× |
-| ECDH P-256 | keygen | 51576 | AVX512-IFMA | 142845 | 58409 | 2.45× |
-| ECDH P-256 | agree | 16435 | AVX512-IFMA | 52317 | 10840 | 4.83× |
-| ECDH P-384 | keygen | 16259 | AVX512-IFMA | 15778 | 1312 | 12× |
-| ECDH P-384 | agree | 5610 | AVX512-IFMA | 5341 | 690 | 7.75× |
-| ECDH P-521 | keygen | 5777 | AVX512-IFMA | 5912 | 598 | 9.88× |
-| ECDH P-521 | agree | 1941 | AVX512-IFMA | 2042 | 296 | 6.90× |
-| X25519 | keygen | 77670 | AVX512-IFMA | 77726 | 33809 | 2.30× |
-| X25519 | agree | 13838 | AVX512-IFMA | 19082 | 17977 | 1.06× |
-| SM2 key exchange KAP | exchange | 9441 | AVX512-IFMA | 22149 | — | — |
-| SM2 encrypt | encrypt | 7518 | AVX512-IFMA | 18690 | 1657 | 11× |
-| SM2 encrypt | decrypt | 8477 | AVX512-IFMA | 21529 | 3266 | 6.59× |
+| RSA-2048 | keygen | 12.5 | AVX512-IFMA | 25.1 | 20.9 | 1.20× |
+| RSA-2048 | sign | 890 | AVX512-IFMA | 3460 | 3425 | 1.01× |
+| RSA-2048 | verify | 29140 | AVX512-IFMA | 81386 | 52478 | 1.55× |
+| RSA-3072 | keygen | 4.4 | AVX512-IFMA | 8.3 | 4.0 | 2.08× |
+| RSA-3072 | sign | 304 | AVX512-IFMA | 1322 | 1283 | 1.03× |
+| RSA-3072 | verify | 15164 | AVX512-IFMA | 32387 | 27280 | 1.19× |
+| RSA-4096 | keygen | 0.5 | AVX512-IFMA | 2.9 | 2.4 | 1.21× |
+| RSA-4096 | sign | 127 | AVX512-IFMA | 645 | 650 | 0.99× |
+| RSA-4096 | verify | 7408 | AVX512-IFMA | 26913 | 17075 | 1.58× |
+| ECDSA P-256 | keygen | 35875 | AVX512-IFMA | 97441 | 51496 | 1.89× |
+| ECDSA P-256 | sign | 32570 | AVX512-IFMA | 78603 | 42947 | 1.83× |
+| ECDSA P-256 | verify | 18483 | AVX512-IFMA | 54239 | 16109 | 3.37× |
+| ECDSA P-384 | keygen | 13197 | AVX512-IFMA | 13998 | 1226 | 11× |
+| ECDSA P-384 | sign | 9605 | AVX512-IFMA | 9694 | 1189 | 8.15× |
+| ECDSA P-384 | verify | 6190 | AVX512-IFMA | 6028 | 1450 | 4.16× |
+| ECDSA P-521 | keygen | 4316 | AVX512-IFMA | 4299 | 542 | 7.94× |
+| ECDSA P-521 | sign | 3177 | AVX512-IFMA | 3186 | 525 | 6.07× |
+| ECDSA P-521 | verify | 2103 | AVX512-IFMA | 2156 | 670 | 3.22× |
+| SM2 sign | keygen | 42808 | AVX512-IFMA | 89982 | 2865 | 31× |
+| SM2 sign | sign | 39523 | AVX512-IFMA | 84976 | 2738 | 31× |
+| SM2 sign | verify | 22750 | AVX512-IFMA | 58135 | 3231 | 18× |
+| Ed25519 | keygen | 70014 | AVX512-IFMA | 70876 | 29669 | 2.39× |
+| Ed25519 | sign | 55732 | AVX512-IFMA | 57600 | 29067 | 1.98× |
+| Ed25519 | verify | 24470 | AVX512-IFMA | 24259 | 10122 | 2.40× |
+| ECDH P-256 | keygen | 34288 | AVX512-IFMA | 96446 | 50454 | 1.91× |
+| ECDH P-256 | agree | 12628 | AVX512-IFMA | 40011 | 9802 | 4.08× |
+| ECDH P-384 | keygen | 12710 | AVX512-IFMA | 13075 | 1295 | 10× |
+| ECDH P-384 | agree | 4584 | AVX512-IFMA | 4658 | 618 | 7.54× |
+| ECDH P-521 | keygen | 4384 | AVX512-IFMA | 4290 | 542 | 7.91× |
+| ECDH P-521 | agree | 1712 | AVX512-IFMA | 1726 | 277 | 6.23× |
+| X25519 | keygen | 70181 | AVX512-IFMA | 72640 | 30582 | 2.38× |
+| X25519 | agree | 12114 | AVX512-IFMA | 17508 | 16995 | 1.03× |
+| SM2 key exchange KAP | exchange | 7627 | AVX512-IFMA | 16767 | — | — |
+| SM2 encrypt | encrypt | 6485 | AVX512-IFMA | 15504 | 1490 | 10× |
+| SM2 encrypt | decrypt | 7320 | AVX512-IFMA | 18882 | 2969 | 6.36× |
 
 ## 读数注意
 
 - 两个程序先后运行，睿频和后台负载会带来约 ±10% 波动。AES 的 ECB/CTR/GCM 在 16 MiB 下受内存带宽限制，后台有负载时可从 11 GiB/s 掉到 8 GiB/s，单轮偏低请用 `-Only` 复测。
+- 非对称表是私钥运算改成常数时间之后重测的，当时整机比测对称表时慢约 5–10%（OpenSSL 同样变慢），请以比值为准。
 - RSA keygen 是随机素数搜索，样本只有几十次，方差很大，不宜据此下结论。
 - 小包 AES-GCM（4 KiB）约 6.8–8.5 GiB/s，AES-256 略低于 OpenSSL（约 8.4 GiB/s），差距来自每次调用的密钥幂建表。
 - P-384 / P-521 在 x86 上没有专用汇编，software 与加速两列是同一实现。
@@ -104,12 +105,14 @@
 | AES-GCM | `aes_vaes.c`：512 B 窗口，VAES 与 VPCLMUL 交织，一次约化 |
 | SM3 / SM4 | BMI2 汇编 / AVX-512 GFNI |
 | RSA | AVX-512 IFMA，CRT 双流 |
-| P-256 / SM2 | Montgomery（MULX/ADX）+ 固定基表，safegcd 求逆 |
+| P-256 / SM2 | Montgomery（MULX/ADX），常数时间固定窗标量乘（`ct_scalar.inc.h`），safegcd 求逆 |
 | X25519 | 4×64 位 MULX/ADX 阶梯，互不依赖的乘法相邻排布 |
 
 ## 安全性说明
 
-- **ECC / SM2 / ECDH 的私钥标量乘不是常数时间**：查表下标和窗口取值依赖秘密标量，存在缓存时序侧信道；OpenSSL 的对应实现是常数时间的。上表中这几项的领先有一部分来自这一差异，不应视为同等安全条件下的对比。
+- ECDSA、ECDH、SM2（签名、加解密、密钥交换）和密钥生成中，涉及私钥与 nonce 的运算是常数时间的：窗口数固定、取表时扫描整行、模加减无分支。CI 用 valgrind 检查 Linux 上生成的机器码，x86-64 与 arm64、gcc 与 clang 都没有发现依赖秘密的分支或下标；Windows、Android 和 macOS 的产物源码相同，但没有单独检查。
+- 验签只处理公开数据，仍用更快的变时算法。
+- 剩余的已知泄露：标量最高 32 位全为零时会少处理一个肢，概率 2^-32；这项检查不覆盖功耗、电磁和故障攻击。
 - RSA 私钥模幂的窗口查表同样依赖秘密指数。私钥运算后会用公钥回验，防止故障泄露素因子（已计入 sign 数字）。
 - AES / SM4 / GHASH 的**软件**实现使用查表，有时序泄露；有硬件指令时不走这条路径（SM4 单块/CBC 除外）。
 - X25519 与 Ed25519 签名的标量乘为常数时间。椭圆曲线模逆（64 位平台）使用常数时间 safegcd；RSA 计算 `qinv` 时仍用变时的二进制扩展欧几里得。

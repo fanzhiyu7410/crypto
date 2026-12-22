@@ -33,7 +33,8 @@
 
 | 算法 | 文件 | 做法 |
 | --- | --- | --- |
-| P-256 | `ecp_nistz256_arm64.S`、`fe256_p256_mont_arm64.S` | 点运算整体用汇编（源自 OpenSSL，Apache-2.0），加 8 位窗固定基表 |
+| P-256 | `ecp_nistz256_arm64.S`、`fe256_p256_mont_arm64.S` | 点运算整体用汇编（源自 OpenSSL，Apache-2.0） |
+| 秘密标量乘 | `ct_scalar.inc.h`、`ct_select.c` | 常数时间，NEON 扫描整行取表；原理与代价见 [`优化方案windows.md`](优化方案windows.md) 3.4 节。A75 上 P-256 / SM2 慢约 20%，P-384 / P-521 慢约 10% |
 | SM2 | `fe256_sm2_mont_arm64.S` | n0=1，约化不含乘法 |
 | RSA | `armv8_mont_arm64.S` | sqr8x / mul4x（源自 OpenSSL，Apache-2.0） |
 | X25519 | `x25519_fe64.c` | 4×64 位 C 实现（`__int128`），热路径强制内联；2779 → 约 3900–4100 ops/s |
@@ -61,7 +62,7 @@
 
 | 优先级 | 项目 | 说明 |
 | --- | --- | --- |
-| 高 | 私钥标量乘常数时间化 | 与 x86 同一问题，见 [`优化方案windows.md`](优化方案windows.md) 第 5 节 |
+| 高 | RSA 私钥窗口查表常数时间化 | 与 x86 同一问题，见 [`优化方案windows.md`](优化方案windows.md) 第 5 节 |
 | 中 | AES-GCM | 仍落后 OpenSSL。需要继续压指令数：约化次数、尾轮与异或合并、解密路径也改用窄核版 |
 | 中 | AES-ECB | 略落后，加宽交织并让轮密钥常驻寄存器 |
 | 低 | SHA3-256 | 目前是通用 C 实现，可写标量汇编 |
