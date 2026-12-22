@@ -5,6 +5,7 @@
 #include "bignum/mont_adx.h"
 #include "bignum/mont_inline.h"
 #include "common/cpu.h"
+#include "common/ct.h"
 
 #include <string.h>
 
@@ -308,34 +309,26 @@ void cl_mont_sqr256(uint32_t r[8], const uint32_t a[8], const uint32_t m[8],
 static void cond_sub_u64_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
                            int n)
 {
-    uint64_t diff[CL_MONT_U64_MAX];
-    uint64_t borrow = 0;
-    int ge;
+    uint64_t d[CL_MONT_U64_MAX];
+    uint64_t borrow = 0, keep;
     int i;
 
-    ge = (t[n] != 0);
-    if (!ge) {
-        for (i = n - 1; i >= 0; i--) {
-            if (t[i] != m[i]) {
-                ge = t[i] > m[i];
-                break;
-            }
-        }
-        if (i < 0)
-            ge = 1;
-    }
-    if (!ge) {
-        for (i = 0; i < n; i++)
-            r[i] = t[i];
+#if defined(CL_LIMB_X86)
+    if (n == 9) {
+        cl_csub9(r, t, t[9], m);
         return;
     }
+#endif
+    /* 掩码选择，不对 t 分支：P-384/P-521 的域与阶运算会走到这里 */
     for (i = 0; i < n; i++) {
-        unsigned __int128 v = (unsigned __int128)t[i] - m[i] - borrow;
-        diff[i] = (uint64_t)v;
-        borrow = (uint64_t)(v >> 64) ? 1u : 0u;
+        const unsigned __int128 v = (unsigned __int128)t[i] - m[i] - borrow;
+
+        d[i] = (uint64_t)v;
+        borrow = (uint64_t)(v >> 64) & 1u;
     }
+    keep = cl_ct_mask(borrow & (t[n] ^ 1u));
     for (i = 0; i < n; i++)
-        r[i] = diff[i];
+        r[i] = d[i] ^ ((d[i] ^ t[i]) & keep);
 }
 
 #if defined(__clang__)

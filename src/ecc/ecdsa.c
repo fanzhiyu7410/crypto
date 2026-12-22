@@ -3,6 +3,7 @@
 #include "ecc/fe384.h"
 #include "ecc/fe521.h"
 
+#include "common/ct.h"
 #include "common/mem.h"
 #include "digest/digest_internal.h"
 
@@ -87,6 +88,9 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
     rc = digest_to_int(&e, hash, spec->digest_size, curve);
     if (rc != CryptoOK)
         return rc;
+    /* e 公开；先约到 [0, n)，后面与 r·d 的模加才能用常数时间版本 */
+    if (bn_cmp(&e, &curve->n) >= 0 && bn_mod(&e, &e, &curve->n) != 0)
+        return CryptoErrInternal;
 
     for (attempt = 0; attempt < 128; attempt++) {
         if (bn_random_below(&k, &curve->n) != CryptoOK) {
@@ -95,6 +99,7 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
         }
         if (bn_is_zero(&k))
             continue;
+        CL_CT_SECRET(k.limb, sizeof(k.limb));
 
         if (fe256_curve_ok(curve)) {
             rc = fe256_point_mul_g_xy(&rx, &ry, &k, curve);
@@ -110,6 +115,7 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
         }
         if (rc != CryptoOK)
             goto done;
+        CL_CT_PUBLIC(&rx, sizeof(rx)); /* r = x mod n 会随签名公开 */
         if (fe256_curve_ok(curve)) {
             if (fe256_reduce_to_order(&r, &rx, curve) != 0) {
                 rc = CryptoErrInternal;

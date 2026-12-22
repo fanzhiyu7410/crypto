@@ -50,3 +50,34 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure -C Release
+
+  # 私钥与 nonce 标成“未初始化”后交给 memcheck，报告依赖它们的分支和下标
+  constant-time:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        cc: [gcc, clang]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build valgrind clang
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_C_FLAGS=-g \
+            -DCRYPTOLIB_CTGRIND=ON -DCRYPTOLIB_BUILD_EXAMPLES=OFF
+          cmake --build build --target ctgrind_ecc
+
+      - name: Check
+        run: |
+          # 先确认检查有效：故意按秘密分支必须报错
+          if valgrind -q --error-exitcode=9 build/tests/ctgrind_ecc canary; then
+            echo "canary 没有被发现"; exit 1
+          fi
+          valgrind --error-exitcode=9 build/tests/ctgrind_ecc

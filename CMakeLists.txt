@@ -7,6 +7,8 @@ option(CRYPTOLIB_BUILD_TESTS    "构建单元测试" ON)
 option(CRYPTOLIB_BUILD_SHARED   "构建动态库" OFF)
 option(CRYPTOLIB_BUILD_EXAMPLES "构建示例程序" ON)
 option(CRYPTOLIB_SANITIZE       "启用 ASan/UBSan (GCC/Clang)" OFF)
+# 用 valgrind 检查私钥运算有没有依赖秘密的分支或下标，见 tests/ctgrind_ecc.c
+option(CRYPTOLIB_CTGRIND        "常数时间检查构建（需要 valgrind 头文件）" OFF)
 # aarch64：独立 mont_arm64.S 慢于内联 C，默认关；ON 时供 soft vs asm 对比
 option(CRYPTOLIB_ARM64_MONT_ASM "启用 aarch64 mont_arm64.S（默认关）" OFF)
 # aarch64：OpenSSL 系大宽 mont（RSA-3072/4096 等，默认开）
@@ -184,6 +186,10 @@ else()
         # 静态库自身不链接，必须传给使用者
         target_link_options(cryptolib PUBLIC -fsanitize=address,undefined)
     endif()
+endif()
+
+if(CRYPTOLIB_CTGRIND)
+    target_compile_definitions(cryptolib PUBLIC CRYPTOLIB_CTGRIND=1)
 endif()
 
 if(CRYPTOLIB_BUILD_TESTS)

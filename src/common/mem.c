@@ -1,5 +1,7 @@
 #include "common/mem.h"
 
+#include "common/ct.h"
+
 #include <stdint.h>
 #include <string.h>
 
@@ -37,6 +39,7 @@ int cl_ct_memcmp(const void *a, const void *b, size_t n)
     for (i = 0; i < n; i++) {
         diff |= (unsigned char)(pa[i] ^ pb[i]);
     }
+    CL_CT_PUBLIC(&diff, sizeof(diff)); /* 是否相等本身是公开结论 */
     return (int)diff;
 }
 

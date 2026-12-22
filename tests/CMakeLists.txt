@@ -42,3 +42,15 @@ endif()
 
 add_test(NAME cryptolib.unit COMMAND cryptolib_tests)
 set_tests_properties(cryptolib.unit PROPERTIES TIMEOUT 900)
+
+if(CRYPTOLIB_CTGRIND)
+    add_executable(ctgrind_ecc ctgrind_ecc.c)
+    target_link_libraries(ctgrind_ecc PRIVATE cryptolib)
+    target_include_directories(ctgrind_ecc PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    find_program(VALGRIND valgrind)
+    if(VALGRIND)
+        add_test(NAME cryptolib.ctgrind
+            COMMAND ${VALGRIND} -q --error-exitcode=1 $<TARGET_FILE:ctgrind_ecc>)
+        set_tests_properties(cryptolib.ctgrind PROPERTIES TIMEOUT 900)
+    endif()
+endif()

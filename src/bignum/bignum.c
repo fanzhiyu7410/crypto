@@ -2,6 +2,7 @@
 #include "bignum/modinv64.h"
 #include "bignum/mont_ifma.h"
 #include "common/common.h"
+#include "common/ct.h"
 #include "common/mem.h"
 #include "common/random.h"
 
@@ -36,6 +37,102 @@ void bn_copy(Bn *r, const Bn *a)
     if (a->n < BN_LIMBS)
         memset(r->limb + a->n, 0, sizeof(uint32_t) * (BN_LIMBS - (size_t)a->n));
     r->n = a->n;
+}
+
+/*
+ * 去掉前导零肢，不对肢的内容分支。得到的 n 会影响后续循环次数，
+ * 但秘密标量的最高 32 位全零只有 2^-32 的概率，视为公开。
+ */
+void bn_ct_normalize(Bn *a)
+{
+    uint32_t n = 0;
+    int i;
+
+    for (i = 0; i < a->n; i++) {
+        const uint32_t v = a->limb[i];
+        const uint32_t m =
+            (uint32_t)cl_ct_mask((v | ((uint32_t)0 - v)) >> 31);
+
+        n = (n & ~m) | ((uint32_t)(i + 1) & m);
+    }
+    a->n = (int)(n & 0xffffu); /* n <= BN_LIMBS；掩一下让编译器知道非负 */
+    CL_CT_PUBLIC(&a->n, sizeof(a->n));
+}
+
+/* a < m */
+int bn_ct_lt(const Bn *a, const Bn *m)
+{
+    const int n = CL_MAX(a->n, m->n);
+    uint32_t borrow = 0;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const uint32_t x = i < a->n ? a->limb[i] : 0;
+        const uint32_t y = i < m->n ? m->limb[i] : 0;
+
+        borrow = (uint32_t)(((uint64_t)x - y - borrow) >> 63);
+    }
+    CL_CT_PUBLIC(&borrow, sizeof(borrow)); /* 只公开比较结果本身 */
+    return (int)borrow;
+}
+
+/* r = a + b mod m，要求 a, b < m */
+void bn_ct_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m)
+{
+    uint32_t t[BN_LIMBS], d[BN_LIMBS];
+    const int n = m->n;
+    uint64_t carry = 0;
+    uint32_t borrow = 0, keep;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        carry += (uint64_t)(i < a->n ? a->limb[i] : 0) +
+                 (i < b->n ? b->limb[i] : 0);
+        t[i] = (uint32_t)carry;
+        carry >>= 32;
+    }
+    for (i = 0; i < n; i++) {
+        const uint64_t v = (uint64_t)t[i] - m->limb[i] - borrow;
+
+        d[i] = (uint32_t)v;
+        borrow = (uint32_t)(v >> 63);
+    }
+    keep = (uint32_t)cl_ct_mask(borrow & ((uint32_t)carry ^ 1u));
+    bn_init(r);
+    for (i = 0; i < n; i++)
+        r->limb[i] = d[i] ^ ((d[i] ^ t[i]) & keep);
+    r->n = n;
+    bn_ct_normalize(r);
+    cl_secure_zero(t, sizeof(uint32_t) * (size_t)n);
+    cl_secure_zero(d, sizeof(uint32_t) * (size_t)n);
+}
+
+/* r = a - b mod m，要求 a, b < m */
+void bn_ct_sub_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m)
+{
+    uint32_t t[BN_LIMBS];
+    const int n = m->n;
+    uint64_t carry = 0;
+    uint32_t borrow = 0, mask;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const uint64_t v = (uint64_t)(i < a->n ? a->limb[i] : 0) -
+                           (i < b->n ? b->limb[i] : 0) - borrow;
+
+        t[i] = (uint32_t)v;
+        borrow = (uint32_t)(v >> 63);
+    }
+    mask = (uint32_t)cl_ct_mask(borrow);
+    bn_init(r);
+    for (i = 0; i < n; i++) {
+        carry += (uint64_t)t[i] + (m->limb[i] & mask);
+        r->limb[i] = (uint32_t)carry;
+        carry >>= 32;
+    }
+    r->n = n;
+    bn_ct_normalize(r);
+    cl_secure_zero(t, sizeof(uint32_t) * (size_t)n);
 }
 
 int bn_is_zero(const Bn *a)
@@ -98,26 +195,25 @@ int bn_from_bytes(Bn *a, const uint8_t *buf, size_t len)
         a->limb[limb] |= v << shift;
     }
     a->n = (int)((len + 3) / 4);
-    bn_trim(a);
+    bn_ct_normalize(a);
     return 0;
 }
 
+/* 总是走完 len 个字节：时间只与 len 和 a->n 有关，不泄露前导零字节的个数 */
 int bn_to_bytes(const Bn *a, uint8_t *buf, size_t len)
 {
-    size_t need = bn_byte_len(a);
+    const size_t have = (size_t)a->n * 4;
+    uint32_t over = 0;
+    size_t i;
 
-    if (need > len)
+    for (i = len; i < have; i++)
+        over |= (a->limb[i / 4] >> ((i % 4) * 8)) & 0xffu;
+    CL_CT_PUBLIC(&over, sizeof(over)); /* 放不下是调用错误，不是秘密 */
+    if (over != 0)
         return -1;
-    memset(buf, 0, len);
-    {
-        size_t i;
-        for (i = 0; i < need; i++) {
-            size_t pos = len - 1 - i;
-            int limb = (int)(i / 4);
-            int shift = (int)(i % 4) * 8;
-            buf[pos] = (uint8_t)(a->limb[limb] >> shift);
-        }
-    }
+    for (i = 0; i < len; i++)
+        buf[len - 1 - i] =
+            i < have ? (uint8_t)(a->limb[i / 4] >> ((i % 4) * 8)) : 0;
     return 0;
 }
 
@@ -650,43 +746,23 @@ static void mod_double(Bn *r, const Bn *m)
     }
 }
 
+/* t < 2m（t[n] 为进位肢）约到 [0, m)。掩码选择，不对 t 分支。 */
 static void mont_reduce_cond(uint32_t *r, const uint32_t *t, const uint32_t *m,
                              int n)
 {
+    uint32_t d[BN_LIMBS];
+    uint32_t borrow = 0, keep;
     int j;
 
-    if (t[n] != 0) {
-        uint64_t borrow = 0;
-        for (j = 0; j < n; j++) {
-            uint64_t v = (uint64_t)t[j] - m[j] - borrow;
-            r[j] = (uint32_t)v;
-            borrow = (v >> 32) & 1u;
-        }
-        return;
-    }
+    for (j = 0; j < n; j++) {
+        const uint64_t v = (uint64_t)t[j] - m[j] - borrow;
 
-    {
-        int ge = 0;
-        for (j = n - 1; j >= 0; j--) {
-            if (t[j] != m[j]) {
-                ge = t[j] > m[j];
-                break;
-            }
-        }
-        if (j < 0)
-            ge = 1;
-        if (ge) {
-            uint64_t borrow = 0;
-            for (j = 0; j < n; j++) {
-                uint64_t v = (uint64_t)t[j] - m[j] - borrow;
-                r[j] = (uint32_t)v;
-                borrow = (v >> 32) & 1u;
-            }
-        } else {
-            for (j = 0; j < n; j++)
-                r[j] = t[j];
-        }
+        d[j] = (uint32_t)v;
+        borrow = (uint32_t)(v >> 63);
     }
+    keep = (uint32_t)cl_ct_mask(borrow & (t[n] ^ 1u));
+    for (j = 0; j < n; j++)
+        r[j] = d[j] ^ ((d[j] ^ t[j]) & keep);
 }
 
 /* 固定宽度展开：减少循环开销；uint64 累积等价于 mulx 风格 32x32->64 */
@@ -909,7 +985,7 @@ static void mont_store_full(Bn *r, const uint32_t *out, int n)
 static void mont_store(Bn *r, const uint32_t *out, int n)
 {
     mont_store_full(r, out, n);
-    bn_trim(r);
+    bn_ct_normalize(r);
 }
 
 static void mont_load_pad(uint32_t *dst, const Bn *a, int n)
@@ -1027,12 +1103,12 @@ void mont_sqr(Bn *r, const Bn *a, const Mont *ctx)
 
 void mont_add(Bn *r, const Bn *a, const Bn *b, const Mont *ctx)
 {
-    bn_add_mod(r, a, b, &ctx->mod);
+    bn_ct_add_mod(r, a, b, &ctx->mod);
 }
 
 void mont_sub(Bn *r, const Bn *a, const Bn *b, const Mont *ctx)
 {
-    bn_sub_mod(r, a, b, &ctx->mod);
+    bn_ct_sub_mod(r, a, b, &ctx->mod);
 }
 
 void mont_set_one(Bn *r, const Mont *ctx)
@@ -1671,7 +1747,7 @@ int bn_random_below(Bn *r, const Bn *m)
             buf[0] &= (uint8_t)(0xffu >> extra);
         if (bn_from_bytes(r, buf, bytes) != 0)
             continue;
-        if (bn_cmp(r, m) < 0) {
+        if (bn_ct_lt(r, m)) {
             rc = CryptoOK;
             break;
         }

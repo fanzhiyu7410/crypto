@@ -10,6 +10,8 @@
  */
 #include <stdint.h>
 
+#include "common/ct.h"
+
 #if defined(__SIZEOF_INT128__)
 
 #define FE_SM2_P1 0xFFFFFFFF00000000ULL
@@ -45,7 +47,7 @@ FE_SM2_INLINE void fe_sm2_csub(uint64_t r[4], uint64_t t0, uint64_t t1,
     d2 = fe_sm2_sbb(t2, FE_SM2_P2, &b);
     d3 = fe_sm2_sbb(t3, FE_SM2_P3, &b);
     (void)fe_sm2_sbb(top, 0, &b);
-    mask = (uint64_t)0 - b;
+    mask = cl_ct_mask(b);
     r[0] = (t0 & mask) | (d0 & ~mask);
     r[1] = (t1 & mask) | (d1 & ~mask);
     r[2] = (t2 & mask) | (d2 & ~mask);
@@ -73,7 +75,7 @@ FE_SM2_INLINE void fe_sm2_sub(uint64_t r[4], const uint64_t a[4],
     t1 = fe_sm2_sbb(a[1], b[1], &c);
     t2 = fe_sm2_sbb(a[2], b[2], &c);
     t3 = fe_sm2_sbb(a[3], b[3], &c);
-    mask = (uint64_t)0 - c;
+    mask = cl_ct_mask(c);
     c = 0;
     r[0] = fe_sm2_adc(t0, mask, &c);
     r[1] = fe_sm2_adc(t1, FE_SM2_P1 & mask, &c);

@@ -68,6 +68,13 @@ void bn_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m);
 /* r = (a - b) mod m, 要求 a,b < m */
 void bn_sub_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m);
 
+/* 常数时间版本，用于私钥与 nonce。时间只与各操作数的肢数有关。 */
+void bn_ct_normalize(Bn *a);
+int bn_ct_lt(const Bn *a, const Bn *m);
+/* a, b 必须已小于 m；r 可以与 a 或 b 相同 */
+void bn_ct_add_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m);
+void bn_ct_sub_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m);
+
 /*
  * Montgomery 上下文。
  * 所有域元素以 Montgomery 形式 aR mod m 保存;

@@ -33,8 +33,10 @@ typedef struct {
     Bn d;
     EccPoint pub;
     int has_private;
-    /* fe256 公钥的不可变 comb 表；由 fe256.c 管理，其他曲线为 NULL */
+    /* 公钥的验签 comb 表（按下标直接取，只用于公开标量），惰性构建 */
     void *fe_comb;
+    /* 公钥的常数时间表（取项时扫整行，用于秘密标量），惰性构建 */
+    void *fe_ct_tab;
     /* SM2 签名缓存 (1+d)^{-1} mod n，大端 32 字节。私钥材料，由 fe256 填写。 */
     uint8_t sm2_inv_1pd[32];
     int sm2_inv_ready;
@@ -45,7 +47,7 @@ typedef struct {
     uint8_t sm2_za_id[64];
     uint32_t sm2_za_id_len;
     int sm2_za_ready;
-    /* 作为临时基点用过一次后，下次再复用才建 comb。 */
+    /* 作为临时基点用过一次后，下次再复用才建 fe_ct_tab。 */
     int fe_var_seen;
 } EccKey;
 

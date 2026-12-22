@@ -13,6 +13,8 @@
  */
 #include <stdint.h>
 
+#include "common/ct.h"
+
 #if defined(__GNUC__) || defined(__clang__)
 
 /* p 的 limb1 / limb3（limb0=2^64-1，limb2=0） */
@@ -53,7 +55,7 @@ fe_p256_add(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
     d3 = (uint64_t)s;
     br = (uint64_t)(s >> 64) & 1u;
     br = (carry < br) ? 1u : 0u;
-    mask = (uint64_t)0 - br;
+    mask = cl_ct_mask(br);
     r[0] = (acc0 & mask) | (d0 & ~mask);
     r[1] = (acc1 & mask) | (d1 & ~mask);
     r[2] = (acc2 & mask) | (d2 & ~mask);
@@ -95,7 +97,7 @@ fe_p256_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
         s = (unsigned __int128)d3 + FE_P256_POLY3 + c;
         t3 = (uint64_t)s;
     }
-    mask = (uint64_t)0 - br; /* borrow → 全 1，选 d+p */
+    mask = cl_ct_mask(br); /* borrow → 全 1，选 d+p */
     r[0] = (t0 & mask) | (d0 & ~mask);
     r[1] = (t1 & mask) | (d1 & ~mask);
     r[2] = (t2 & mask) | (d2 & ~mask);
@@ -271,7 +273,7 @@ fe_p256_mul_mont(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
         d3 = (uint64_t)s;
         br = (uint64_t)(s >> 64) & 1u;
         br = (acc4 < br) ? 1u : 0u; /* acc4 - 0 - br 是否借位 */
-        mask = (uint64_t)0 - br;    /* borrow→全 1，选原 acc */
+        mask = cl_ct_mask(br);    /* borrow→全 1，选原 acc */
         r[0] = (acc0 & mask) | (d0 & ~mask);
         r[1] = (acc1 & mask) | (d1 & ~mask);
         r[2] = (acc2 & mask) | (d2 & ~mask);

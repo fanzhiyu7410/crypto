@@ -4,8 +4,8 @@
  *     x86 走 MULX/ADX，aarch64 走 asm，其余走可移植 C
  *   - 阶 n：通用 Montgomery；模逆统一用常数时间 safegcd（modinv64.c）
  *   - Jacobian 点约 96 字节，标量乘用指针交换，避免 Bn(~644B) 反复拷贝
- *   - 固定基 G：P-256 / SM2 均为 8-bit 有符号窗（约 32 次混合加、无倍点），表不共用
- *   - 可变基：奇数窗 + 表批仿射；验签：G 固定基 ∥ Q-comb
+ *   - 秘密标量（签名、密钥生成、密钥协商、加解密）：ct_scalar.inc.h，常数时间
+ *   - 公开标量（验签）：G 用 8-bit 有符号窗直接下标表，Q 用 comb 或奇数窗
  */
 #include "ecc/fe256.h"
 #include "ecc/fe256_p256_mont.h"
@@ -16,7 +16,9 @@
 #include "bignum/modinv64.h"
 #include "bignum/mont_adx.h"
 #include "bignum/mont_inline.h"
+#include "common/ct.h"
 #include "common/mem.h"
+#include "ecc/ct_select.h"
 
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -90,6 +92,20 @@ static Affine g_sm2_carry;
 static atomic_int g_p256_ready;
 static atomic_int g_sm2_ready;
 
+/*
+ * 秘密标量（私钥、nonce）用的固定基表：(2m+1)·2^(CTG_W·i)·G，取项时扫整行。
+ * 上面的 w8 表按下标直接取，只给验签用，首次验签时才构建。
+ */
+#define CT_LIMBS 4
+#define CTG_W 6
+#define CTG_NWIN 43
+#define CTV_NWIN 52
+#define CTK_R 4
+static Affine FE_ALIGN64 g_p256_ct[CTG_NWIN][1 << (CTG_W - 1)];
+static atomic_int g_p256_ct_ready;
+static Affine FE_ALIGN64 g_sm2_ct[CTG_NWIN][1 << (CTG_W - 1)];
+static atomic_int g_sm2_ct_ready;
+
 int fe256_curve_ok(const EccCurve *curve)
 {
     return curve != NULL && curve->field_len == 32 &&
@@ -118,8 +134,7 @@ static void fe_to_bn(Bn *r, const Fe *a)
         r->limb[2 * i + 1] = (uint32_t)(a->v[i] >> 32);
     }
     r->n = 8;
-    while (r->n > 0 && r->limb[r->n - 1] == 0)
-        r->n--;
+    bn_ct_normalize(r);
 }
 
 FE_ALWAYS_INLINE int fe_is_p256(const FeCtx *c)
@@ -207,11 +222,19 @@ FE_ALWAYS_INLINE void fe_sqr(Fe *r, const Fe *a, const FeCtx *c)
     }
 }
 
+/*
+ * 点公式用它判断无穷远与 h = 0。对秘密标量这些情况只以可忽略的概率出现，
+ * 所以结果视为公开（ctgrind 构建据此放行）。
+ */
 FE_ALWAYS_INLINE int fe_is_zero(const Fe *a)
 {
-    return (a->v[0] | a->v[1] | a->v[2] | a->v[3]) == 0;
+    int z = (a->v[0] | a->v[1] | a->v[2] | a->v[3]) == 0;
+
+    CL_CT_PUBLIC(&z, sizeof(z));
+    return z;
 }
 
+/* 变时；只用于公开的点 */
 static int fe_eq(const Fe *a, const uint64_t b[4])
 {
     return a->v[0] == b[0] && a->v[1] == b[1] && a->v[2] == b[2] &&
@@ -266,7 +289,7 @@ FE_ALWAYS_INLINE void fe_add(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
             d[i] = (uint64_t)s;
             borrow = (uint64_t)(s >> 64) & 1u;
         }
-        mask = (uint64_t)0 - (borrow & (carry ^ 1u)); /* 全 1：保留 t */
+        mask = cl_ct_mask(borrow & (carry ^ 1u)); /* 全 1：保留 t */
         for (i = 0; i < 4; i++)
             r->v[i] = (t[i] & mask) | (d[i] & ~mask);
     }
@@ -308,7 +331,7 @@ FE_ALWAYS_INLINE void fe_sub(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
             t[i] = (uint64_t)s;
             borrow = (uint64_t)(s >> 64) & 1u;
         }
-        mask = (uint64_t)0 - borrow;
+        mask = cl_ct_mask(borrow);
         for (i = 0; i < 4; i++) {
             unsigned __int128 s =
                 (unsigned __int128)t[i] + (c->mod[i] & mask) + carry;
@@ -561,7 +584,24 @@ FE_POINT_OP(jac_add, (Jac *r, const Jac *p, const Jac *q),
             (Jac *r, const Jac *p, const Jac *q, const FeCtx *c), ADD_ARGS,
             (r, p, q))
 
-/* Q 为仿射（Z = R = Mont(1)）时的混合加点；调用方跳过无穷远表项。 */
+#if FE256_NISTZ
+/* nistz 的仿射加遇到 P = ±Q 会给出 Z = 0；只有 P = -Q 时那才是正确结果 */
+static FE_NOINLINE void nistz_add_equal_x(Jac *r, const Jac *p, const Fe *qy,
+                                          const FeCtx *c)
+{
+    Fe t, s2;
+
+    fe_sqr(&t, &p->z, c);
+    fe_mul(&t, &t, &p->z, c);
+    fe_mul(&s2, qy, &t, c);
+    if (fe_eq(&s2, p->y.v))
+        jac_dbl(r, p, c);
+    else
+        jac_inf(r);
+}
+#endif
+
+/* Q 为仿射（Z = R = Mont(1)）时的混合加点；r 不能与 p 相同。 */
 FE_ALWAYS_INLINE void jac_add_mixed_xy_i(Jac *r, const Jac *p, const Fe *qx,
                                          const Fe *qy, const FeCtx *c)
 {
@@ -581,6 +621,8 @@ FE_ALWAYS_INLINE void jac_add_mixed_xy_i(Jac *r, const Jac *p, const Fe *qx,
         memcpy(b.Y, qy->v, 32);
         cl_ecp_nistz256_point_add_affine((ClNistzPoint *)r,
                                          (const ClNistzPoint *)p, &b);
+        if (fe_is_zero(&r->z))
+            nistz_add_equal_x(r, p, qy, c);
         return;
     }
 #endif
@@ -1011,7 +1053,8 @@ done:
     return rc;
 }
 
-int fe256_build_g_window(const EccCurve *curve)
+/* 验签用的 w8 表 */
+static int build_g_var(const EccCurve *curve)
 {
     FeCtx ctx;
     atomic_int *ready;
@@ -1128,62 +1171,6 @@ static void recode_w8(int digit[W8_LIMBS + 1], const Bn *k)
     digit[W8_LIMBS] = carry;
 }
 
-/*
- * 固定基热路径混合加：跳过 infinity / 倍点分支。
- * w8 表项位于不同 2^{8i}·G 轨道，运行中 h=0 概率可忽略；首个非零 digit
- * 已把累加器从无穷远种下。
- */
-FE_ALWAYS_INLINE void jac_add_mixed_xy_fast_i(Jac *r, const Jac *p,
-                                              const Fe *qx, const Fe *qy,
-                                              const FeCtx *c)
-{
-    Fe z1z1, u2, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
-
-#if FE256_NISTZ
-    if (fe_is_p256(c)) {
-        ClNistzAffine b;
-
-        memcpy(b.X, qx->v, 32);
-        memcpy(b.Y, qy->v, 32);
-        cl_ecp_nistz256_point_add_affine((ClNistzPoint *)r,
-                                         (const ClNistzPoint *)p, &b);
-        return;
-    }
-#endif
-
-    fe_sqr(&z1z1, &p->z, c);
-    fe_mul(&u2, qx, &z1z1, c);
-    fe_mul(&t, &p->z, &z1z1, c);
-    fe_mul(&s2, qy, &t, c);
-    fe_sub(&h, &u2, &p->x, c);
-    fe_sub(&rc, &s2, &p->y, c);
-
-    fe_sqr(&hh, &h, c);
-    fe_mul(&hhh, &h, &hh, c);
-    fe_mul(&v, &p->x, &hh, c);
-
-    fe_sqr(&x3, &rc, c);
-    fe_sub(&x3, &x3, &hhh, c);
-    fe_sub(&x3, &x3, &v, c);
-    fe_sub(&x3, &x3, &v, c);
-
-    fe_sub(&t, &v, &x3, c);
-    fe_mul(&y3, &rc, &t, c);
-    fe_mul(&t, &p->y, &hhh, c);
-    fe_sub(&y3, &y3, &t, c);
-
-    fe_mul(&z3, &p->z, &h, c);
-
-    r->x = x3;
-    r->y = y3;
-    r->z = z3;
-}
-
-FE_POINT_OP(jac_add_mixed_xy_fast,
-            (Jac *r, const Jac *p, const Fe *qx, const Fe *qy),
-            (Jac *r, const Jac *p, const Fe *qx, const Fe *qy, const FeCtx *c),
-            MIX_ARGS, (r, p, qx, qy))
-
 /* 在线：最多 33 次混合加，没有倍点。标量超过 256 位时先约到阶上。 */
 static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
                            const FeCtx *c, const Affine *base,
@@ -1229,7 +1216,7 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
             nxt->z = *(const Fe *)c->one;
             seeded = 1;
         } else {
-            jac_add_mixed_xy_fast(nxt, cur, &pt->x, py, c);
+            jac_add_mixed_xy(nxt, cur, &pt->x, py, c);
         }
         swp = cur;
         cur = nxt;
@@ -1241,7 +1228,7 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
             cur->y = carry->y;
             cur->z = *(const Fe *)c->one;
         } else {
-            jac_add_mixed_xy_fast(nxt, cur, &carry->x, &carry->y, c);
+            jac_add_mixed_xy(nxt, cur, &carry->x, &carry->y, c);
             cur = nxt;
         }
     }
@@ -1275,6 +1262,8 @@ void fe256_key_clear(EccKey *key)
         free(key->fe_comb);
         key->fe_comb = NULL;
     }
+    free(key->fe_ct_tab); /* 只含公钥的倍点 */
+    key->fe_ct_tab = NULL;
     cl_secure_zero(key->sm2_inv_1pd, sizeof(key->sm2_inv_1pd));
     key->sm2_inv_ready = 0;
     cl_secure_zero(key->sm2_za, sizeof(key->sm2_za));
@@ -1322,13 +1311,67 @@ static const FeKeyComb *key_comb_get(const EccKey *peer, const EccCurve *curve)
     return comb;
 }
 
+#include "ecc/ct_scalar.inc.h"
+
+static int build_g_ct(const EccCurve *curve, Affine *tab, atomic_int *ready)
+{
+    FeCtx ctx;
+    EccPoint g_aff;
+    Jac g;
+    int rc = 0;
+
+    if (atomic_load_explicit(ready, memory_order_acquire))
+        return 0;
+    key_comb_lock();
+    if (!atomic_load_explicit(ready, memory_order_relaxed)) {
+        ctx_from_curve(&ctx, curve);
+        bn_copy(&g_aff.x, &curve->gx);
+        bn_copy(&g_aff.y, &curve->gy);
+        bn_set_u32(&g_aff.z, 1);
+        if (load_affine_mont(&g, &g_aff, curve, &ctx) != 0 ||
+            ct_build(tab, &g, CTG_W, CTG_NWIN, 1, &ctx) != 0)
+            rc = -1;
+        if (rc == 0)
+            atomic_store_explicit(ready, 1, memory_order_release);
+    }
+    key_comb_unlock();
+    return rc;
+}
+
+static const Affine *g_ct_table(const EccCurve *curve)
+{
+    Affine *tab;
+    atomic_int *ready;
+
+    if (!fe256_curve_ok(curve) || !curve->a_is_minus3)
+        return NULL;
+    if (curve->algorithm == AsymmetricECC256) {
+        tab = &g_p256_ct[0][0];
+        ready = &g_p256_ct_ready;
+    } else if (curve->algorithm == AsymmetricSM2) {
+        tab = &g_sm2_ct[0][0];
+        ready = &g_sm2_ct_ready;
+    } else {
+        return NULL;
+    }
+    return build_g_ct(curve, tab, ready) == 0 ? tab : NULL;
+}
+
+int fe256_build_g_window(const EccCurve *curve)
+{
+    return g_ct_table(curve) != NULL ? 0 : -1;
+}
+
+/* k·G，k 为私钥或 nonce */
 static int point_mul_g_jac(Jac *acc, const Bn *k, const EccCurve *curve,
                            FeCtx *ctx)
 {
-    if (fe256_build_g_window(curve) != 0)
+    const Affine *tab = g_ct_table(curve);
+
+    if (tab == NULL)
         return CryptoErrInternal;
     ctx_from_curve(ctx, curve);
-    return scalar_mul_g(acc, k, curve, ctx);
+    return ct_mul(acc, k, tab, CTG_W, CTG_NWIN, 1, curve, ctx);
 }
 
 int fe256_point_mul_g_xy(Bn *x, Bn *y, const Bn *k, const EccCurve *curve)
@@ -1344,6 +1387,7 @@ int fe256_point_mul_g_xy(Bn *x, Bn *y, const Bn *k, const EccCurve *curve)
         return CryptoErrInternal;
     if (jac_to_affine_bn(x, y, &acc, &ctx) != 0)
         return CryptoErrInternal;
+    cl_secure_zero(&acc, sizeof(acc)); /* Z 坐标会泄露标量信息 */
     return CryptoOK;
 }
 
@@ -1366,25 +1410,7 @@ int fe256_point_mul_g(EccPoint *r, const Bn *k, const EccCurve *curve)
     bn_copy(&r->x, &x);
     bn_copy(&r->y, &y);
     bn_set_u32(&r->z, 1);
-    return CryptoOK;
-}
-
-static int fe256_point_mul_jac(Jac *acc, const Bn *k, const EccPoint *p,
-                               const EccCurve *curve, FeCtx *ctx)
-{
-    Jac base, twop, tab[VODD];
-    int t;
-
-    if (load_affine_mont(&base, p, curve, ctx) != 0)
-        return CryptoErrInternal;
-    tab[0] = base;
-    jac_dbl(&twop, &base, ctx);
-    for (t = 1; t < VODD; t++)
-        jac_add(&tab[t], &tab[t - 1], &twop, ctx);
-    batch_affine(tab, VODD, ctx);
-    if (scalar_mul_odd(acc, k, tab, VWIN, ctx) != 0)
-        return CryptoErrInternal;
-    cl_secure_zero(tab, sizeof(tab));
+    cl_secure_zero(&acc, sizeof(acc)); /* Z 坐标会泄露标量信息 */
     return CryptoOK;
 }
 
@@ -1403,22 +1429,23 @@ int fe256_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
     }
 
     ctx_from_curve(&ctx, curve);
-    if (fe256_point_mul_jac(&acc, k, p, curve, &ctx) != CryptoOK)
+    if (ct_mul_once(&acc, k, p, curve, &ctx) != CryptoOK)
         return CryptoErrInternal;
     if (jac_to_affine_bn(&x, &y, &acc, &ctx) != 0)
         return CryptoErrInternal;
     bn_copy(&r->x, &x);
     bn_copy(&r->y, &y);
     bn_set_u32(&r->z, 1);
+    cl_secure_zero(&acc, sizeof(acc)); /* Z 坐标会泄露标量信息 */
     return CryptoOK;
 }
 
 static int point_mul_x_cached(Bn *x_out, const Bn *k, const EccPoint *p,
                               const EccKey *peer, const EccCurve *curve)
 {
-    const FeKeyComb *comb = key_comb_get(peer, curve);
     FeCtx ctx;
     Jac acc;
+    int rc;
 
     if (!fe256_curve_ok(curve) || x_out == NULL)
         return CryptoErrInternal;
@@ -1426,17 +1453,15 @@ static int point_mul_x_cached(Bn *x_out, const Bn *k, const EccPoint *p,
         return CryptoErrKey;
 
     ctx_from_curve(&ctx, curve);
-    if (comb != NULL) {
-        if (scalar_mul_comb(&acc, k, comb->tab, QCOMB_TEETH, QCOMB_SPAN,
-                            &ctx) != 0)
-            return CryptoErrInternal;
-    } else if (fe256_point_mul_jac(&acc, k, p, curve, &ctx) != CryptoOK) {
+    rc = peer != NULL ? ct_mul_key(&acc, k, peer, curve, &ctx)
+                      : ct_mul_once(&acc, k, p, curve, &ctx);
+    if (rc != CryptoOK)
         return CryptoErrInternal;
-    }
     if (jac_is_inf(&acc))
         return CryptoErrKey;
     if (jac_to_affine_x_bn(x_out, &acc, &ctx) != 0)
         return CryptoErrInternal;
+    cl_secure_zero(&acc, sizeof(acc)); /* Z 坐标会泄露标量信息 */
     return CryptoOK;
 }
 
@@ -1474,7 +1499,7 @@ static int fe256_mul2_g_var(EccPoint *r, const Bn *k1, const Bn *k2,
 
     qcomb = key_comb_get(peer, curve);
 
-    if (fe256_build_g_window(curve) != 0)
+    if (build_g_var(curve) != 0)
         return CryptoErrInternal;
     ctx_from_curve(&ctx, curve);
 
@@ -1528,47 +1553,35 @@ int fe256_mul2_g_key(EccPoint *r, const Bn *k1, const Bn *k2,
 }
 
 /*
- * 长期公钥：已有 comb 直接用，没有就建一次。
- * 临时公钥：第一次只走 5-bit 奇数窗（不付 256 点 comb 的构建）；
- * 同一把密钥再次作为临时基点时才建 comb，之后不再重建。
+ * 长期公钥：已有缓存表直接用，没有就建一次。
+ * 临时公钥：第一次只建一行 16 项的一次性表；同一把密钥再次作为临时基点时
+ * 才建缓存表，之后不再重建。
  */
 static int kap_mul_base(Jac *out, const Bn *k, const EccKey *peer, int ephemeral,
                         const EccCurve *curve, FeCtx *ctx)
 {
-    const FeKeyComb *comb = NULL;
-    int build = 0;
+    int once = 0;
 
     if (bn_is_zero(k)) {
         jac_inf(out);
         return 0;
     }
-
-    if (!ephemeral) {
-        comb = key_comb_get(peer, curve);
-    } else {
+    if (ephemeral) {
         key_comb_lock();
-        comb = (const FeKeyComb *)peer->fe_comb;
-        if (comb == NULL) {
-            if (peer->fe_var_seen)
-                build = 1;
-            else
-                ((EccKey *)peer)->fe_var_seen = 1;
+        if (peer->fe_ct_tab == NULL && !peer->fe_var_seen) {
+            ((EccKey *)peer)->fe_var_seen = 1;
+            once = 1;
         }
         key_comb_unlock();
-        if (comb == NULL && build)
-            comb = key_comb_get(peer, curve);
     }
-
-    if (comb != NULL)
-        return scalar_mul_comb(out, k, comb->tab, QCOMB_TEETH, QCOMB_SPAN, ctx);
-    if (fe256_point_mul_jac(out, k, &peer->pub, curve, ctx) != CryptoOK)
-        return -1;
-    return 0;
+    if (once)
+        return ct_mul_once(out, k, &peer->pub, curve, ctx);
+    return ct_mul_key(out, k, peer, curve, ctx);
 }
 
 /*
  * SM2 KAP 热路径：shared = [t]PB + [t·x̄B]RB。
- * 长期点走 comb（复用则不重建）；临时点首次走一次性奇数窗。
+ * 长期点走缓存表（复用则不重建）；临时点首次走一次性表。
  * 两路 Jacobian 相加后只做一次求逆。
  */
 int fe256_kap_shared(EccPoint *r, const Bn *t, const Bn *t2,
@@ -1843,7 +1856,7 @@ int fe256_order_add(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
 {
     if (r == NULL || a == NULL || b == NULL || !fe256_curve_ok(curve))
         return -1;
-    bn_add_mod(r, a, b, &curve->n);
+    bn_ct_add_mod(r, a, b, &curve->n); /* 要求 a, b < n */
     return 0;
 }
 
@@ -1869,8 +1882,9 @@ int fe256_sm2_inv_1pd(Bn *out, const EccKey *key)
     }
 
     bn_init(&inv);
-    bn_add_u32(&sum, &key->d, 1);
-    if (bn_cmp(&sum, &key->curve->n) < 0 &&
+    bn_set_u32(&inv, 1);
+    bn_ct_add_mod(&sum, &key->d, &inv, &key->curve->n);
+    if (!bn_is_zero(&sum) &&
         fe256_order_inv(&inv, &sum, key->curve) == 0 &&
         bn_to_bytes(&inv, mut->sm2_inv_1pd, 32) == 0) {
         mut->sm2_inv_ready = 1;

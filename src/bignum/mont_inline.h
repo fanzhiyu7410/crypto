@@ -7,40 +7,36 @@
  */
 #include <stdint.h>
 
+#include "bignum/limb_x86.h"
+#include "common/ct.h"
+
 #if defined(__GNUC__) || defined(__clang__)
+
+/* t < 2m（t[n] 为进位肢）约到 [0, m)。掩码选择，不对 t 分支；r 可以等于 t。 */
+static inline __attribute__((always_inline)) void
+cl_mont_cond_sub(uint64_t *r, const uint64_t *t, const uint64_t *m,
+                 uint64_t *d, int n)
+{
+    uint64_t borrow = 0, keep;
+    int i;
+
+    for (i = 0; i < n; i++) {
+        const unsigned __int128 v = (unsigned __int128)t[i] - m[i] - borrow;
+
+        d[i] = (uint64_t)v;
+        borrow = (uint64_t)(v >> 64) & 1u;
+    }
+    keep = cl_ct_mask(borrow & (t[n] ^ 1u));
+    for (i = 0; i < n; i++)
+        r[i] = d[i] ^ ((d[i] ^ t[i]) & keep);
+}
 
 static inline void cl_mont_cond_sub4(uint64_t r[4], const uint64_t t[5],
                                      const uint64_t m[4])
 {
-    uint64_t diff[4];
-    uint64_t borrow = 0;
-    int ge;
-    int i;
+    uint64_t d[4];
 
-    ge = (t[4] != 0);
-    if (!ge) {
-        for (i = 3; i >= 0; i--) {
-            if (t[i] != m[i]) {
-                ge = t[i] > m[i];
-                break;
-            }
-        }
-        if (i < 0)
-            ge = 1;
-    }
-    if (!ge) {
-        for (i = 0; i < 4; i++)
-            r[i] = t[i];
-        return;
-    }
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 v =
-            (unsigned __int128)t[i] - m[i] - borrow;
-        diff[i] = (uint64_t)v;
-        borrow = (uint64_t)(v >> 64) ? 1u : 0u;
-    }
-    for (i = 0; i < 4; i++)
-        r[i] = diff[i];
+    cl_mont_cond_sub(r, t, m, d, 4);
 }
 
 #define CL_MONT4_STEP(bi)                                                      \
@@ -333,35 +329,13 @@ cl_mont_mul4_inline(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
 static inline void cl_mont_cond_sub6(uint64_t r[6], const uint64_t t[7],
                                      const uint64_t m[6])
 {
-    uint64_t diff[6];
-    uint64_t borrow = 0;
-    int ge;
-    int i;
+#if defined(CL_LIMB_X86)
+    cl_csub6(r, t, t[6], m);
+#else
+    uint64_t d[6];
 
-    ge = (t[6] != 0);
-    if (!ge) {
-        for (i = 5; i >= 0; i--) {
-            if (t[i] != m[i]) {
-                ge = t[i] > m[i];
-                break;
-            }
-        }
-        if (i < 0)
-            ge = 1;
-    }
-    if (!ge) {
-        for (i = 0; i < 6; i++)
-            r[i] = t[i];
-        return;
-    }
-    for (i = 0; i < 6; i++) {
-        unsigned __int128 v =
-            (unsigned __int128)t[i] - m[i] - borrow;
-        diff[i] = (uint64_t)v;
-        borrow = (uint64_t)(v >> 64) ? 1u : 0u;
-    }
-    for (i = 0; i < 6; i++)
-        r[i] = diff[i];
+    cl_mont_cond_sub(r, t, m, d, 6);
+#endif
 }
 
 static inline __attribute__((always_inline)) void

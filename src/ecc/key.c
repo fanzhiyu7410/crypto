@@ -4,6 +4,7 @@
 #include "ecc/fe521.h"
 
 #include "common/common.h"
+#include "common/ct.h"
 #include "common/mem.h"
 #include "common/random.h"
 
@@ -56,6 +57,7 @@ int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
     key->has_private = 0;
     key->pub_valid = 0;
     key->fe_comb = NULL;
+    key->fe_ct_tab = NULL;
     key->sm2_inv_ready = 0;
     key->sm2_za_ready = 0;
     key->sm2_za_id_len = 0;
@@ -73,9 +75,10 @@ int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
         if (algorithm == AsymmetricSM2) {
             if (bn_sub_u32(&n_minus_1, &curve->n, 1) != 0)
                 return CryptoErrInternal;
-            if (bn_cmp(&d, &n_minus_1) == 0)
+            if (!bn_ct_lt(&d, &n_minus_1))
                 continue;
         }
+        CL_CT_SECRET(d.limb, sizeof(d.limb));
 
         if (fe256_curve_ok(curve)) {
             Bn x, y;
@@ -97,6 +100,7 @@ int ecc_generate(EccKey *key, AsymmetricAlgorithm algorithm)
         bn_copy(&key->d, &d);
         key->has_private = 1;
         key->pub_valid = 1;
+        CL_CT_PUBLIC(&key->pub, sizeof(key->pub));
         cl_secure_zero(&d, sizeof(d));
         return CryptoOK;
     }
@@ -144,7 +148,7 @@ int ecc_import_blob(const CryptoEccKeyBlob *blob, EccKey *key)
     rc = load_bn(&key->d, blob->d, blob->d_len, curve->field_len);
     if (rc != CryptoOK)
         return rc;
-    if (bn_is_zero(&key->d) || bn_cmp(&key->d, &curve->n) >= 0)
+    if (bn_is_zero(&key->d) || !bn_ct_lt(&key->d, &curve->n))
         return CryptoErrKey;
     if (blob->algorithm == AsymmetricSM2) {
         /* SM2 要求 d ∈ [1, n-2]：d = n-1 时 (1+d) 不可逆，无法签名 */
@@ -152,10 +156,11 @@ int ecc_import_blob(const CryptoEccKeyBlob *blob, EccKey *key)
 
         if (bn_sub_u32(&n_minus_1, &curve->n, 1) != 0)
             return CryptoErrInternal;
-        if (bn_cmp(&key->d, &n_minus_1) == 0)
+        if (!bn_ct_lt(&key->d, &n_minus_1))
             return CryptoErrKey;
     }
 
+    CL_CT_SECRET(key->d.limb, sizeof(key->d.limb));
     {
         EccPoint check;
         Bn ax, ay, bx, by;
@@ -163,6 +168,7 @@ int ecc_import_blob(const CryptoEccKeyBlob *blob, EccKey *key)
         rc = ecc_point_mul_g(&check, &key->d, curve);
         if (rc != CryptoOK)
             return rc;
+        CL_CT_PUBLIC(&check, sizeof(check));
         if (ecc_point_to_affine(&ax, &ay, &check, curve) != CryptoOK ||
             ecc_point_to_affine(&bx, &by, &key->pub, curve) != CryptoOK)
             return CryptoErrInternal;

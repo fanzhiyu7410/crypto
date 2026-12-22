@@ -1,6 +1,7 @@
 #include "sm2/sm2.h"
 
 #include "common/common.h"
+#include "common/ct.h"
 #include "common/mem.h"
 #include "digest/digest_internal.h"
 #include "ecc/fe256.h"
@@ -97,7 +98,9 @@ static int kdf_is_all_zero(const uint8_t *t, size_t len)
 
     for (i = 0; i < len; i++)
         acc |= t[i];
-    return acc == 0;
+    acc = (uint8_t)(acc == 0);
+    CL_CT_PUBLIC(&acc, sizeof(acc)); /* 概率可忽略，结果视为公开 */
+    return acc;
 }
 
 static int resolve_user_id(const uint8_t **uid, size_t *uid_len,
@@ -273,6 +276,7 @@ int sm2_sign(const EccKey *key,
         }
         if (bn_is_zero(&k))
             continue;
+        CL_CT_SECRET(k.limb, sizeof(k.limb));
 
         if (fe256_curve_ok(curve)) {
             rc = fe256_point_mul_g_xy(&rx, &ry, &k, curve);
@@ -286,17 +290,18 @@ int sm2_sign(const EccKey *key,
             break;
 
         rc = CryptoErrInternal;
+        CL_CT_PUBLIC(&rx, sizeof(rx)); /* r = e + x 会随签名公开 */
         bn_add_mod(&r, &e, &rx, &curve->n);
         if (bn_is_zero(&r))
             continue;
-        bn_add_mod(&tmp, &r, &k, &curve->n);
+        bn_ct_add_mod(&tmp, &r, &k, &curve->n);
         if (bn_is_zero(&tmp))
             continue;
 
         /* s = (1+d)^{-1}·(k - r·d) */
         if (order_mul(&rk, &r, &key->d, curve) != 0)
             break;
-        bn_sub_mod(&tmp, &k, &rk, &curve->n);
+        bn_ct_sub_mod(&tmp, &k, &rk, &curve->n);
         if (order_mul(&s, &inv, &tmp, curve) != 0)
             break;
         if (bn_is_zero(&s))
@@ -439,6 +444,7 @@ int sm2_encrypt(const EccKey *key,
         }
         if (bn_is_zero(&k))
             continue;
+        CL_CT_SECRET(k.limb, sizeof(k.limb));
 
         rc = ecc_point_mul_g(&C1, &k, curve);
         if (rc != CryptoOK)
@@ -776,7 +782,7 @@ int sm2_exchange(Sm2ExchangeRole role,
         return CryptoErrInternal;
 
     /* t = (d + x̄_self * r) mod n；共享点 = [t]P_peer + [t·x̄_peer]R_peer。
-     * 标量乘在 order_mont 上完成。长期公钥复用 comb，临时点首次走奇数窗。 */
+     * 标量乘在 order_mont 上完成。长期公钥复用缓存表，临时点首次用一次性表。 */
     if (role == Sm2ExchangeInitiator) {
         if (sm2_xbar(&xbar_self, &x1) != 0 || sm2_xbar(&xbar_peer, &x2) != 0)
             return CryptoErrInternal;
@@ -799,7 +805,7 @@ int sm2_exchange(Sm2ExchangeRole role,
     } else {
         if (order_mul(&tmp, &xbar_self, &self_ephemeral->d, curve) != 0)
             return CryptoErrInternal;
-        bn_add_mod(&t, &self_static->d, &tmp, &curve->n);
+        bn_ct_add_mod(&t, &self_static->d, &tmp, &curve->n);
         if (ecc_point_mul(&peer_scaled, &xbar_peer, &peer_ephemeral->pub,
                           curve) != CryptoOK ||
             ecc_point_add(&sum, &peer_static->pub, &peer_scaled, curve) !=
