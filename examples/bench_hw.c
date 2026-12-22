@@ -18,6 +18,7 @@
 
 #include "cryptolib.h"
 #include "common/cpu.h"
+#include "digest/digest_internal.h"
 #include "bignum/mont_adx.h"
 #include "symmetric/sm4_hw.h"
 
@@ -1046,7 +1047,8 @@ int main(int argc, char **argv)
         if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
                          &iters) == 0)
             print_mibs("AVX2", nbytes, sec, iters);
-    } else if (native & CL_CPU_ARM_SHA3) {
+    } else if ((native & CL_CPU_ARM_SHA3) &&
+               (cl_cpu_features_override(1, native), cl_keccak_armv8_available())) {
         cl_cpu_features_override(1, CL_CPU_ARM_SHA3 | CL_CPU_ARM_ASIMD);
         if (bench_digest(DigestSHA3_256, data, bytes, min_sec, &sec, &nbytes,
                          &iters) == 0)

@@ -77,6 +77,8 @@ def main():
         med = OrderedDict((k, statistics.median(v)) for k, v in paths.items())
         soft = med.get("software")
         accel = [k for k in med if k != "software"]
+        if "ARMv8-SHA512" in accel:  # 有该扩展时默认走指令版，arm64-asm 只是回退
+            accel.remove("arm64-asm")
         path = accel[-1] if accel else "software"
         mine = med[path]
         ref = ossl.get((sec, op))

@@ -55,7 +55,11 @@ def main() -> None:
     e(".arch .sse4.1")
     e(".arch .sha")
     e(".text")
+    e("#if defined(_WIN32)")
     e('.section .rdata,"dr"')
+    e("#else")
+    e(".section .rodata")
+    e("#endif")
     e(".p2align 5")
     e("K256_BMI2:")
     for i in range(0, 64, 4):
