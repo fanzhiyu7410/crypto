@@ -15,9 +15,9 @@
 | OS / 编译器 | macOS 26.7.3 / Apple clang 21，Release |
 | OpenSSL | 3.5.10（Homebrew） |
 | 口径 | bulk = 16 MiB，min_sec = 1.0，与 OpenSSL 交替各跑三轮取中位数 |
-| 原始数据 | 对称：[bench 工作流 51028189085](https://github.com/fanzhiyu7410/crypto/actions/runs/51028189085)；非对称：[51040093190](https://github.com/fanzhiyu7410/crypto/actions/runs/51040093190)；N2 的 RSA：[51066682070](https://github.com/fanzhiyu7410/crypto/actions/runs/51066682070)（附件会过期）。M1 的 RSA 行测于私钥运算改为常数时间之前，待重测 |
+| 原始数据 | 对称：[bench 工作流 51028189085](https://github.com/fanzhiyu7410/crypto/actions/runs/51028189085)；非对称：[51040093190](https://github.com/fanzhiyu7410/crypto/actions/runs/51040093190)；RSA：[51066682070](https://github.com/fanzhiyu7410/crypto/actions/runs/51066682070)（附件会过期）。M1 的 RSA 行与其他非对称行来自不同的虚拟机，这次的机器更快（OpenSSL 的 RSA-2048 签名由 954 升到 1855），绝对值不能跨行或与旧版本比较，只看同一行的比值 |
 
-单测：107 通过 / 0 失败 / 0 跳过（RSA 常数时间改动之前；新增 6 项后的 113 项尚未在 macOS 上跑过）。复现方法与优化思路见 [`优化方案macOS.md`](优化方案macOS.md)。
+单测：113 通过 / 0 失败 / 0 跳过。复现方法与优化思路见 [`优化方案macOS.md`](优化方案macOS.md)。
 
 ## 结果
 
@@ -49,15 +49,15 @@
 
 | 项目 | 指标 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
 | --- | --- | ---: | --- | ---: | ---: | ---: |
-| RSA-2048 | keygen | 15.5 | armv8-mont | 28.0 | 16.9 | 1.66× |
-| RSA-2048 | sign | 1158 | armv8-mont | 1764 | 954 | 1.85× |
-| RSA-2048 | verify | 40092 | armv8-mont | 49401 | 39156 | 1.26× |
-| RSA-3072 | keygen | 3.3 | armv8-mont | 6.7 | 4.8 | 1.40× |
-| RSA-3072 | sign | 372 | armv8-mont | 602 | 414 | 1.45× |
-| RSA-3072 | verify | 13046 | armv8-mont | 26869 | 19732 | 1.36× |
-| RSA-4096 | keygen | 1.7 | armv8-mont | 2.0 | 2.4 | **0.83×** |
-| RSA-4096 | sign | 154 | armv8-mont | 237 | 167 | 1.42× |
-| RSA-4096 | verify | 6092 | armv8-mont | 16874 | 12016 | 1.40× |
+| RSA-2048 | keygen | 23.4 | armv8-mont | 28.7 | 26.1 | 1.10× |
+| RSA-2048 | sign | 1390 | armv8-mont | 2120 | 1855 | 1.14× |
+| RSA-2048 | verify | 44453 | armv8-mont | 77340 | 64344 | 1.20× |
+| RSA-3072 | keygen | 5.5 | armv8-mont | 8.8 | 5.1 | 1.73× |
+| RSA-3072 | sign | 440 | armv8-mont | 678 | 572 | 1.18× |
+| RSA-3072 | verify | 17634 | armv8-mont | 36142 | 29740 | 1.22× |
+| RSA-4096 | keygen | 2.0 | armv8-mont | 2.0 | 2.7 | **0.74×** |
+| RSA-4096 | sign | 181 | armv8-mont | 308 | 284 | 1.08× |
+| RSA-4096 | verify | 9690 | armv8-mont | 20437 | 18914 | 1.08× |
 | ECDSA P-256 | keygen | 80246 | armv8-mont | 77333 | 47398 | 1.63× |
 | ECDSA P-256 | sign | 64591 | armv8-mont | 63492 | 33790 | 1.88× |
 | ECDSA P-256 | verify | 47597 | armv8-mont | 49825 | 13724 | 3.63× |
@@ -90,11 +90,12 @@
 - AES-256-GCM、AES-256-CTR 本次偏低，但同日前一次运行分别为 1.05× 和 1.08×，属于托管机波动。
 - 私钥运算改成常数时间后，N2 上 P-521 的密钥生成和签名落后于 OpenSSL（0.70× / 0.90×），P-256 签名由 2.30× 降到 1.64×。
 - SHA3-256 当日由 0.55× 提高到 0.87×（改用 RAX1/XAR/BCAX 指令），仍落后。
+- RSA 行来自稍后的同一次重测：M1 这次虚拟机更快，RSA-2048 签名比值由 1.85× 变为 1.14×，其中 OpenSSL 由 954 升到 1855，不能据此判断常数时间改动的开销。
 - 此前在 Apple M4 实机上的数据（2026-12-18）对应旧代码，已移除，可在 git 历史中查看。当前代码没有在 M4 上测过。
 
 ## 附：Neoverse N2（Linux arm64）
 
-同一工作流的另一台托管机 `ubuntu-24.04-arm`，OpenSSL 为系统自带的 3.0.13，版本较旧，非对称比值仅供参考。单测 107 通过 / 0 失败。
+同一工作流的另一台托管机 `ubuntu-24.04-arm`，OpenSSL 为系统自带的 3.0.13，版本较旧，非对称比值仅供参考。单测 113 通过 / 0 失败。
 
 #### 摘要 / 对称（MiB/s）
 
