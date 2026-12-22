@@ -342,18 +342,19 @@ static void gcm_pmull_prod3(uint8x16_t a, uint8x16_t b, uint8x16_t *xl,
     *xm = gcm_pmull_00(aa, bb);
 }
 
-/* OpenSSL ghashv8：Karatsuba 后处理 + 2×pmull(C2) 约化（纯 NEON，避免 lane→GPR） */
-static uint8x16_t gcm_pmull_reduce3_ex(uint8x16_t xl, uint8x16_t xm,
-                                       uint8x16_t xh, int use_eor3)
+/*
+ * OpenSSL ghashv8：Karatsuba 后处理 + 2×pmull(C2) 约化。
+ * 本文件只能用 +crypto 编译：若带 +sha3，编译器会把普通连续异或合成
+ * EOR3，在没有 SHA3 扩展的核（A72/A75/A76…）上触发 SIGILL，
+ * 运行时判断拦不住。EOR3 版本在 aes_gcm_arm_eor3.c。
+ */
+static uint8x16_t gcm_pmull_reduce3(uint8x16_t xl, uint8x16_t xm, uint8x16_t xh)
 {
     uint8x16_t c2 = gcm_pmull_c2();
     uint8x16_t t1 = vextq_u8(xl, xh, 8);
     uint8x16_t t2 = veorq_u8(xl, xh);
 
-    xm = use_eor3 ? vreinterpretq_u8_u64(veor3q_u64(vreinterpretq_u64_u8(xm),
-                                                    vreinterpretq_u64_u8(t1),
-                                                    vreinterpretq_u64_u8(t2)))
-                  : veorq_u8(veorq_u8(xm, t1), t2);
+    xm = veorq_u8(veorq_u8(xm, t1), t2);
     t2 = gcm_pmull_00(xl, c2);
     /* mov Xh.d[0],Xm.d[1] / mov Xm.d[1],Xl.d[0] → zip2/zip1 */
     xh = vreinterpretq_u8_u64(
@@ -363,17 +364,7 @@ static uint8x16_t gcm_pmull_reduce3_ex(uint8x16_t xl, uint8x16_t xm,
     xl = veorq_u8(xm, t2);
     t2 = vextq_u8(xl, xl, 8);
     t1 = gcm_pmull_00(xl, c2);
-    return use_eor3 ? vreinterpretq_u8_u64(
-                          veor3q_u64(vreinterpretq_u64_u8(t1),
-                                     vreinterpretq_u64_u8(t2),
-                                     vreinterpretq_u64_u8(xh)))
-                    : veorq_u8(veorq_u8(t1, t2), xh);
-}
-
-static uint8x16_t gcm_pmull_reduce3(uint8x16_t xl, uint8x16_t xm, uint8x16_t xh)
-{
-    return gcm_pmull_reduce3_ex(xl, xm, xh,
-                                (cl_cpu_features() & CL_CPU_ARM_SHA3) ? 1 : 0);
+    return veorq_u8(veorq_u8(t1, t2), xh);
 }
 
 static uint8x16_t gcm_pmull_gfmul(uint8x16_t a, uint8x16_t b)
@@ -421,8 +412,7 @@ static void gcm_pmull_acc3(uint8x16_t *xl, uint8x16_t *xm, uint8x16_t *xh,
 }
 
 static void gcm_pmull_update_n_hp(uint8x16_t *y, const uint8x16_t *hp, int n,
-                                  const uint8_t *data, uint8x16_t bswap,
-                                  int use_eor3)
+                                  const uint8_t *data, uint8x16_t bswap)
 {
     uint8x16_t xl = vdupq_n_u8(0);
     uint8x16_t xm = vdupq_n_u8(0);
@@ -437,7 +427,7 @@ static void gcm_pmull_update_n_hp(uint8x16_t *y, const uint8x16_t *hp, int n,
                        gcm_pmull_bswap_m(vld1q_u8(data + (size_t)i * 16u),
                                          bswap),
                        hp[n - 1 - i]);
-    *y = gcm_pmull_reduce3_ex(xl, xm, xh, use_eor3);
+    *y = gcm_pmull_reduce3(xl, xm, xh);
 }
 
 void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
@@ -451,26 +441,25 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
     uint8x16_t bswap = gcm_pmull_bswap_mask();
     size_t i = 0;
     int k;
-    int use_eor3 = (cl_cpu_features() & CL_CPU_ARM_SHA3) ? 1 : 0;
 
     for (k = 0; k < CL_GCM_H_POWERS; k++)
         hp[k] = gcm_pmull_from_words(pow_hi[k], pow_lo[k]);
     h1 = hp[0];
 
     while (i + 32u <= nblocks) {
-        gcm_pmull_update_n_hp(&y, hp, 32, data + i * 16u, bswap, use_eor3);
+        gcm_pmull_update_n_hp(&y, hp, 32, data + i * 16u, bswap);
         i += 32u;
     }
     while (i + 16u <= nblocks) {
-        gcm_pmull_update_n_hp(&y, hp, 16, data + i * 16u, bswap, use_eor3);
+        gcm_pmull_update_n_hp(&y, hp, 16, data + i * 16u, bswap);
         i += 16u;
     }
     while (i + 8u <= nblocks) {
-        gcm_pmull_update_n_hp(&y, hp, 8, data + i * 16u, bswap, use_eor3);
+        gcm_pmull_update_n_hp(&y, hp, 8, data + i * 16u, bswap);
         i += 8u;
     }
     if (i + 4u <= nblocks) {
-        gcm_pmull_update_n_hp(&y, hp, 4, data + i * 16u, bswap, use_eor3);
+        gcm_pmull_update_n_hp(&y, hp, 4, data + i * 16u, bswap);
         i += 4u;
     }
     for (; i < nblocks; i++) {
@@ -478,58 +467,9 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
         uint8x16_t xl, xm, xh;
 
         gcm_pmull_prod3(veorq_u8(y, x), h1, &xl, &xm, &xh);
-        y = gcm_pmull_reduce3_ex(xl, xm, xh, use_eor3);
+        y = gcm_pmull_reduce3(xl, xm, xh);
     }
     gcm_pmull_store(y, y_hi, y_lo);
-}
-
-size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
-                        const uint8_t *in, uint8_t *out, size_t len,
-                        uint64_t *y_hi, uint64_t *y_lo,
-                        const uint64_t h_pow_hi[CL_GCM_H_POWERS],
-                        const uint64_t h_pow_lo[CL_GCM_H_POWERS],
-                        int encrypt)
-{
-    if (ctx == NULL || !aes_is_arm(ctx) || !cl_gcm_clmul_available())
-        return 0;
-    /*
-     * aes_gcm_arm64.S（AESE∥PMULL+反射域 H^8 窗）在 M4 上仍慢于串行；默认关。
-     * -DCL_GCM_ARM64_ASM=1 强制 asm。
-     */
-#if !defined(CL_GCM_ARM64_ASM)
-    (void)counter;
-    (void)in;
-    (void)out;
-    (void)len;
-    (void)y_hi;
-    (void)y_lo;
-    (void)h_pow_hi;
-    (void)h_pow_lo;
-    (void)encrypt;
-    return 0;
-#else
-    {
-        size_t n = len - (len % 128u);
-        ClAesGcmBlk8 p;
-
-        if (n == 0)
-            return 0;
-        p.rk = ctx->rk;
-        p.in = in;
-        p.out = out;
-        p.counter = counter;
-        p.y_hi = y_hi;
-        p.y_lo = y_lo;
-        p.pow_hi = h_pow_hi;
-        p.pow_lo = h_pow_lo;
-        p.rounds = ctx->rounds;
-        p.encrypt = encrypt;
-        p.hash_src = NULL;
-        p.nbytes = n;
-        cl_aes_gcm_arm64_crypt8(&p);
-        return n;
-    }
-#endif
 }
 
 #else
@@ -567,25 +507,5 @@ void cl_gcm_clmul_update_blocks(uint64_t *y_hi, uint64_t *y_lo,
     (void)pow_lo;
     (void)data;
     (void)nblocks;
-}
-
-size_t cl_gcm_arm_crypt(const AesCtx *ctx, uint8_t counter[16],
-                        const uint8_t *in, uint8_t *out, size_t len,
-                        uint64_t *y_hi, uint64_t *y_lo,
-                        const uint64_t h_pow_hi[CL_GCM_H_POWERS],
-                        const uint64_t h_pow_lo[CL_GCM_H_POWERS],
-                        int encrypt)
-{
-    (void)ctx;
-    (void)counter;
-    (void)in;
-    (void)out;
-    (void)len;
-    (void)y_hi;
-    (void)y_lo;
-    (void)h_pow_hi;
-    (void)h_pow_lo;
-    (void)encrypt;
-    return 0;
 }
 #endif

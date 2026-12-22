@@ -3032,3 +3032,7 @@ cl_sm3_blocks_asm:
 #endif
 #endif
 #endif
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",@progbits
+#endif

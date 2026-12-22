@@ -267,3 +267,7 @@ cl_keccak_f1600_avx2:
 
 #endif /* __GNUC__ || __clang__ */
 #endif /* x86_64 */
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",@progbits
+#endif

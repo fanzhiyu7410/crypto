@@ -4,6 +4,7 @@
  * 预计算表放 __DATA,__const，避免 148KB 常量表污染 __TEXT 指令缓存。
  */
 #include "bignum/arm_arch_stub.h"
+#include "bignum/arm_elf_syms.h"
 
 #if defined(__APPLE__)
 .section	__DATA,__const
@@ -4262,3 +4263,6 @@ Loop_gather_w7:
 	ldr	x29,[sp],#16
 	ret
 
+#if defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif

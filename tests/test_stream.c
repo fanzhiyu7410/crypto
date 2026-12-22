@@ -456,3 +456,130 @@ TEST(stream, free_without_final)
     CHECK_OK(crypto_cipher_update(c, "0123456789abcdef", 16, key, 16, NULL));
     crypto_cipher_free(c);
 }
+
+/*
+ * 所有加速组合与软实现对拍；同时覆盖就地加解密、任意切分和 8/32 位计数器回绕。
+ * 非 12 字节 nonce 让 J0 低 32 位随机，长消息里必然遇到低字节回绕。
+ */
+static void cipher_run(SymmetricAlgorithm algo, CipherMode mode, size_t klen,
+                       int enc, const uint8_t *in, uint8_t *out, size_t n,
+                       size_t chop, uint8_t tag[16], int *rc_out)
+{
+    static const uint8_t key[32] = {
+        0x11, 0x92, 0x33, 0xf4, 0x55, 0x76, 0x97, 0x18, 0x29, 0xaa, 0xbb,
+        0xcc, 0xed, 0x0e, 0x1f, 0x20, 0x31, 0x42, 0x53, 0x64, 0x75, 0x86,
+        0x97, 0xa8, 0xb9, 0xca, 0xdb, 0xec, 0xfd, 0x0e, 0x1d, 0x2c};
+    static const uint8_t iv[16] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                   0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+                                   0xff, 0xff, 0xff, 0x35};
+    CipherParams p;
+    CryptoCipher *ctx = NULL;
+    size_t off = 0, w = 0, tl = 0;
+    int rc;
+
+    crypto_cipher_params_init(&p);
+    p.mode = mode;
+    p.padding = PaddingNone;
+    if (mode != CipherModeECB) {
+        p.iv = iv;
+        p.iv_len = 16;
+    }
+    rc = crypto_cipher_init(&ctx, algo, &p, key, klen, enc);
+    if (rc == CryptoOK && mode == CipherModeGCM)
+        rc = crypto_cipher_update_aad(ctx, key, 21);
+    while (rc == CryptoOK && off < n) {
+        size_t take = n - off < chop ? n - off : chop;
+        rc = crypto_cipher_update(ctx, in + off, take, out + off, n - off, &w);
+        off += take;
+    }
+    if (rc == CryptoOK)
+        rc = crypto_cipher_final(ctx, out, n, &w,
+                                 mode == CipherModeGCM ? tag : NULL,
+                                 mode == CipherModeGCM ? 16 : 0, &tl);
+    crypto_cipher_free(ctx);
+    *rc_out = rc;
+}
+
+TEST(stream, cipher_all_paths_inplace)
+{
+    static const struct {
+        SymmetricAlgorithm algo;
+        size_t klen;
+    } algos[] = {{SymmetricAES128, 16},
+                 {SymmetricAES192, 24},
+                 {SymmetricAES256, 32},
+                 {SymmetricSM4, 16}};
+    static const CipherMode modes[] = {CipherModeECB, CipherModeCBC,
+                                       CipherModeCTR, CipherModeGCM};
+    static const size_t lens[] = {16,  64,   112,  128,  240,  256,  272,
+                                  384, 512,  528,  640,  768,  1024, 1040,
+                                  1536, 2048, 4096, 4720, 9216};
+    const uint32_t native = cl_cpu_features_native();
+    const uint32_t masks[] = {
+        native,
+        native & ~(uint32_t)CL_CPU_VPCLMUL,
+        native & ~(uint32_t)(CL_CPU_VAES | CL_CPU_AVX512 | CL_CPU_AVX512BW),
+        native & ~(uint32_t)(CL_CPU_PCLMUL | CL_CPU_ARM_PMULL),
+        native & ~(uint32_t)(CL_CPU_GFNI | CL_CPU_ARM_SHA3 | CL_CPU_ARM_SM4),
+        native & ~(uint32_t)(CL_CPU_AESNI | CL_CPU_VAES | CL_CPU_ARM_AES)};
+    uint8_t *pt = (uint8_t *)malloc(9216);
+    uint8_t *ref = (uint8_t *)malloc(9216);
+    uint8_t *buf = (uint8_t *)malloc(9217);
+    size_t a, m, l, k;
+    char where[128];
+    int bad = 0;
+
+    CHECK(pt != NULL && ref != NULL && buf != NULL);
+    fill_pattern(pt, 9216);
+    for (a = 0; a < 4 && !bad; a++)
+        for (m = 0; m < 4 && !bad; m++)
+            for (l = 0; l < sizeof(lens) / sizeof(lens[0]) && !bad; l++) {
+                size_t n = lens[l];
+                uint8_t rtag[16] = {0}, tag[16] = {0};
+                int rc;
+
+                cl_cpu_features_override(1, 0);
+                cipher_run(algos[a].algo, modes[m], algos[a].klen, 1, pt, ref,
+                           n, n, rtag, &rc);
+                bad = rc != CryptoOK;
+                for (k = 0; k < sizeof(masks) / sizeof(masks[0]) && !bad; k++) {
+                    /* 流模式再加一组不对齐切分 */
+                    size_t chops[3];
+                    size_t c;
+                    int stream = modes[m] == CipherModeCTR ||
+                                 modes[m] == CipherModeGCM;
+
+                    chops[0] = n;
+                    chops[1] = 1360;
+                    chops[2] = stream ? 333 : 48;
+                    cl_cpu_features_override(1, masks[k]);
+                    for (c = 0; c < 3 && !bad; c++) {
+                        uint8_t *b = buf + (c & 1u);
+
+                        memcpy(b, pt, n);
+                        cipher_run(algos[a].algo, modes[m], algos[a].klen, 1, b,
+                                   b, n, chops[c], tag, &rc);
+                        bad = rc != CryptoOK || memcmp(b, ref, n) != 0 ||
+                              memcmp(tag, rtag, 16) != 0;
+                        if (!bad) {
+                            cipher_run(algos[a].algo, modes[m], algos[a].klen,
+                                       0, b, b, n, chops[c], tag, &rc);
+                            bad = rc != CryptoOK || memcmp(b, pt, n) != 0;
+                            if (bad)
+                                rc = 1000 + rc;
+                        }
+                        if (bad)
+                            snprintf(where, sizeof(where),
+                                     "algo=%d mode=%d n=%d mask#%d chop=%d "
+                                     "rc=%d(>900=解密)",
+                                     (int)a, (int)m, (int)n, (int)k,
+                                     (int)chops[c], rc);
+                    }
+                }
+            }
+    cl_cpu_features_override(0, 0);
+    free(pt);
+    free(ref);
+    free(buf);
+    CHECK_MSG(!bad, where);
+}

@@ -2902,3 +2902,7 @@ cl_sha256_blocks_asm:
 #endif
 #endif /* GNUC */
 #endif /* x86_64 */
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",@progbits
+#endif

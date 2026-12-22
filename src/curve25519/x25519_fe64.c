@@ -46,6 +46,10 @@
 #define FE_RESTORE_BASE()                                                      \
     "movq 16(%%rsp), %%rbp\n\t"
 
+/*
+ * 512 -> 256 位。第一次折叠后余量 r12 < 39，再乘 38 加回；若这次加法越过
+ * 2^256，剩余值 < 39*38，高三肢全 0，最后补的 38 只落在最低肢，不必再传进位。
+ */
 #define FE_REDUCE()                                                            \
     "movl $38, %%edx\n\t"                                                      \
     "xorl %%edi, %%edi\n\t"                                                    \
@@ -69,10 +73,7 @@
     "adcq $0, %%r11\n\t"                                                       \
     "sbbq %%rax, %%rax\n\t"                                                    \
     "andq $38, %%rax\n\t"                                                      \
-    "addq %%rax, %%r8\n\t"                                                     \
-    "adcq $0, %%r9\n\t"                                                        \
-    "adcq $0, %%r10\n\t"                                                       \
-    "adcq $0, %%r11\n\t"
+    "addq %%rax, %%r8\n\t"
 
 #define FE_STORE()                                                             \
     "movq 8(%%rsp), %%rdi\n\t"                                                 \
@@ -272,13 +273,16 @@
     "sbbq %%rax, %%rax\n\t"                                                    \
     "andq $38, %%rax\n\t"                                                      \
     "addq %%rax, %%r8\n\t"                                                     \
-    "adcq $0, %%r9\n\t"                                                        \
-    "adcq $0, %%r10\n\t"                                                       \
-    "adcq $0, %%r11\n\t"                                                       \
     "movq %%r8, " #dst "+0(%%rbp)\n\t"                                         \
     "movq %%r9, " #dst "+8(%%rbp)\n\t"                                         \
     "movq %%r10, " #dst "+16(%%rbp)\n\t"                                       \
     "movq %%r11, " #dst "+24(%%rbp)\n\t"
+
+#define FE_COPY(dst, src)                                                      \
+    "movups " #src "+0(%%rbp), %%xmm0\n\t"                                     \
+    "movups " #src "+16(%%rbp), %%xmm1\n\t"                                    \
+    "movups %%xmm0, " #dst "+0(%%rbp)\n\t"                                     \
+    "movups %%xmm1, " #dst "+16(%%rbp)\n\t"
 
 /* rdx 是掩码（0 或全 1）。 */
 #define FE_CSWAP(p, q)                                                         \
@@ -328,7 +332,7 @@
 
 #define FE_CLOBBER                                                             \
     "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", \
-        "r14", "r15", "cc", "memory"
+        "r14", "r15", "xmm0", "xmm1", "cc", "memory"
 
 int x25519_fe64_available(void)
 {
@@ -348,9 +352,11 @@ static void store_le64(uint8_t *p, uint64_t v)
     memcpy(p, &v, 8);
 }
 
+__extension__ typedef unsigned __int128 fe64_u128;
+
 static uint64_t sub_limb(uint64_t *d, uint64_t a, uint64_t b, uint64_t br)
 {
-    unsigned __int128 t = (unsigned __int128)a - b - br;
+    fe64_u128 t = (fe64_u128)a - b - br;
     *d = (uint64_t)t;
     /* 高 64 位要么是 0，要么全 1，最低位就是借位。 */
     return (uint64_t)(t >> 64) & 1u;
@@ -514,14 +520,16 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
         FE_MUL(64, 32, 128)       /* c = b*e */
         FE_ADD(128, 0, 64)        /* e = a+c */
         FE_SUB(0, 0, 64)          /* a = a-c */
+        /* 以下按“互不依赖的乘法相邻”排序，让乱序窗口同时推进两条链 */
         FE_SQR(32, 0)             /* b = a^2 */
+        FE_SQR(128, 128)          /* e = e^2，即新的 b */
         FE_SUB(64, 96, 160)       /* c = d-f */
-        FE_MUL121665(0, 64)
-        FE_ADD(0, 0, 96)          /* a += d */
-        FE_MUL(64, 64, 0)         /* c *= a */
         FE_MUL(0, 96, 160)        /* a = d*f */
+        FE_MUL121665(160, 64)     /* f = 121665*c */
+        FE_ADD(160, 160, 96)      /* f += d */
         FE_MUL(96, 32, 192)       /* d = b*x */
-        FE_SQR(32, 128)           /* b = e^2 */
+        FE_MUL(64, 64, 160)       /* c *= f */
+        FE_COPY(32, 128)          /* b = e */
         "decl 32(%%rsp)\n\t"
         "jns 1b\n\t"
         FE_FINAL_CSWAP()
@@ -590,17 +598,8 @@ FE64_HOT void c_fe64_fold38(uint64_t h[4], uint64_t c)
     u = (unsigned __int128)h[3] + c;
     h[3] = (uint64_t)u;
     c = (uint64_t)(u >> 64);
-    /* 剩余进位必为 0/1 */
-    u = (unsigned __int128)h[0] + ((0ULL - c) & 38ULL);
-    h[0] = (uint64_t)u;
-    c = (uint64_t)(u >> 64);
-    u = (unsigned __int128)h[1] + c;
-    h[1] = (uint64_t)u;
-    c = (uint64_t)(u >> 64);
-    u = (unsigned __int128)h[2] + c;
-    h[2] = (uint64_t)u;
-    c = (uint64_t)(u >> 64);
-    h[3] += (uint64_t)c;
+    /* 若越过 2^256，剩余值 < c*38 < 2^64，补 38 不会再进位 */
+    h[0] += (0ULL - c) & 38ULL;
 }
 
 FE64_HOT void c_fe64_fold38_sub(uint64_t h[4], uint64_t c)
@@ -850,8 +849,8 @@ FE64_HOT void c_fe64_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4]
     u = (unsigned __int128)a[3] - b[3] - br;
     r[3] = (uint64_t)u;
     br = (uint64_t)(u >> 64) & 1u;
-    if (br)
-        c_fe64_fold38_sub(r, 38);
+    /* 无分支：借位取决于秘密标量，不能用 if */
+    c_fe64_fold38_sub(r, (0ULL - br) & 38ULL);
 }
 
 FE64_HOT void c_fe64_mul121665(uint64_t r[4], const uint64_t a[4])
@@ -926,13 +925,10 @@ static void c_fe64_tobytes(uint8_t s[32], const uint64_t a[4])
         t[i] = (uint64_t)u;
         c = (uint64_t)(u >> 64);
     }
-    if ((t[3] >> 63) != 0) {
-        t[3] &= 0x7fffffffffffffffULL;
-        n[0] = t[0];
-        n[1] = t[1];
-        n[2] = t[2];
-        n[3] = t[3];
-    }
+    c = 0ULL - (t[3] >> 63);
+    t[3] &= 0x7fffffffffffffffULL;
+    for (i = 0; i < 4; i++)
+        n[i] ^= (n[i] ^ t[i]) & c;
 
     c_fe64_store_le64(s, n[0]);
     c_fe64_store_le64(s + 8, n[1]);
@@ -1036,13 +1032,14 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
         c_fe64_add(e, a, c);
         c_fe64_sub(a, a, c);
         c_fe64_sqr(b, a);
+        c_fe64_sqr(e, e);
         c_fe64_sub(c, d, f);
-        c_fe64_mul121665(a, c);
-        c_fe64_add(a, a, d);
-        c_fe64_mul(c, c, a);
         c_fe64_mul(a, d, f);
+        c_fe64_mul121665(f, c);
+        c_fe64_add(f, f, d);
         c_fe64_mul(d, b, x);
-        c_fe64_sqr(b, e);
+        c_fe64_mul(c, c, f);
+        memcpy(b, e, 32);
     }
     {
         uint64_t mask = 0 - (uint64_t)swap;

@@ -6,6 +6,8 @@
 /* 256-bit 素数域紧凑路径（secp256r1 / sm2p256v1）：避开 Bn 大对象拷贝 */
 
 int fe256_curve_ok(const EccCurve *curve);
+/* 1 在曲线上，0 不在，-1 该曲线不走本文件（调用方用通用实现） */
+int fe256_on_curve(const Bn *x, const Bn *y, const EccCurve *curve);
 
 int fe256_point_mul(EccPoint *r, const Bn *k, const EccPoint *p,
                     const EccCurve *curve);

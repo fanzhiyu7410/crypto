@@ -174,6 +174,7 @@ int crypto_key_import_rsa(const CryptoRsaKeyBlob *blob, CryptoKey **key_out)
 
     rc = rsa_import_blob(blob, &key->u.rsa);
     if (rc != CryptoOK) {
+        cl_secure_zero(key, sizeof(*key)); /* 可能已载入部分私钥 */
         free(key);
         return rc;
     }
@@ -211,6 +212,7 @@ int crypto_key_import_ecc(const CryptoEccKeyBlob *blob, CryptoKey **key_out)
     if (is_c25519_algorithm(blob->algorithm)) {
         rc = c25519_import_blob(blob, &key->u.c25519);
         if (rc != CryptoOK) {
+            cl_secure_zero(key, sizeof(*key));
             free(key);
             return rc;
         }
@@ -223,6 +225,7 @@ int crypto_key_import_ecc(const CryptoEccKeyBlob *blob, CryptoKey **key_out)
 
     rc = ecc_import_blob(blob, &key->u.ecc);
     if (rc != CryptoOK) {
+        cl_secure_zero(key, sizeof(*key));
         free(key);
         return rc;
     }

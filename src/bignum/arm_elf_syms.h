@@ -1,0 +1,31 @@
+/*
+ * armv8_mont_arm64.S / ecp_nistz256_arm64.S 由 perlasm 的 ios64 风格生成，
+ * 外部符号带 Mach-O 下划线前缀。ELF（Linux/Android）上映射回 C 符号名。
+ */
+#ifndef CRYPTOLIB_ARM_ELF_SYMS_H
+#define CRYPTOLIB_ARM_ELF_SYMS_H
+#if !defined(__APPLE__)
+#define _cl_armv8_rsa_neonized cl_armv8_rsa_neonized
+#define _cl_bn_mul_mont cl_bn_mul_mont
+#define _cl_ecp_nistz256_add cl_ecp_nistz256_add
+#define _cl_ecp_nistz256_div_by_2 cl_ecp_nistz256_div_by_2
+#define _cl_ecp_nistz256_from_mont cl_ecp_nistz256_from_mont
+#define _cl_ecp_nistz256_gather_w5 cl_ecp_nistz256_gather_w5
+#define _cl_ecp_nistz256_gather_w7 cl_ecp_nistz256_gather_w7
+#define _cl_ecp_nistz256_mul_by_2 cl_ecp_nistz256_mul_by_2
+#define _cl_ecp_nistz256_mul_by_3 cl_ecp_nistz256_mul_by_3
+#define _cl_ecp_nistz256_mul_mont cl_ecp_nistz256_mul_mont
+#define _cl_ecp_nistz256_neg cl_ecp_nistz256_neg
+#define _cl_ecp_nistz256_ord_mul_mont cl_ecp_nistz256_ord_mul_mont
+#define _cl_ecp_nistz256_ord_sqr_mont cl_ecp_nistz256_ord_sqr_mont
+#define _cl_ecp_nistz256_point_add cl_ecp_nistz256_point_add
+#define _cl_ecp_nistz256_point_add_affine cl_ecp_nistz256_point_add_affine
+#define _cl_ecp_nistz256_point_double cl_ecp_nistz256_point_double
+#define _cl_ecp_nistz256_precomputed cl_ecp_nistz256_precomputed
+#define _cl_ecp_nistz256_scatter_w5 cl_ecp_nistz256_scatter_w5
+#define _cl_ecp_nistz256_scatter_w7 cl_ecp_nistz256_scatter_w7
+#define _cl_ecp_nistz256_sqr_mont cl_ecp_nistz256_sqr_mont
+#define _cl_ecp_nistz256_sub cl_ecp_nistz256_sub
+#define _cl_ecp_nistz256_to_mont cl_ecp_nistz256_to_mont
+#endif
+#endif

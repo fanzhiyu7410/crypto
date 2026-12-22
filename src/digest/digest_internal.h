@@ -91,6 +91,8 @@ void cl_sha256_arm_blocks(uint32_t state[8], const uint8_t *data,
 /* SHA-512：x86-64 BMI2/AVX512；AArch64 asm 或 ARMv8.2-SHA512 ISA；否则返回 0 */
 int cl_sha512_compress_hw(uint64_t h[8], const uint8_t block[128]);
 size_t cl_sha512_update_hw(uint64_t h[8], const uint8_t *data, size_t len);
+void cl_sha512_blocks_avx2(uint64_t state[8], const uint8_t *data, size_t nblocks);
+void cl_sha512_blocks_avx512(uint64_t state[8], const uint8_t *data, size_t nblocks);
 int cl_sha512_armv8_available(void);
 void cl_sha512_armv8_blocks(uint64_t state[8], const uint8_t *data, size_t nblocks);
 

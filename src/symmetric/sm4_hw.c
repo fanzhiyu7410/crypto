@@ -10,6 +10,7 @@
 #include "common/common.h"
 #include "common/cpu.h"
 #include "common/mem.h"
+#include "common/once.h"
 
 #include <string.h>
 
@@ -66,13 +67,13 @@ static uint32_t SM4_T0[256];
 static uint32_t SM4_T1[256];
 static uint32_t SM4_T2[256];
 static uint32_t SM4_T3[256];
-static int g_tables_ready;
+static ClOnce g_tables_once;
 
 static void sm4_init_tables(void)
 {
     int i;
 
-    if (g_tables_ready)
+    if (!cl_once_begin(&g_tables_once))
         return;
     for (i = 0; i < 256; i++) {
         uint32_t s = SM4_SBOX[i];
@@ -81,7 +82,7 @@ static void sm4_init_tables(void)
         SM4_T2[i] = sm4_l_word(s << 8);
         SM4_T3[i] = sm4_l_word(s);
     }
-    g_tables_ready = 1;
+    cl_once_end(&g_tables_once, 1);
 }
 
 CL_INLINE uint32_t sm4_t_fn(uint32_t x)
@@ -117,23 +118,24 @@ static void sm4_crypt1_scalar(const uint32_t rk[32], const uint8_t in[16],
 }
 
 #if !(defined(__x86_64__) || defined(_M_X64))
+/* 四轮一组就地换名，不做 x0..x3 轮转赋值 */
 static void sm4_crypt1_ttable(const uint32_t rk[32], const uint8_t in[16],
                               uint8_t out[16])
 {
-    uint32_t x0, x1, x2, x3;
-    int i;
+    uint32_t x0 = cl_load_be32(in);
+    uint32_t x1 = cl_load_be32(in + 4);
+    uint32_t x2 = cl_load_be32(in + 8);
+    uint32_t x3 = cl_load_be32(in + 12);
+    const uint32_t *end = rk + 32;
 
-    x0 = cl_load_be32(in);
-    x1 = cl_load_be32(in + 4);
-    x2 = cl_load_be32(in + 8);
-    x3 = cl_load_be32(in + 12);
+    for (; rk != end; rk += 4) {
+        uint32_t t = x2 ^ x3; /* 相邻两轮共用 */
 
-    for (i = 0; i < 32; i++) {
-        uint32_t v = x0 ^ sm4_t_fn(x1 ^ x2 ^ x3 ^ rk[i]);
-        x0 = x1;
-        x1 = x2;
-        x2 = x3;
-        x3 = v;
+        x0 ^= sm4_t_fn(x1 ^ t ^ rk[0]);
+        x1 ^= sm4_t_fn(x0 ^ t ^ rk[1]);
+        t = x0 ^ x1;
+        x2 ^= sm4_t_fn(x3 ^ t ^ rk[2]);
+        x3 ^= sm4_t_fn(x2 ^ t ^ rk[3]);
     }
 
     cl_store_be32(out, x3);

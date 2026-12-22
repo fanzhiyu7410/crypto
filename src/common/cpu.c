@@ -1,7 +1,8 @@
 #include "common/cpu.h"
+#include "common/once.h"
 
 static uint32_t g_features;
-static int g_features_ready;
+static ClOnce g_features_once;
 static int g_override_enabled;
 static uint32_t g_override_features;
 
@@ -75,8 +76,8 @@ static uint32_t detect_x86(void)
         /* AVX2 needs CPU bit + OS enabled XMM/YMM via XCR0 */
         if ((b & (1u << 5)) && osxsave && ((cl_xgetbv0() & 0x6u) == 0x6u))
             feats |= CL_CPU_AVX2;
-        /* AVX512F + Opmask/ZMM in XCR0 (0xE6) */
-        if ((b & (1u << 16)) && osxsave &&
+        /* AVX512 F+DQ+BW+VL（各内核都按这一组编译），且 XCR0 含 Opmask/ZMM */
+        if ((b & 0xC0030000u) == 0xC0030000u && osxsave &&
             ((cl_xgetbv0() & 0xe6u) == 0xe6u)) {
             feats |= CL_CPU_AVX512;
             if (c & (1u << 9)) /* VAES */
@@ -239,9 +240,9 @@ static uint32_t detect_arm(void)
 
 uint32_t cl_cpu_features_native(void)
 {
-    if (!g_features_ready) {
+    if (cl_once_begin(&g_features_once)) {
         g_features = detect_x86() | detect_arm();
-        g_features_ready = 1;
+        cl_once_end(&g_features_once, 1);
     }
     return g_features;
 }

@@ -275,3 +275,7 @@ CL_ASM_SYM(cl_fe64_sqr_arm):
 
 #endif
 #endif
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif

@@ -1,4 +1,5 @@
 #include "test_framework.h"
+#include "common/cpu.h"
 #include "test_util.h"
 
 #include <stdio.h>
@@ -202,4 +203,41 @@ TEST(digest, million_a)
     }
 
     free(data);
+}
+
+/* 每种摘要 × CPU 特征掩码 × 长度，与软实现对拍；切分点让缓冲残留与多分组路径衔接 */
+TEST(digest, all_paths_match_soft)
+{
+    static const DigestAlgorithm algs[] = {
+        DigestSHA1, DigestSHA224, DigestSHA256, DigestSHA384, DigestSHA512,
+        DigestSHA3_256, DigestSHA3_512, DigestSM3
+    };
+    static const uint32_t masks[] = {
+        CL_CPU_BMI2, CL_CPU_BMI2 | CL_CPU_AVX2,
+        CL_CPU_BMI2 | CL_CPU_AVX2 | CL_CPU_AVX512, 0xFFFFFFFFu
+    };
+    static uint8_t buf[1500];
+    size_t a, m, len, i;
+
+    for (i = 0; i < sizeof(buf); i++)
+        buf[i] = (uint8_t)(i * 131u + (i >> 3));
+
+    for (a = 0; a < sizeof(algs) / sizeof(algs[0]); a++) {
+        for (len = 0; len + 1 <= sizeof(buf); len += (len < 300 ? 1 : 61)) {
+            uint8_t want[64], got[64];
+            size_t want_len = 0, got_len = 0;
+
+            cl_cpu_features_override(1, 0);
+            CHECK_OK(crypto_digest(algs[a], buf + 1, len, want, sizeof(want),
+                                   &want_len));
+            for (m = 0; m < sizeof(masks) / sizeof(masks[0]); m++) {
+                cl_cpu_features_override(1, masks[m] & cl_cpu_features_native());
+                CHECK_OK(crypto_digest(algs[a], buf + 1, len, got, sizeof(got),
+                                       &got_len));
+                CHECK_SIZE(got_len, want_len);
+                CHECK_BUF(want, got, want_len);
+            }
+        }
+    }
+    cl_cpu_features_override(0, 0);
 }

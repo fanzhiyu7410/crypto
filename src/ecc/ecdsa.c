@@ -89,8 +89,10 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
         return rc;
 
     for (attempt = 0; attempt < 128; attempt++) {
-        if (bn_random_below(&k, &curve->n) != CryptoOK)
-            return CryptoErrRandom;
+        if (bn_random_below(&k, &curve->n) != CryptoOK) {
+            rc = CryptoErrRandom;
+            goto done;
+        }
         if (bn_is_zero(&k))
             continue;
 
@@ -107,33 +109,47 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
                 rc = CryptoErrInternal;
         }
         if (rc != CryptoOK)
-            return rc;
+            goto done;
         if (fe256_curve_ok(curve)) {
-            if (fe256_reduce_to_order(&r, &rx, curve) != 0)
-                return CryptoErrInternal;
+            if (fe256_reduce_to_order(&r, &rx, curve) != 0) {
+                rc = CryptoErrInternal;
+                goto done;
+            }
         } else if (fe384_curve_ok(curve)) {
-            if (fe384_reduce_to_order(&r, &rx, curve) != 0)
-                return CryptoErrInternal;
+            if (fe384_reduce_to_order(&r, &rx, curve) != 0) {
+                rc = CryptoErrInternal;
+                goto done;
+            }
         } else if (fe521_curve_ok(curve)) {
-            if (fe521_reduce_to_order(&r, &rx, curve) != 0)
-                return CryptoErrInternal;
+            if (fe521_reduce_to_order(&r, &rx, curve) != 0) {
+                rc = CryptoErrInternal;
+                goto done;
+            }
         } else if (bn_mod(&r, &rx, &curve->n) != 0) {
-            return CryptoErrInternal;
+            rc = CryptoErrInternal;
+            goto done;
         }
         if (bn_is_zero(&r))
             continue;
 
         if (fe256_curve_ok(curve)) {
-            if (fe256_order_inv(&kin, &k, curve) != 0)
-                return CryptoErrInternal;
+            if (fe256_order_inv(&kin, &k, curve) != 0) {
+                rc = CryptoErrInternal;
+                goto done;
+            }
         } else if (fe384_curve_ok(curve)) {
-            if (fe384_order_inv(&kin, &k, curve) != 0)
-                return CryptoErrInternal;
+            if (fe384_order_inv(&kin, &k, curve) != 0) {
+                rc = CryptoErrInternal;
+                goto done;
+            }
         } else if (fe521_curve_ok(curve)) {
-            if (fe521_order_inv(&kin, &k, curve) != 0)
-                return CryptoErrInternal;
+            if (fe521_order_inv(&kin, &k, curve) != 0) {
+                rc = CryptoErrInternal;
+                goto done;
+            }
         } else if (bn_mod_inverse(&kin, &k, &curve->n) != 0) {
-            return CryptoErrInternal;
+            rc = CryptoErrInternal;
+            goto done;
         }
         if (fe256_curve_ok(curve)) {
             Bn rd, t;
@@ -141,8 +157,10 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
             /* s = k^{-1}·(e + r·d) mod n；P-256 走紧凑 ord_mul */
             if (fe256_order_mul(&rd, &r, &key->d, curve) != 0 ||
                 fe256_order_add(&t, &e, &rd, curve) != 0 ||
-                fe256_order_mul(&s, &kin, &t, curve) != 0)
-                return CryptoErrInternal;
+                fe256_order_mul(&s, &kin, &t, curve) != 0) {
+                rc = CryptoErrInternal;
+                goto done;
+            }
             cl_secure_zero(&rd, sizeof(rd));
             cl_secure_zero(&t, sizeof(t));
         } else {
@@ -156,21 +174,29 @@ int ecc_sign(const EccKey *key, DigestAlgorithm digest,
             order_to(&kinm, &kin, curve);
             order_mul_m(&sm, &kinm, &tmpm, curve);
             order_from(&s, &sm, curve);
+            cl_secure_zero(&dm, sizeof(dm));
+            cl_secure_zero(&tmpm, sizeof(tmpm));
+            cl_secure_zero(&kinm, sizeof(kinm));
         }
         if (bn_is_zero(&s))
             continue;
 
         if (bn_to_bytes(&r, sig, flen) != 0 ||
-            bn_to_bytes(&s, sig + flen, flen) != 0)
-            return CryptoErrInternal;
+            bn_to_bytes(&s, sig + flen, flen) != 0) {
+            rc = CryptoErrInternal;
+            goto done;
+        }
 
-        cl_secure_zero(&k, sizeof(k));
-        cl_secure_zero(&kin, sizeof(kin));
-        cl_secure_zero(hash, sizeof(hash));
-        return CryptoOK;
+        rc = CryptoOK;
+        goto done;
     }
+    rc = CryptoErrInternal;
 
-    return CryptoErrInternal;
+done:
+    cl_secure_zero(&k, sizeof(k));
+    cl_secure_zero(&kin, sizeof(kin));
+    cl_secure_zero(hash, sizeof(hash));
+    return rc;
 }
 
 int ecc_verify(const EccKey *key, DigestAlgorithm digest,
@@ -324,8 +350,10 @@ int ecc_agree(const EccKey *my_private, const EccKey *peer_public,
             return CryptoErrKey;
         if (ecc_point_to_affine(&x, &y, &shared, my_private->curve) != CryptoOK)
             return CryptoErrInternal;
+        cl_secure_zero(&shared, sizeof(shared));
+        cl_secure_zero(&y, sizeof(y));
     }
-    if (bn_to_bytes(&x, secret, flen) != 0)
-        return CryptoErrInternal;
-    return CryptoOK;
+    rc = bn_to_bytes(&x, secret, flen) != 0 ? CryptoErrInternal : CryptoOK;
+    cl_secure_zero(&x, sizeof(x));
+    return rc;
 }

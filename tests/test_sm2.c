@@ -1,4 +1,5 @@
 #include "test_framework.h"
+#include "ecc/ecc.h"
 #include "test_ecc_bridge.h"
 #include "test_util.h"
 
@@ -399,4 +400,24 @@ TEST(sm2, openssl_sign_verify_interop)
     CHECK_MSG(tu_run(cmd), cmd);
 
     crypto_key_free(key);
+}
+
+/* d = n-1 时 (1+d) 不可逆，标准要求 d ∈ [1, n-2]；公钥取 -G 使点校验本身能通过 */
+TEST(sm2, import_rejects_n_minus_1)
+{
+    const EccCurve *c = ecc_curve_by_algorithm(AsymmetricSM2);
+    CryptoEccKeyBlob b;
+    CryptoKey *k = NULL;
+    Bn t;
+
+    memset(&b, 0, sizeof(b));
+    b.algorithm = AsymmetricSM2;
+    b.has_private = 1;
+    b.d_len = b.qx_len = b.qy_len = 32;
+    CHECK(bn_sub_u32(&t, &c->n, 1) == 0);
+    CHECK(bn_to_bytes(&t, b.d, 32) == 0);
+    CHECK(bn_to_bytes(&c->gx, b.qx, 32) == 0);
+    CHECK(bn_sub(&t, &c->p, &c->gy) == 0);
+    CHECK(bn_to_bytes(&t, b.qy, 32) == 0);
+    CHECK_ERR(crypto_key_import_ecc(&b, &k), CryptoErrKey);
 }

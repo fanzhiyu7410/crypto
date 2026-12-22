@@ -7,8 +7,8 @@
 #include <string.h>
 
 /*
- * P-256 / SM2 Solinas 域乘的 HW/soft 差分：
- * 域乘本身是编译期选择（Solinas vs 通用 Montgomery），软路径指
+ * P-256 / SM2 的 HW/soft 差分：
+ * 软路径指
  * cl_cpu_features_override(1, 0) 强制下的标量侧 Montgomery 参考实现。
  * 要求：软路径签出的签名在默认（硬）路径下验证通过，反之亦然，
  * 且签名长度一致 —— 软路径结果不得回退。

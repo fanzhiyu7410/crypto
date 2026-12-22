@@ -15325,3 +15325,7 @@ cl_sm4_crypt8_asm:
 #endif
 #endif
 #endif
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",@progbits
+#endif

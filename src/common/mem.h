@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /*
- * 安全清零: 通过 volatile 写入防止编译器优化掉。
+ * 安全清零: 用编译屏障（或 volatile 写入）防止编译器优化掉。
  * p 为 NULL 时不做任何事。
  */
 void cl_secure_zero(void *p, size_t n);

@@ -2824,3 +2824,7 @@ CL_ASM_SYM(cl_sha512_blocks_arm):
 
 #endif
 #endif
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif

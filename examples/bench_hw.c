@@ -157,10 +157,18 @@ static FILE *g_jsonf = NULL;
 static const char *g_section = "";
 static int g_pinned_cpu = -1;
 
-static void bench_section(const char *title)
+/* -Only <子串>：只跑标题包含该子串的项（迭代与采样用） */
+static const char *g_only = NULL;
+static int g_skip = 0;
+
+/* 返回 1 表示该项要跑 */
+static int bench_section(const char *title)
 {
     g_section = title;
-    printf("\n[%s]\n", title);
+    g_skip = (g_only != NULL && strstr(title, g_only) == NULL);
+    if (!g_skip)
+        printf("\n[%s]\n", title);
+    return !g_skip;
 }
 
 static void print_mibs(const char *name, uint64_t bytes, double sec, int iters)
@@ -196,6 +204,8 @@ static int bench_digest(DigestAlgorithm algo, const uint8_t *data, size_t len,
     double t0, t1;
     uint64_t nbytes = 0;
 
+    if (g_skip)
+        return -1;
     if (crypto_digest(algo, data, len, out, sizeof(out), &out_len) != CryptoOK)
         return -1;
     t0 = now_sec();
@@ -227,6 +237,8 @@ static int bench_hmac(const uint8_t *data, size_t len, double min_sec,
     memset(key, 0x0b, sizeof(key));
     if (crypto_hmac(DigestSHA256, key, sizeof(key), data, len, out, sizeof(out),
                     &out_len) != CryptoOK)
+        return -1;
+    if (g_skip)
         return -1;
     t0 = now_sec();
     do {
@@ -356,7 +368,8 @@ static void run_cipher_hw(const CipherCase *cc, uint32_t native,
                cc->algo == SymmetricAES256);
     int sm4 = (cc->algo == SymmetricSM4);
 
-    bench_section(cc->title);
+    if (!bench_section(cc->title))
+        return;
     cl_cpu_features_override(1, 0);
     if (bench_cipher(cc, data, len, out, out_cap, min_sec, &sec_soft,
                      &bytes_soft, &iters_soft) != 0)
@@ -518,14 +531,15 @@ static void bench_sign_verify(AsymmetricAlgorithm algo, SignatureScheme scheme,
     const char *accel;
     double soft_sign, hw_sign;
 
-    bench_section(title);
+    if (!bench_section(title))
+        return;
     cl_cpu_features_override(1, 0);
     soft_sign = bench_sign_verify_once(algo, scheme, title, "software", min_sec);
 
     cl_cpu_features_override(0, 0);
     accel = cl_mont_accel_name();
     if (accel == NULL) {
-        /* 无 ADX/IFMA/arm64-mont 时 soft_forced 与默认同路径（Solinas/fe64 仍开） */
+        /* 无 ADX/IFMA/arm64-mont 时 soft_forced 与默认同路径 */
         printf("  %-28s %s\n", "note", "default==software (no mont asm)");
         (void)soft_sign;
         return;
@@ -593,7 +607,8 @@ static void bench_agree_pair(AsymmetricAlgorithm algo, const char *title,
     const char *accel;
     double soft_r, hw_r;
 
-    bench_section(title);
+    if (!bench_section(title))
+        return;
     cl_cpu_features_override(1, 0);
     soft_r = bench_agree_pair_once(algo, title, "software", min_sec);
 
@@ -657,7 +672,8 @@ static void bench_sm2_exchange(double min_sec)
     const char *accel;
     double soft_r, hw_r;
 
-    bench_section("SM2 key exchange KAP");
+    if (!bench_section("SM2 key exchange KAP"))
+        return;
     cl_cpu_features_override(1, 0);
     soft_r = bench_sm2_exchange_once("software", min_sec);
 
@@ -736,7 +752,8 @@ static void bench_sm2_encrypt(double min_sec)
     const char *accel;
     double soft_r, hw_r;
 
-    bench_section("SM2 encrypt");
+    if (!bench_section("SM2 encrypt"))
+        return;
     cl_cpu_features_override(1, 0);
     soft_r = bench_sm2_encrypt_once("software", min_sec);
 
@@ -750,6 +767,23 @@ static void bench_sm2_encrypt(double min_sec)
     hw_r = bench_sm2_encrypt_once(accel, min_sec);
     if (soft_r > 0 && hw_r > 0)
         printf("  %-28s %8.2fx\n", "speedup", hw_r / soft_r);
+}
+
+static void bench_sha512_x86(DigestAlgorithm alg, const uint8_t *data,
+                             size_t bytes, double min_sec, uint32_t native)
+{
+    double sec;
+    uint64_t nbytes;
+    int iters;
+
+    cl_cpu_features_override(1, CL_CPU_BMI2 | CL_CPU_AVX2);
+    if (bench_digest(alg, data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
+        print_mibs("AVX2-BMI2", nbytes, sec, iters);
+    if (native & CL_CPU_AVX512) {
+        cl_cpu_features_override(1, CL_CPU_BMI2 | CL_CPU_AVX2 | CL_CPU_AVX512);
+        if (bench_digest(alg, data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
+            print_mibs("AVX512-BMI2", nbytes, sec, iters);
+    }
 }
 
 int main(int argc, char **argv)
@@ -793,6 +827,10 @@ int main(int argc, char **argv)
         }
         if (strcmp(argv[ai], "-AsymOnly") == 0) {
             asym_only = 1;
+            continue;
+        }
+        if (strcmp(argv[ai], "-Only") == 0 && ai + 1 < argc) {
+            g_only = argv[++ai];
             continue;
         }
         if (strcmp(argv[ai], "-Json") == 0 && ai + 1 < argc) {
@@ -921,7 +959,8 @@ int main(int argc, char **argv)
                          &iters) == 0)
             print_mibs("x64-asm-BMI2", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+        if (!g_skip)
+            printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
     }
     if (native & CL_CPU_SHANI) {
         cl_cpu_features_override(1, CL_CPU_SHANI);
@@ -934,7 +973,8 @@ int main(int argc, char **argv)
                          &iters) == 0)
             print_mibs("ARMv8-SHA2", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "SHA-NI/ARMv8-SHA2", "unavailable");
+        if (!g_skip)
+            printf("  %-28s %s\n", "SHA-NI/ARMv8-SHA2", "unavailable");
     }
 
     bench_section("SHA-384");
@@ -942,11 +982,8 @@ int main(int argc, char **argv)
     if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
                      &iters) == 0)
         print_mibs("software", nbytes, sec, iters);
-    if (native & CL_CPU_BMI2) {
-        cl_cpu_features_override(1, CL_CPU_BMI2);
-        if (bench_digest(DigestSHA384, data, bytes, min_sec, &sec, &nbytes,
-                         &iters) == 0)
-            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
+    if ((native & CL_CPU_BMI2) && (native & CL_CPU_AVX2)) {
+        bench_sha512_x86(DigestSHA384, data, bytes, min_sec, native);
 #if defined(__aarch64__)
     } else if (native & CL_CPU_ARM_SHA512) {
         /* SHA-384 与 SHA-512 共用压缩核；有 SHA512 ISA 时优先测 ISA */
@@ -965,7 +1002,8 @@ int main(int argc, char **argv)
             print_mibs("arm64-asm", nbytes, sec, iters);
 #else
     } else {
-        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+        if (!g_skip)
+            printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
 #endif
     }
 
@@ -974,11 +1012,8 @@ int main(int argc, char **argv)
     if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
                      &iters) == 0)
         print_mibs("software", nbytes, sec, iters);
-    if (native & CL_CPU_BMI2) {
-        cl_cpu_features_override(1, CL_CPU_BMI2);
-        if (bench_digest(DigestSHA512, data, bytes, min_sec, &sec, &nbytes,
-                         &iters) == 0)
-            print_mibs("x64-asm-BMI2", nbytes, sec, iters);
+    if ((native & CL_CPU_BMI2) && (native & CL_CPU_AVX2)) {
+        bench_sha512_x86(DigestSHA512, data, bytes, min_sec, native);
 #if defined(__aarch64__)
     } else if (native & CL_CPU_ARM_SHA512) {
         cl_cpu_features_override(1, CL_CPU_ARM_SHA512 | CL_CPU_ARM_ASIMD);
@@ -996,7 +1031,8 @@ int main(int argc, char **argv)
             print_mibs("arm64-asm", nbytes, sec, iters);
 #else
     } else {
-        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+        if (!g_skip)
+            printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
 #endif
     }
 
@@ -1016,7 +1052,8 @@ int main(int argc, char **argv)
                          &iters) == 0)
             print_mibs("ARMv8-SHA3", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "AVX2/ARMv8-SHA3", "unavailable");
+        if (!g_skip)
+            printf("  %-28s %s\n", "AVX2/ARMv8-SHA3", "unavailable");
     }
 
     bench_section("SM3");
@@ -1030,7 +1067,8 @@ int main(int argc, char **argv)
                          &iters) == 0)
             print_mibs("x64-asm-BMI2", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
+        if (!g_skip)
+            printf("  %-28s %s\n", "x64-asm-BMI2", "unavailable");
     }
 
     bench_section("HMAC-SHA256");
@@ -1046,7 +1084,8 @@ int main(int argc, char **argv)
         if (bench_hmac(data, bytes, min_sec, &sec, &nbytes, &iters) == 0)
             print_mibs("ARMv8-SHA2", nbytes, sec, iters);
     } else {
-        printf("  %-28s %s\n", "SHA-NI/ARMv8-SHA2", "unavailable");
+        if (!g_skip)
+            printf("  %-28s %s\n", "SHA-NI/ARMv8-SHA2", "unavailable");
     }
 
     printf("\n== Symmetric ==\n");

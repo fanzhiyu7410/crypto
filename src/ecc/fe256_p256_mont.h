@@ -8,8 +8,8 @@
  * 约化无需乘模数：对每个低肢 q，用 q<<32 / q>>32 的加减完成
  * q·p 的等价折叠，最后常数时间条件减 p。
  *
- * 比通用 CIOS 与 Solinas 带符号折叠都更短；与 OpenSSL ecp_nistz256_mul_mont
- * 同族算法（自研 C，非 asm 移植）。SM2 素数形态不同，不走本路径。
+ * 比通用 CIOS 更短；与 OpenSSL ecp_nistz256_mul_mont
+ * 同族算法（自研 C，非 asm 移植）。SM2 见 fe256_sm2_mont.h。
  */
 #include <stdint.h>
 

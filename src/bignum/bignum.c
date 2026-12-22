@@ -1,4 +1,5 @@
 #include "bignum/bignum.h"
+#include "bignum/modinv64.h"
 #include "bignum/mont_ifma.h"
 #include "common/common.h"
 #include "common/mem.h"
@@ -396,54 +397,14 @@ void bn_div_u32(Bn *q, uint32_t *rem, const Bn *a, uint32_t d)
         *rem = (uint32_t)r;
 }
 
-static int bn_lshift_bits(Bn *r, const Bn *a, int bits)
-{
-    int words;
-    int rem;
-    int i;
-    uint32_t carry;
-
-    if (bits < 0)
-        return -1;
-    if (bits == 0) {
-        bn_copy(r, a);
-        return 0;
-    }
-    if (bn_is_zero(a)) {
-        bn_init(r);
-        return 0;
-    }
-
-    words = bits / 32;
-    rem = bits % 32;
-    if (a->n + words + (rem ? 1 : 0) > BN_LIMBS)
-        return -1;
-
-    bn_init(r);
-    for (i = 0; i < a->n; i++)
-        r->limb[i + words] = a->limb[i];
-    r->n = a->n + words;
-
-    if (rem) {
-        carry = 0;
-        for (i = words; i < r->n; i++) {
-            uint32_t v = r->limb[i];
-            r->limb[i] = (v << rem) | carry;
-            carry = v >> (32 - rem);
-        }
-        if (carry) {
-            if (r->n >= BN_LIMBS)
-                return -1;
-            r->limb[r->n++] = carry;
-        }
-    }
-    bn_trim(r);
-    return 0;
-}
-
+/*
+ * r = a mod m：Knuth 算法 D（TAOCP 4.3.1），32-bit 数位、64/32 除法。
+ * 只算余数，不保存商。
+ */
 int bn_mod(Bn *r, const Bn *a, const Bn *m)
 {
-    int i;
+    uint32_t u[BN_LIMBS + 1], v[BN_LIMBS];
+    int n, sh, i, j;
 
     if (bn_is_zero(m) || r == a)
         return -1;
@@ -451,167 +412,76 @@ int bn_mod(Bn *r, const Bn *a, const Bn *m)
         bn_copy(r, a);
         return 0;
     }
+    n = m->n;
+    if (n == 1) {
+        bn_set_u32(r, bn_mod_u32(a, m->limb[0]));
+        return 0;
+    }
+
+    /* 规格化：使 v 的最高位为 1，试商误差不超过 2 */
+    sh = 32 * n - bn_bitlen(m);
+    for (i = n - 1; i >= 0; i--) {
+        uint64_t w = (uint64_t)m->limb[i] << 32;
+
+        if (i > 0)
+            w |= m->limb[i - 1];
+        v[i] = (uint32_t)((w << sh) >> 32);
+    }
+    u[a->n] = (uint32_t)(((uint64_t)a->limb[a->n - 1] << sh) >> 32);
+    for (i = a->n - 1; i >= 0; i--) {
+        uint64_t w = (uint64_t)a->limb[i] << 32;
+
+        if (i > 0)
+            w |= a->limb[i - 1];
+        u[i] = (uint32_t)((w << sh) >> 32);
+    }
+
+    for (j = a->n - n; j >= 0; j--) {
+        uint64_t num = ((uint64_t)u[j + n] << 32) | u[j + n - 1];
+        uint64_t q = num / v[n - 1];
+        uint64_t rem = num % v[n - 1];
+        uint64_t borrow = 0, carry = 0, top;
+
+        while ((q >> 32) != 0 || q * v[n - 2] > ((rem << 32) | u[j + n - 2])) {
+            q--;
+            rem += v[n - 1];
+            if ((rem >> 32) != 0)
+                break;
+        }
+        for (i = 0; i < n; i++) {
+            uint64_t p = q * v[i] + carry;
+            uint64_t d = (uint64_t)u[i + j] - (uint32_t)p - borrow;
+
+            carry = p >> 32;
+            u[i + j] = (uint32_t)d;
+            borrow = (d >> 32) & 1u;
+        }
+        top = (uint64_t)u[j + n] - carry - borrow;
+        u[j + n] = (uint32_t)top;
+        if ((top >> 63) != 0) { /* 试商大了 1：加回 */
+            carry = 0;
+            for (i = 0; i < n; i++) {
+                uint64_t s = (uint64_t)u[i + j] + v[i] + carry;
+
+                u[i + j] = (uint32_t)s;
+                carry = s >> 32;
+            }
+            u[j + n] += (uint32_t)carry;
+        }
+    }
 
     bn_init(r);
-    /* 按 limb 推进：r = ((r << 32) + limb) mod m，用对齐减法约化 */
-    for (i = a->n - 1; i >= 0; i--) {
-        int j;
-        uint32_t carry = a->limb[i];
-        int n = r->n;
+    for (i = 0; i < n; i++) {
+        uint64_t w = u[i];
 
-        if (n >= BN_LIMBS)
-            return -1;
-        for (j = 0; j < n; j++) {
-            uint32_t tmp = r->limb[j];
-            r->limb[j] = carry;
-            carry = tmp;
-        }
-        r->limb[n] = carry;
-        r->n = n + 1;
-        bn_trim(r);
-
-        while (bn_cmp(r, m) >= 0) {
-            int diff = bn_bitlen(r) - bn_bitlen(m);
-            Bn ms;
-
-            if (diff < 0)
-                break;
-            if (bn_lshift_bits(&ms, m, diff) != 0)
-                return -1;
-            if (bn_cmp(r, &ms) < 0) {
-                if (diff == 0) {
-                    bn_sub(r, r, m);
-                } else if (bn_lshift_bits(&ms, m, diff - 1) != 0) {
-                    return -1;
-                } else {
-                    bn_sub(r, r, &ms);
-                }
-            } else {
-                bn_sub(r, r, &ms);
-            }
-        }
+        if (i + 1 < n)
+            w |= (uint64_t)u[i + 1] << 32;
+        r->limb[i] = (uint32_t)(w >> sh);
     }
-    return 0;
-}
-
-/* 256 位（4×u64）专用二进制扩展欧几里得求逆。
- * 与下面的通用实现数学等价（同一不变量 x*a ≡ u (mod m)），
- * 但把每次迭代的多次整数组扫描换成寄存器级 4 肢运算。 */
-static void inv256_half(uint64_t r[4], const uint64_t a[4], const uint64_t m[4])
-{
-    uint64_t t[4], carry = 0;
-    uint64_t mask = (uint64_t)0 - (a[0] & 1u);
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 w =
-            (unsigned __int128)a[i] + (m[i] & mask) + carry;
-        t[i] = (uint64_t)w;
-        carry = (uint64_t)(w >> 64);
-    }
-    r[0] = (t[0] >> 1) | (t[1] << 63);
-    r[1] = (t[1] >> 1) | (t[2] << 63);
-    r[2] = (t[2] >> 1) | (t[3] << 63);
-    r[3] = (t[3] >> 1) | (carry << 63);
-}
-
-static void inv256_sub(uint64_t r[4], const uint64_t a[4], const uint64_t b[4])
-{
-    uint64_t borrow = 0;
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 w = (unsigned __int128)a[i] - b[i] - borrow;
-        r[i] = (uint64_t)w;
-        borrow = (uint64_t)(w >> 64) ? 1u : 0u;
-    }
-}
-
-static void inv256_submod(uint64_t r[4], const uint64_t a[4], const uint64_t b[4],
-                          const uint64_t m[4])
-{
-    uint64_t d[4], s[4], borrow = 0, carry = 0, mask;
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 w = (unsigned __int128)a[i] - b[i] - borrow;
-        d[i] = (uint64_t)w;
-        borrow = (uint64_t)(w >> 64) ? 1u : 0u;
-    }
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 w = (unsigned __int128)d[i] + m[i] + carry;
-        s[i] = (uint64_t)w;
-        carry = (uint64_t)(w >> 64);
-    }
-    mask = (uint64_t)0 - borrow;
-    for (i = 0; i < 4; i++)
-        r[i] = (d[i] & ~mask) | (s[i] & mask);
-}
-
-static int inv256_cmp(const uint64_t a[4], const uint64_t b[4])
-{
-    int i;
-
-    for (i = 3; i >= 0; i--) {
-        if (a[i] != b[i])
-            return a[i] > b[i] ? 1 : -1;
-    }
-    return 0;
-}
-
-/* 要求 a < m 且 a != 0，m 为奇数；成功返回 0 并写出 r。 */
-static int inv256_u64(uint64_t r[4], const uint64_t a[4], const uint64_t m[4])
-{
-    uint64_t u[4], v[4], x1[4], x2[4];
-    int guard = 4096;
-
-    memcpy(u, a, sizeof(u));
-    memcpy(v, m, sizeof(v));
-    memset(x1, 0, sizeof(x1));
-    memset(x2, 0, sizeof(x2));
-    x1[0] = 1;
-
-    for (;;) {
-        if (u[0] == 1 && (u[1] | u[2] | u[3]) == 0) {
-            memcpy(r, x1, sizeof(x1));
-            break;
-        }
-        if (v[0] == 1 && (v[1] | v[2] | v[3]) == 0) {
-            memcpy(r, x2, sizeof(x2));
-            break;
-        }
-        if (--guard == 0)
-            return -1;
-        if ((u[0] & 1u) == 0) {
-            u[0] = (u[0] >> 1) | (u[1] << 63);
-            u[1] = (u[1] >> 1) | (u[2] << 63);
-            u[2] = (u[2] >> 1) | (u[3] << 63);
-            u[3] >>= 1;
-            inv256_half(x1, x1, m);
-        } else if ((v[0] & 1u) == 0) {
-            v[0] = (v[0] >> 1) | (v[1] << 63);
-            v[1] = (v[1] >> 1) | (v[2] << 63);
-            v[2] = (v[2] >> 1) | (v[3] << 63);
-            v[3] >>= 1;
-            inv256_half(x2, x2, m);
-        } else {
-            int c = inv256_cmp(u, v);
-
-            if (c == 0)
-                return -1; /* u == v != 1，gcd 不是 1 */
-            if (c > 0) {
-                inv256_sub(u, u, v);
-                inv256_submod(x1, x1, x2, m);
-            } else {
-                inv256_sub(v, v, u);
-                inv256_submod(x2, x2, x1, m);
-            }
-        }
-    }
-    cl_secure_zero(u, sizeof(u));
-    cl_secure_zero(v, sizeof(v));
-    cl_secure_zero(x1, sizeof(x1));
-    cl_secure_zero(x2, sizeof(x2));
+    r->n = n;
+    bn_trim(r);
+    cl_secure_zero(u, sizeof(uint32_t) * (size_t)(a->n + 1));
+    cl_secure_zero(v, sizeof(uint32_t) * (size_t)n);
     return 0;
 }
 
@@ -629,35 +499,35 @@ int bn_mod_inverse(Bn *r, const Bn *a, const Bn *m)
     if (bn_mod(&u, a, m) != 0 || bn_is_zero(&u))
         return -1;
 
-    /* 256 位模数的专用快路径（ECDSA/SM2 的阶域与素域求逆都落在这里）。 */
-    if (m->n == 8) {
-        uint64_t mm[4] = {0, 0, 0, 0}, aa[4] = {0, 0, 0, 0}, rr[4];
-        int i;
+#if CL_HAVE_MODINV64
+    /* 256 / 384 / 521 位（全部曲线的 p 与 n）：常数时间 safegcd */
+    if (m->n == 8 || m->n == 12 || m->n == 17) {
+        uint64_t mm[9] = {0}, aa[9] = {0};
+        int nw = (m->n + 1) / 2;
+        int i, rc;
 
-        for (i = 0; i < m->n && i < 8; i++)
+        for (i = 0; i < m->n; i++)
             mm[i >> 1] |= (uint64_t)m->limb[i] << (32 * (i & 1));
-        for (i = 0; i < u.n && i < 8; i++)
+        for (i = 0; i < u.n; i++)
             aa[i >> 1] |= (uint64_t)u.limb[i] << (32 * (i & 1));
-        if (inv256_u64(rr, aa, mm) == 0) {
+        rc = cl_modinv64(aa, aa, mm, nw);
+        if (rc == 0) {
             bn_init(r);
-            for (i = 0; i < 4; i++) {
-                r->limb[2 * i] = (uint32_t)rr[i];
-                r->limb[2 * i + 1] = (uint32_t)(rr[i] >> 32);
-            }
-            r->n = 8;
-            while (r->n > 1 && r->limb[r->n - 1] == 0)
-                r->n--;
-            cl_secure_zero(rr, sizeof(rr));
-            cl_secure_zero(aa, sizeof(aa));
-            return 0;
+            for (i = 0; i < m->n; i++)
+                r->limb[i] = (uint32_t)(aa[i >> 1] >> (32 * (i & 1)));
+            r->n = m->n;
+            bn_trim(r);
         }
-        cl_secure_zero(rr, sizeof(rr));
         cl_secure_zero(aa, sizeof(aa));
+        cl_secure_zero(&u, sizeof(u));
+        return rc;
     }
+#endif
 
     bn_copy(&v, m);
     bn_set_u32(&x1, 1);
     bn_init(&x2);
+    bn_init(&sum);
 
     while (!bn_is_one(&u) && !bn_is_one(&v)) {
         if ((u.limb[0] & 1u) == 0) {
@@ -1249,7 +1119,7 @@ static int bn_mod_exp_mont_u64(Bn *r, const Bn *base, const Bn *exp,
 
     /* mont_from：×1，同时把 almost 链收尾到 [0,m) */
     {
-        uint64_t uone[32];
+        uint64_t uone[64]; /* nw 最大 64（RSA-4096 全模） */
 
         memset(uone, 0, sizeof(uone));
         uone[0] = 1;
@@ -1740,6 +1610,7 @@ static int bn_random_bits(Bn *r, int bits, int force_top_two, int force_odd)
     uint8_t buf[BN_LIMBS * 4];
     size_t bytes = (size_t)((bits + 7) / 8);
     int attempt;
+    int rc = CryptoErrRandom;
 
     if (bits <= 0 || bits > BN_BITS)
         return CryptoErrParam;
@@ -1749,7 +1620,7 @@ static int bn_random_bits(Bn *r, int bits, int force_top_two, int force_odd)
         uint32_t bit;
 
         if (cl_random_bytes(buf, bytes) != CryptoOK)
-            return CryptoErrRandom;
+            break;
 
         extra = (int)(bytes * 8) - bits;
         if (extra > 0)
@@ -1770,10 +1641,13 @@ static int bn_random_bits(Bn *r, int bits, int force_top_two, int force_odd)
         if (force_odd)
             r->limb[0] |= 1u;
 
-        if (bn_bitlen(r) == bits)
-            return CryptoOK;
+        if (bn_bitlen(r) == bits) {
+            rc = CryptoOK;
+            break;
+        }
     }
-    return CryptoErrRandom;
+    cl_secure_zero(buf, sizeof(buf)); /* 素数候选 */
+    return rc;
 }
 
 int bn_random_below(Bn *r, const Bn *m)
@@ -1782,6 +1656,7 @@ int bn_random_below(Bn *r, const Bn *m)
     uint8_t buf[BN_LIMBS * 4];
     size_t bytes;
     int attempt;
+    int rc = CryptoErrRandom;
 
     if (bn_is_zero(m))
         return CryptoErrParam;
@@ -1790,16 +1665,19 @@ int bn_random_below(Bn *r, const Bn *m)
     for (attempt = 0; attempt < 1000; attempt++) {
         int extra;
         if (cl_random_bytes(buf, bytes) != CryptoOK)
-            return CryptoErrRandom;
+            break;
         extra = (int)(bytes * 8) - bits;
         if (extra > 0)
             buf[0] &= (uint8_t)(0xffu >> extra);
         if (bn_from_bytes(r, buf, bytes) != 0)
             continue;
-        if (bn_cmp(r, m) < 0)
-            return CryptoOK;
+        if (bn_cmp(r, m) < 0) {
+            rc = CryptoOK;
+            break;
+        }
     }
-    return CryptoErrRandom;
+    cl_secure_zero(buf, sizeof(buf)); /* 私钥 / 签名 nonce */
+    return rc;
 }
 
 /* 奇数素数至 5000，试除可砍掉绝大部分合数 */

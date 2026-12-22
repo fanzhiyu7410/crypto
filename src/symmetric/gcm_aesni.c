@@ -1,6 +1,6 @@
 /*
  * AES-NI / VAES + PCLMUL：GCM 热路径。
- * 优先 VAES-16 CTR + VEX-GHASH（与 CTR 同加密引擎）；其余走 AES-NI 8 路流水。
+ * 优先 VAES + VPCLMUL（512B 窗）；其余走 AES-NI 8 路流水。
  */
 #include "symmetric/cipher_internal.h"
 #include "symmetric/aes_vaes.h"
@@ -20,7 +20,23 @@ static size_t gcm_aesni_bulk128(const AesCtx *ctx, uint8_t counter[16],
         return 0;
 
 #if defined(__x86_64__) || defined(_M_X64)
-    {
+    /*
+     * asm 哈希的是上一窗；解密时上一窗密文在 in 里，若 in/out 重叠则已被
+     * 明文覆盖。此时按 L1 友好的小段先 GHASH 再 CTR。
+     */
+    if (!encrypt && out < in + n && in < out + n) {
+        size_t off = 0;
+
+        while (off < n) {
+            size_t m = CL_MIN(n - off, (size_t)4096u);
+
+            cl_gcm_clmul_update_blocks(y_hi, y_lo, h_pow_hi, h_pow_lo,
+                                       in + off, m / 16u);
+            cl_aesni_ctr32_xor_n(ctx->rk, ctx->rounds, counter, in + off,
+                                 out + off, m / 16u);
+            off += m;
+        }
+    } else {
         ClAesGcmBlk8 p;
 
         p.rk = ctx->rk;
@@ -41,9 +57,13 @@ static size_t gcm_aesni_bulk128(const AesCtx *ctx, uint8_t counter[16],
     {
         size_t off = 0;
         while (off + 128u <= n) {
+            if (!encrypt)
+                cl_gcm_clmul_update_blocks(y_hi, y_lo, h_pow_hi, h_pow_lo,
+                                           in + off, 8);
             aes_ctr32_xor_blocks(ctx, counter, in + off, out + off, 8);
-            cl_gcm_clmul_update_blocks(y_hi, y_lo, h_pow_hi, h_pow_lo,
-                                       encrypt ? (out + off) : (in + off), 8);
+            if (encrypt)
+                cl_gcm_clmul_update_blocks(y_hi, y_lo, h_pow_hi, h_pow_lo,
+                                           out + off, 8);
             off += 128u;
         }
     }

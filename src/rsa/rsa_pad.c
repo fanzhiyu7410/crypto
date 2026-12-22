@@ -132,6 +132,18 @@ static void hash_msg(const DigestSpec *spec, const uint8_t *msg, size_t msg_len,
 /* 工具                                                                       */
 /* ------------------------------------------------------------------------- */
 
+/* x == 0 → 全 1，否则 0 */
+static size_t ct_mask_zero(size_t x)
+{
+    return (size_t)0 - ((~x & (x - 1)) >> (sizeof(size_t) * 8 - 1));
+}
+
+/* a < b → 全 1，否则 0；两数都须小于 SIZE_MAX/2 */
+static size_t ct_mask_lt(size_t a, size_t b)
+{
+    return (size_t)0 - ((a - b) >> (sizeof(size_t) * 8 - 1));
+}
+
 static int mgf1(const DigestSpec *spec, const uint8_t *seed, size_t seed_len,
                 uint8_t *mask, size_t mask_len)
 {
@@ -332,6 +344,9 @@ static int verify_pss(const RsaKey *key, const DigestSpec *spec,
         return CryptoErrAuth;
 
     em = em_buf + (k - em_len);
+    /* 模长 ≡ 1 (mod 8) 时 EM 比模数短一字节，多出的前导字节必须为 0 */
+    if (em_len < k && em_buf[0] != 0)
+        return CryptoErrAuth;
     if (em[em_len - 1] != 0xbc)
         return CryptoErrAuth;
     if ((em[0] & (uint8_t)(0xffu << (8 - unused))) != 0)
@@ -451,18 +466,20 @@ int rsa_encrypt_msg(const RsaKey *key, AsymmetricPadding padding,
         ps = k - in_len - 3;
         em[0] = 0x00;
         em[1] = 0x02;
+        if (cl_random_bytes(em + 2, ps) != 0)
+            return CryptoErrRandom;
         for (i = 0; i < ps; i++) {
-            uint8_t b = 0;
-            do {
-                if (cl_random_bytes(&b, 1) != 0)
+            while (em[2 + i] == 0) {
+                if (cl_random_bytes(em + 2 + i, 1) != 0)
                     return CryptoErrRandom;
-            } while (b == 0);
-            em[2 + i] = b;
+            }
         }
         em[2 + ps] = 0x00;
         if (in_len > 0)
             memcpy(em + 3 + ps, in, in_len);
-        return rsa_public_raw(key, em, k, out, out_cap, out_len);
+        rc = rsa_public_raw(key, em, k, out, out_cap, out_len);
+        cl_secure_zero(em, sizeof(em));
+        return rc;
     }
 
     if (padding == AsymmetricPaddingOAEP) {
@@ -514,8 +531,9 @@ int rsa_encrypt_msg(const RsaKey *key, AsymmetricPadding padding,
         }
 
         rc = rsa_public_raw(key, em, k, out, out_cap, out_len);
+        cl_secure_zero(em, sizeof(em));
+        cl_secure_zero(mask, sizeof(mask));
         cl_secure_zero(seed, sizeof(seed));
-        cl_secure_zero(lhash, sizeof(lhash));
         return rc;
     }
 
@@ -556,87 +574,97 @@ int rsa_decrypt_msg(const RsaKey *key, AsymmetricPadding padding,
     }
 
     rc = rsa_private_raw(key, in, in_len, em, k, &get_len);
-    if (rc != CryptoOK)
-        return CryptoErrPadding;
+    if (rc != CryptoOK) {
+        rc = CryptoErrPadding;
+        goto done;
+    }
 
+    /* 以下填充检查不得提前返回：任何可区分的耗时都会成为填充预言机 */
     if (padding == AsymmetricPaddingPKCS1v15) {
-        if (em[0] != 0x00 || em[1] != 0x02)
-            return CryptoErrPadding;
-        sep = k;
+        size_t good = ct_mask_zero(em[0]) & ct_mask_zero((size_t)em[1] ^ 2u);
+        size_t found = 0;
+
+        sep = 0;
         for (i = 2; i < k; i++) {
-            if (em[i] == 0x00) {
-                sep = i;
-                break;
-            }
+            size_t z = ct_mask_zero(em[i]);
+
+            sep |= i & z & ~found;
+            found |= z;
         }
-        if (sep < 10 || sep == k)
-            return CryptoErrPadding;
+        good &= found & ~ct_mask_lt(sep, 10);
+        if (!good) {
+            rc = CryptoErrPadding;
+            goto done;
+        }
         msg_len = k - sep - 1;
-        if (out_cap < msg_len)
-            return CryptoErrSize;
         if (msg_len > 0)
             memcpy(out, em + sep + 1, msg_len);
         *out_len = msg_len;
-        return CryptoOK;
+        rc = CryptoOK;
+        goto done;
     }
 
     if (padding == AsymmetricPaddingOAEP) {
-        size_t hlen;
-        size_t db_len;
-        int bad;
+        size_t hlen, db_len, good, found;
 
         spec = digest_spec_for(oaep_digest);
-        if (spec == NULL)
-            return CryptoErrAlgo;
+        if (spec == NULL) {
+            rc = CryptoErrAlgo;
+            goto done;
+        }
         hlen = spec->digest_size;
-        if (k < 2 * hlen + 2)
-            return CryptoErrPadding;
+        if (k < 2 * hlen + 2) {
+            rc = CryptoErrPadding;
+            goto done;
+        }
         db_len = k - hlen - 1;
-        if (em[0] != 0x00)
-            return CryptoErrPadding;
+        good = ct_mask_zero(em[0]);
 
-        /* maskedDB 先保存, 解出 seed 后再解 DB */
         memcpy(db, em + 1 + hlen, db_len);
-
         rc = mgf1(spec, db, db_len, mask, hlen);
         if (rc != CryptoOK)
-            return rc;
+            goto done;
         for (i = 0; i < hlen; i++)
             em[1 + i] ^= mask[i]; /* seed */
 
         rc = mgf1(spec, em + 1, hlen, mask, db_len);
         if (rc != CryptoOK)
-            return rc;
+            goto done;
         for (i = 0; i < db_len; i++)
             db[i] ^= mask[i]; /* DB */
 
         hash_msg(spec, label, label_len, lhash);
-        bad = cl_ct_memcmp(db, lhash, hlen) != 0;
+        good &= ct_mask_zero((size_t)cl_ct_memcmp(db, lhash, hlen));
 
-        sep = db_len;
+        /* PS(0x00…) 之后首个非零字节必须是 0x01 */
+        sep = 0;
+        found = 0;
         for (i = hlen; i < db_len; i++) {
-            if (db[i] == 0x00)
-                continue;
-            if (db[i] == 0x01) {
-                sep = i;
-                break;
-            }
-            bad = 1;
-            break;
+            size_t nz = ~ct_mask_zero(db[i]);
+            size_t first = nz & ~found;
+
+            sep |= i & first;
+            good &= ~first | ct_mask_zero((size_t)db[i] ^ 1u);
+            found |= nz;
         }
-        if (sep == db_len || sep < hlen)
-            bad = 1;
-        if (bad)
-            return CryptoErrPadding;
+        good &= found;
+        if (!good) {
+            rc = CryptoErrPadding;
+            goto done;
+        }
 
         msg_len = db_len - sep - 1;
-        if (out_cap < msg_len)
-            return CryptoErrSize;
         if (msg_len > 0)
             memcpy(out, db + sep + 1, msg_len);
         *out_len = msg_len;
-        return CryptoOK;
+        rc = CryptoOK;
+        goto done;
     }
+    rc = CryptoErrAlgo;
 
-    return CryptoErrAlgo;
+done:
+    cl_secure_zero(em, sizeof(em));
+    cl_secure_zero(db, sizeof(db));
+    cl_secure_zero(mask, sizeof(mask));
+    return rc;
 }

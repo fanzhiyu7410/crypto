@@ -1,6 +1,23 @@
 cmake_minimum_required(VERSION 3.16)
 project(cryptolib VERSION 0.3.0 LANGUAGES C)
 
+# 选项必须先于下方汇编源列表声明：否则首次配置时变量未定义，
+# .S 不会编入而宏已打开，导致链接失败。
+option(CRYPTOLIB_BUILD_TESTS    "构建单元测试" ON)
+option(CRYPTOLIB_BUILD_SHARED   "构建动态库" OFF)
+option(CRYPTOLIB_BUILD_EXAMPLES "构建示例程序" ON)
+option(CRYPTOLIB_SANITIZE       "启用 ASan/UBSan (GCC/Clang)" OFF)
+# aarch64：独立 mont_arm64.S 慢于内联 C，默认关；ON 时供 soft vs asm 对比
+option(CRYPTOLIB_ARM64_MONT_ASM "启用 aarch64 mont_arm64.S（默认关）" OFF)
+# aarch64：OpenSSL 系大宽 mont（RSA-3072/4096 等，默认开）
+option(CRYPTOLIB_ARMV8_MONT_ASM "启用 aarch64 armv8_mont_arm64.S（默认开）" ON)
+# aarch64：P-256 / SM2 专用 mul_mont 汇编（默认开）
+option(CRYPTOLIB_FE256_P256_MONT_ASM "启用 aarch64 fe256_p256_mont_arm64.S（默认开）" ON)
+# aarch64：完整 nistz256 点运算 + 固定基表（默认开）
+option(CRYPTOLIB_FE256_NISTZ_ASM "启用 aarch64 ecp_nistz256_arm64.S（默认开）" ON)
+# aarch64：X25519 fe64 mul/sqr 汇编（默认关；fold 边界与调度仍不及内联 C）
+option(CRYPTOLIB_FE64_ARM_ASM "启用 aarch64 x25519_fe64_arm64.S（默认关）" OFF)
+
 # GCC/Clang 用 .S（经 cpp）
 set(CRYPTOLIB_ASM_SOURCES "")
 set(CRYPTOLIB_ASM_X86 FALSE)
@@ -11,7 +28,6 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
         set(CRYPTOLIB_ASM_X86 TRUE)
         list(APPEND CRYPTOLIB_ASM_SOURCES
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_x64.S"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sm3_x64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/keccak_f1600_avx2.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aesni_ctr_gcm_x64.S"
@@ -29,11 +45,11 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI S
             "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/mont_arm64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha512_arm64.S"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_gcm_arm64.S"
             "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_cbc_arm64.S")
         if(CRYPTOLIB_FE256_P256_MONT_ASM)
             list(APPEND CRYPTOLIB_ASM_SOURCES
-                "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/fe256_p256_mont_arm64.S")
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/fe256_p256_mont_arm64.S"
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/fe256_sm2_mont_arm64.S")
         endif()
         if(CRYPTOLIB_FE256_NISTZ_ASM)
             list(APPEND CRYPTOLIB_ASM_SOURCES
@@ -43,33 +59,12 @@ elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI S
             list(APPEND CRYPTOLIB_ASM_SOURCES
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/bignum/armv8_mont_arm64.S")
         endif()
-        if(CRYPTOLIB_FE256_SOLINAS_ASM)
-            list(APPEND CRYPTOLIB_ASM_SOURCES
-                "${CMAKE_CURRENT_SOURCE_DIR}/src/ecc/fe256_solinas_arm64.S")
-        endif()
         if(CRYPTOLIB_FE64_ARM_ASM)
             list(APPEND CRYPTOLIB_ASM_SOURCES
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/x25519_fe64_arm64.S")
         endif()
     endif()
 endif()
-
-option(CRYPTOLIB_BUILD_TESTS    "构建单元测试" ON)
-option(CRYPTOLIB_BUILD_SHARED   "构建动态库" OFF)
-option(CRYPTOLIB_BUILD_EXAMPLES "构建示例程序" ON)
-option(CRYPTOLIB_SANITIZE       "启用 ASan/UBSan (GCC/Clang)" OFF)
-# aarch64：独立 mont_arm64.S 慢于内联 C，默认关；ON 时供 soft vs asm 对比
-option(CRYPTOLIB_ARM64_MONT_ASM "启用 aarch64 mont_arm64.S（默认关）" OFF)
-# aarch64：OpenSSL 系大宽 mont（RSA-3072/4096 等，默认开）
-option(CRYPTOLIB_ARMV8_MONT_ASM "启用 aarch64 armv8_mont_arm64.S（默认开）" ON)
-# aarch64：P-256 专用 mul_mont 汇编（默认开）
-option(CRYPTOLIB_FE256_P256_MONT_ASM "启用 aarch64 fe256_p256_mont_arm64.S（默认开）" ON)
-# aarch64：完整 nistz256 点运算 + 固定基表（默认开）
-option(CRYPTOLIB_FE256_NISTZ_ASM "启用 aarch64 ecp_nistz256_arm64.S（默认开）" ON)
-# aarch64：Solinas fe_mul/fe_sqr 汇编（默认关，需单独验证）
-option(CRYPTOLIB_FE256_SOLINAS_ASM "启用 aarch64 fe256_solinas_arm64.S（默认关）" OFF)
-# aarch64：X25519 fe64 mul/sqr 汇编（默认关；fold 边界与调度仍不及内联 C）
-option(CRYPTOLIB_FE64_ARM_ASM "启用 aarch64 x25519_fe64_arm64.S（默认关）" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -116,9 +111,14 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQ
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_neon.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha256_arm.c"
         PROPERTIES COMPILE_OPTIONS "-march=armv8-a+crypto")
-    # gcm_hw：PMULL(+crypto) + 可选 EOR3(+sha3) 加速归约；运行时仍按 HWCAP 分发
+    # gcm_hw 不能带 +sha3：编译器会自动合成 EOR3，在无 SHA3 的核上 SIGILL
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/gcm_hw.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_gcm_arm.c"
+        PROPERTIES COMPILE_OPTIONS "-march=armv8-a+crypto")
+    # EOR3 版内核：仅在 CL_CPU_ARM_SHA3 时调用
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/aes_gcm_arm_eor3.c"
         PROPERTIES COMPILE_OPTIONS "-march=armv8.2-a+crypto+sha3")
     # ARMv8.2-SHA512/SHA3 extension intrinsics (sha512h/q, eor3) need +sha3.
     # Runtime-gated by CL_CPU_ARM_SHA512 / CL_CPU_ARM_SHA3.
@@ -138,10 +138,6 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR ANDROID_ABI STREQ
     endif()
     if(CRYPTOLIB_ARMV8_MONT_ASM)
         add_compile_definitions(CRYPTOLIB_ARMV8_MONT_ASM=1)
-    endif()
-    # Solinas 汇编默认关：宏定义使 fe256_solinas.h 退回 C 实现（含测试）
-    if(NOT CRYPTOLIB_FE256_SOLINAS_ASM)
-        add_compile_definitions(CRYPTOLIB_FE256_NO_SOLINAS_ASM)
     endif()
     if(CRYPTOLIB_FE64_ARM_ASM)
         target_compile_definitions(cryptolib PRIVATE CRYPTOLIB_FE64_ARM_ASM=1)

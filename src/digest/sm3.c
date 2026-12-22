@@ -34,81 +34,181 @@ static const uint32_t SM3_TJ[64] = {
     0xa7a879d8u, 0x4f50f3b1u, 0x9ea1e762u, 0x3d43cec5u
 };
 
-#define SM3_FF0(x, y, z) ((x) ^ (y) ^ (z))
-#define SM3_FF1(x, y, z) (((x) & (y)) | ((x) & (z)) | ((y) & (z)))
-#define SM3_GG0(x, y, z) ((x) ^ (y) ^ (z))
-#define SM3_GG1(x, y, z) (((x) & (y)) | (~(x) & (z)))
+/*
+ * 1 类布尔函数写成两个不相交位集之和，并入加法链：两项各自独立进加法器，
+ * 比先合成布尔值再加少一级依赖。
+ */
+#define SM3_FF_ADD0(x, y, z) ((x) ^ (y) ^ (z))
+#define SM3_GG_ADD0(x, y, z) ((x) ^ (y) ^ (z))
+#define SM3_FF_ADD1(x, y, z) ((x) & (y)) + (((x) ^ (y)) & (z))
+#define SM3_GG_ADD1(x, y, z) ((x) & (y)) + (~(x) & (z))
 
-/* w1 现算：w[j]^w[j+4]，去掉第二遍扫描；w[68] 全展开利于 aarch64 流水 */
-#define SM3_RND0(a, b, c, d, e, f, g, h, j)                                    \
+/* 就地换名：B、F 旋转，D、H 写入新值，由调用处轮换实参 */
+#define SM3_RND(t, a, b, c, d, e, f, g, h, j, wi, wj)                          \
     do {                                                                       \
         uint32_t a12_ = cl_rotl32((a), 12);                                    \
-        uint32_t ss1_ = cl_rotl32(a12_ + (e) + SM3_TJ[(j)], 7);                \
-        uint32_t ss2_ = ss1_ ^ a12_;                                           \
-        uint32_t tt1_ =                                                        \
-            SM3_FF0((a), (b), (c)) + (d) + ss2_ + (w[(j)] ^ w[(j) + 4]);      \
-        uint32_t tt2_ = SM3_GG0((e), (f), (g)) + (h) + ss1_ + w[(j)];          \
-        (d) = (c);                                                             \
-        (c) = cl_rotl32((b), 9);                                               \
-        (b) = (a);                                                             \
-        (a) = tt1_;                                                            \
-        (h) = (g);                                                             \
-        (g) = cl_rotl32((f), 19);                                              \
-        (f) = (e);                                                             \
-        (e) = sm3_p0(tt2_);                                                    \
+        uint32_t ss1_ = cl_rotl32(a12_ + ((e) + SM3_TJ[(j)]), 7);              \
+        (d) += (wi) ^ (wj);                                                    \
+        (h) += (wi);                                                           \
+        (d) += SM3_FF_ADD##t(a, b, c);                                         \
+        (h) += SM3_GG_ADD##t(e, f, g);                                         \
+        (d) += ss1_ ^ a12_;                                                    \
+        (h) += ss1_;                                                           \
+        (b) = cl_rotl32((b), 9);                                               \
+        (f) = cl_rotl32((f), 19);                                              \
+        (h) = sm3_p0(h);                                                       \
     } while (0)
 
-#define SM3_RND1(a, b, c, d, e, f, g, h, j)                                    \
+/* W[n] = P1(W[n-16]^W[n-9]^rotl(W[n-3],15)) ^ rotl(W[n-13],7) ^ W[n-6] */
+#define SM3_EXP(w0, w7, w13, w3, w10)                                          \
     do {                                                                       \
-        uint32_t a12_ = cl_rotl32((a), 12);                                    \
-        uint32_t ss1_ = cl_rotl32(a12_ + (e) + SM3_TJ[(j)], 7);                \
-        uint32_t ss2_ = ss1_ ^ a12_;                                           \
-        uint32_t tt1_ =                                                        \
-            SM3_FF1((a), (b), (c)) + (d) + ss2_ + (w[(j)] ^ w[(j) + 4]);      \
-        uint32_t tt2_ = SM3_GG1((e), (f), (g)) + (h) + ss1_ + w[(j)];          \
-        (d) = (c);                                                             \
-        (c) = cl_rotl32((b), 9);                                               \
-        (b) = (a);                                                             \
-        (a) = tt1_;                                                            \
-        (h) = (g);                                                             \
-        (g) = cl_rotl32((f), 19);                                              \
-        (f) = (e);                                                             \
-        (e) = sm3_p0(tt2_);                                                    \
+        uint32_t x_ = (w0) ^ (w7) ^ cl_rotl32((w13), 15);                      \
+        (w0) = sm3_p1(x_) ^ cl_rotl32((w3), 7) ^ (w10);                        \
     } while (0)
 
-/* 多块时 a..h 常驻寄存器，少每块读写 state（对齐 sha256_transform_soft） */
+/* 消息扩展滚动 16 字，与轮函数交织，不落 68 字数组 */
 static void sm3_transform_soft(uint32_t state[8], const uint8_t *data,
                                size_t blocks)
 {
     uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
     uint32_t e = state[4], f = state[5], g = state[6], h = state[7];
-    size_t bi;
 
-    for (bi = 0; bi < blocks; bi++, data += 64) {
-        uint32_t w[68];
-        uint32_t a0 = a, b0 = b, c0 = c, d0 = d;
-        uint32_t e0 = e, f0 = f, g0 = g, h0 = h;
-        int j;
+    for (; blocks > 0; blocks--, data += 64) {
+        const uint32_t a0 = a, b0 = b, c0 = c, d0 = d;
+        const uint32_t e0 = e, f0 = f, g0 = g, h0 = h;
+        uint32_t w0 = cl_load_be32(data + 0);
+        uint32_t w1 = cl_load_be32(data + 4);
+        uint32_t w2 = cl_load_be32(data + 8);
+        uint32_t w3 = cl_load_be32(data + 12);
+        uint32_t w4 = cl_load_be32(data + 16);
+        uint32_t w5 = cl_load_be32(data + 20);
+        uint32_t w6 = cl_load_be32(data + 24);
+        uint32_t w7 = cl_load_be32(data + 28);
+        uint32_t w8 = cl_load_be32(data + 32);
+        uint32_t w9 = cl_load_be32(data + 36);
+        uint32_t w10 = cl_load_be32(data + 40);
+        uint32_t w11 = cl_load_be32(data + 44);
+        uint32_t w12 = cl_load_be32(data + 48);
+        uint32_t w13 = cl_load_be32(data + 52);
+        uint32_t w14 = cl_load_be32(data + 56);
+        uint32_t w15 = cl_load_be32(data + 60);
 
-        for (j = 0; j < 16; j++)
-            w[j] = cl_load_be32(data + j * 4);
-        for (j = 16; j < 68; j++) {
-            uint32_t x = w[j - 16] ^ w[j - 9] ^ cl_rotl32(w[j - 3], 15);
-            w[j] = sm3_p1(x) ^ cl_rotl32(w[j - 13], 7) ^ w[j - 6];
-        }
-
-        for (j = 0; j < 16; j += 4) {
-            SM3_RND0(a, b, c, d, e, f, g, h, j + 0);
-            SM3_RND0(a, b, c, d, e, f, g, h, j + 1);
-            SM3_RND0(a, b, c, d, e, f, g, h, j + 2);
-            SM3_RND0(a, b, c, d, e, f, g, h, j + 3);
-        }
-        for (j = 16; j < 64; j += 4) {
-            SM3_RND1(a, b, c, d, e, f, g, h, j + 0);
-            SM3_RND1(a, b, c, d, e, f, g, h, j + 1);
-            SM3_RND1(a, b, c, d, e, f, g, h, j + 2);
-            SM3_RND1(a, b, c, d, e, f, g, h, j + 3);
-        }
+        SM3_RND(0, a, b, c, d, e, f, g, h, 0, w0, w4);
+        SM3_RND(0, d, a, b, c, h, e, f, g, 1, w1, w5);
+        SM3_RND(0, c, d, a, b, g, h, e, f, 2, w2, w6);
+        SM3_RND(0, b, c, d, a, f, g, h, e, 3, w3, w7);
+        SM3_RND(0, a, b, c, d, e, f, g, h, 4, w4, w8);
+        SM3_RND(0, d, a, b, c, h, e, f, g, 5, w5, w9);
+        SM3_RND(0, c, d, a, b, g, h, e, f, 6, w6, w10);
+        SM3_RND(0, b, c, d, a, f, g, h, e, 7, w7, w11);
+        SM3_RND(0, a, b, c, d, e, f, g, h, 8, w8, w12);
+        SM3_RND(0, d, a, b, c, h, e, f, g, 9, w9, w13);
+        SM3_RND(0, c, d, a, b, g, h, e, f, 10, w10, w14);
+        SM3_RND(0, b, c, d, a, f, g, h, e, 11, w11, w15);
+        SM3_EXP(w0, w7, w13, w3, w10);
+        SM3_RND(0, a, b, c, d, e, f, g, h, 12, w12, w0);
+        SM3_EXP(w1, w8, w14, w4, w11);
+        SM3_RND(0, d, a, b, c, h, e, f, g, 13, w13, w1);
+        SM3_EXP(w2, w9, w15, w5, w12);
+        SM3_RND(0, c, d, a, b, g, h, e, f, 14, w14, w2);
+        SM3_EXP(w3, w10, w0, w6, w13);
+        SM3_RND(0, b, c, d, a, f, g, h, e, 15, w15, w3);
+        SM3_EXP(w4, w11, w1, w7, w14);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 16, w0, w4);
+        SM3_EXP(w5, w12, w2, w8, w15);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 17, w1, w5);
+        SM3_EXP(w6, w13, w3, w9, w0);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 18, w2, w6);
+        SM3_EXP(w7, w14, w4, w10, w1);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 19, w3, w7);
+        SM3_EXP(w8, w15, w5, w11, w2);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 20, w4, w8);
+        SM3_EXP(w9, w0, w6, w12, w3);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 21, w5, w9);
+        SM3_EXP(w10, w1, w7, w13, w4);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 22, w6, w10);
+        SM3_EXP(w11, w2, w8, w14, w5);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 23, w7, w11);
+        SM3_EXP(w12, w3, w9, w15, w6);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 24, w8, w12);
+        SM3_EXP(w13, w4, w10, w0, w7);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 25, w9, w13);
+        SM3_EXP(w14, w5, w11, w1, w8);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 26, w10, w14);
+        SM3_EXP(w15, w6, w12, w2, w9);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 27, w11, w15);
+        SM3_EXP(w0, w7, w13, w3, w10);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 28, w12, w0);
+        SM3_EXP(w1, w8, w14, w4, w11);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 29, w13, w1);
+        SM3_EXP(w2, w9, w15, w5, w12);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 30, w14, w2);
+        SM3_EXP(w3, w10, w0, w6, w13);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 31, w15, w3);
+        SM3_EXP(w4, w11, w1, w7, w14);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 32, w0, w4);
+        SM3_EXP(w5, w12, w2, w8, w15);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 33, w1, w5);
+        SM3_EXP(w6, w13, w3, w9, w0);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 34, w2, w6);
+        SM3_EXP(w7, w14, w4, w10, w1);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 35, w3, w7);
+        SM3_EXP(w8, w15, w5, w11, w2);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 36, w4, w8);
+        SM3_EXP(w9, w0, w6, w12, w3);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 37, w5, w9);
+        SM3_EXP(w10, w1, w7, w13, w4);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 38, w6, w10);
+        SM3_EXP(w11, w2, w8, w14, w5);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 39, w7, w11);
+        SM3_EXP(w12, w3, w9, w15, w6);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 40, w8, w12);
+        SM3_EXP(w13, w4, w10, w0, w7);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 41, w9, w13);
+        SM3_EXP(w14, w5, w11, w1, w8);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 42, w10, w14);
+        SM3_EXP(w15, w6, w12, w2, w9);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 43, w11, w15);
+        SM3_EXP(w0, w7, w13, w3, w10);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 44, w12, w0);
+        SM3_EXP(w1, w8, w14, w4, w11);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 45, w13, w1);
+        SM3_EXP(w2, w9, w15, w5, w12);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 46, w14, w2);
+        SM3_EXP(w3, w10, w0, w6, w13);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 47, w15, w3);
+        SM3_EXP(w4, w11, w1, w7, w14);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 48, w0, w4);
+        SM3_EXP(w5, w12, w2, w8, w15);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 49, w1, w5);
+        SM3_EXP(w6, w13, w3, w9, w0);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 50, w2, w6);
+        SM3_EXP(w7, w14, w4, w10, w1);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 51, w3, w7);
+        SM3_EXP(w8, w15, w5, w11, w2);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 52, w4, w8);
+        SM3_EXP(w9, w0, w6, w12, w3);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 53, w5, w9);
+        SM3_EXP(w10, w1, w7, w13, w4);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 54, w6, w10);
+        SM3_EXP(w11, w2, w8, w14, w5);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 55, w7, w11);
+        SM3_EXP(w12, w3, w9, w15, w6);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 56, w8, w12);
+        SM3_EXP(w13, w4, w10, w0, w7);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 57, w9, w13);
+        SM3_EXP(w14, w5, w11, w1, w8);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 58, w10, w14);
+        SM3_EXP(w15, w6, w12, w2, w9);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 59, w11, w15);
+        SM3_EXP(w0, w7, w13, w3, w10);
+        SM3_RND(1, a, b, c, d, e, f, g, h, 60, w12, w0);
+        SM3_EXP(w1, w8, w14, w4, w11);
+        SM3_RND(1, d, a, b, c, h, e, f, g, 61, w13, w1);
+        SM3_EXP(w2, w9, w15, w5, w12);
+        SM3_RND(1, c, d, a, b, g, h, e, f, 62, w14, w2);
+        SM3_EXP(w3, w10, w0, w6, w13);
+        SM3_RND(1, b, c, d, a, f, g, h, e, 63, w15, w3);
 
         a ^= a0;
         b ^= b0;
@@ -142,12 +242,8 @@ static void sm3_compress(uint32_t v[8], const uint8_t block[64])
     sm3_compress_soft(v, block);
 }
 
-#undef SM3_RND0
-#undef SM3_RND1
-#undef SM3_FF0
-#undef SM3_FF1
-#undef SM3_GG0
-#undef SM3_GG1
+#undef SM3_RND
+#undef SM3_EXP
 
 void sm3_init(DigestCtx *ctx)
 {

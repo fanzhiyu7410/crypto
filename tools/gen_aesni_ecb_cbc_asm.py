@@ -102,42 +102,6 @@ def emit_ecb_dec_body(e, in_reg: str, out_reg: str, rk_reg: str, rounds_reg: str
     emit_store8(e, out_reg)
 
 
-def emit_cbc_enc_body(e, iv_reg: str, in_reg: str, out_reg: str, rk_reg: str,
-                      rounds_reg: str, n_reg: str, lbl: str) -> None:
-    """Serial CBC encrypt; nblocks in n_reg (64-bit), updates iv."""
-    e(f"    testq %{n_reg}, %{n_reg}")
-    e(f"    jz .Lcbc_enc_done_{lbl}")
-    e(f"    movdqu (%{iv_reg}), %xmm0")
-    e(f".Lcbc_enc_loop_{lbl}:")
-    e(f"    movdqu (%{in_reg}), %xmm1")
-    e("    pxor %xmm0, %xmm1")
-    e(f"    movdqu (%{rk_reg}), %xmm8")
-    e("    pxor %xmm8, %xmm1")
-    e("    movl $1, %edx")
-    e(f".Lcbc_enc_r_{lbl}:")
-    e(f"    cmpl %{rounds_reg}, %edx")
-    e(f"    jge .Lcbc_enc_last_{lbl}")
-    e("    movslq %edx, %rax")
-    e("    shlq $4, %rax")
-    e(f"    movdqu (%{rk_reg},%rax), %xmm8")
-    e("    aesenc %xmm8, %xmm1")
-    e("    addl $1, %edx")
-    e(f"    jmp .Lcbc_enc_r_{lbl}")
-    e(f".Lcbc_enc_last_{lbl}:")
-    e(f"    movslq %{rounds_reg}, %rax")
-    e("    shlq $4, %rax")
-    e(f"    movdqu (%{rk_reg},%rax), %xmm8")
-    e("    aesenclast %xmm8, %xmm1")
-    e(f"    movdqu %xmm1, (%{out_reg})")
-    e("    movdqa %xmm1, %xmm0")
-    e(f"    addq $16, %{in_reg}")
-    e(f"    addq $16, %{out_reg}")
-    e(f"    subq $1, %{n_reg}")
-    e(f"    jnz .Lcbc_enc_loop_{lbl}")
-    e(f"    movdqu %xmm0, (%{iv_reg})")
-    e(f".Lcbc_enc_done_{lbl}:")
-
-
 def emit_cbc_dec8_body(e, iv_reg: str, in_reg: str, out_reg: str, rk_reg: str,
                        rounds_reg: str, lbl: str) -> None:
     """Decrypt 8 blocks then XOR with IV||CT0..CT6; store last CT into iv.
@@ -190,20 +154,6 @@ def main() -> None:
     emit_ecb_dec_body(e, "r10", "rdi", "rsi", "ebx", "ecbdw")
     emit_epilogue_win(e)
 
-    # CBC enc: rcx=rk edx=rounds r8=iv r9=in  stack:out,nblocks
-    # 7 pushes=56 +176 → out@272 nblocks@280
-    emit_prologue_win(
-        e, "cl_aesni_cbc_encrypt",
-        "rcx=rk edx=rounds r8=iv r9=in stack=out,nblocks")
-    e("    movq %rcx, %rsi")
-    e("    movl %edx, %ebx")
-    e("    movq %r8, %r12")
-    e("    movq %r9, %r10")
-    e("    movq 272(%rsp), %rdi")
-    e("    movq 280(%rsp), %r11")
-    emit_cbc_enc_body(e, "r12", "r10", "rdi", "rsi", "ebx", "r11", "cbcw")
-    emit_epilogue_win(e)
-
     # CBC dec8: rcx=rk_dec edx=rounds r8=iv r9=in stack=out
     emit_prologue_win(
         e, "cl_aesni_cbc_decrypt8",
@@ -236,23 +186,6 @@ def main() -> None:
     e("    movl %esi, %ebx")
     e("    movq %rdi, %r10")
     emit_ecb_dec_body(e, "rdx", "rcx", "r10", "ebx", "ecbds")
-    e("    popq %rbx")
-    e("    ret")
-
-    e(".globl cl_aesni_cbc_encrypt")
-    e(".type cl_aesni_cbc_encrypt, @function")
-    e("cl_aesni_cbc_encrypt:")
-    e("    /* rdi=rk esi=rounds rdx=iv rcx=in r8=out r9=nblocks */")
-    e("    pushq %rbx")
-    e("    pushq %r12")
-    e("    movl %esi, %ebx")
-    e("    movq %rdi, %r10")
-    e("    movq %rdx, %r12")
-    e("    movq %rcx, %r11")
-    e("    movq %r8, %rcx")
-    e("    movq %r9, %r8")
-    emit_cbc_enc_body(e, "r12", "r11", "rcx", "r10", "ebx", "r8", "cbcs")
-    e("    popq %r12")
     e("    popq %rbx")
     e("    ret")
 

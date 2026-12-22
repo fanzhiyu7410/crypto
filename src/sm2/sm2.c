@@ -14,20 +14,13 @@ static const DigestSpec *sm3_spec(void)
     return digest_spec_for(DigestSM3);
 }
 
-static int bn_mod_mul(Bn *r, const Bn *a, const Bn *b, const Bn *m)
-{
-    Bn t;
-
-    if (bn_mul(&t, a, b) != 0)
-        return -1;
-    return bn_mod(r, &t, m);
-}
-
-/* 阶 n 上的乘法，走 order_mont，避免 bn_mod 的通用除法。输入须 < n。 */
+/* 阶 n 上的乘法。输入须 < n。 */
 static int order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
 {
     Bn am, bm, rm;
 
+    if (fe256_curve_ok(curve))
+        return fe256_order_mul(r, a, b, curve);
     mont_to(&am, a, &curve->order_mont);
     mont_to(&bm, b, &curve->order_mont);
     mont_mul(&rm, &am, &bm, &curve->order_mont);
@@ -260,6 +253,9 @@ int sm2_sign(const EccKey *key,
         return rc;
 
     /* (1+d)^{-1} 与 k 无关。d ∈ [1,n-2] ⇒ 1+d ∈ [2,n-1]。 */
+    bn_init(&k);
+    bn_init(&tmp);
+    bn_init(&rk);
     if (fe256_curve_ok(curve)) {
         if (fe256_sm2_inv_1pd(&inv, key) != 0)
             return CryptoErrInternal;
@@ -269,11 +265,11 @@ int sm2_sign(const EccKey *key,
             return CryptoErrInternal;
     }
 
+    rc = CryptoErrInternal;
     for (attempt = 0; attempt < 128; attempt++) {
         if (bn_random_below(&k, &curve->n) != CryptoOK) {
-            cl_secure_zero(&k, sizeof(k));
-            cl_secure_zero(&inv, sizeof(inv));
-            return CryptoErrRandom;
+            rc = CryptoErrRandom;
+            break;
         }
         if (bn_is_zero(&k))
             continue;
@@ -286,12 +282,10 @@ int sm2_sign(const EccKey *key,
                 ecc_point_to_affine(&rx, &ry, &R, curve) != CryptoOK)
                 rc = CryptoErrInternal;
         }
-        if (rc != CryptoOK) {
-            cl_secure_zero(&k, sizeof(k));
-            cl_secure_zero(&inv, sizeof(inv));
-            return rc;
-        }
+        if (rc != CryptoOK)
+            break;
 
+        rc = CryptoErrInternal;
         bn_add_mod(&r, &e, &rx, &curve->n);
         if (bn_is_zero(&r))
             continue;
@@ -299,34 +293,26 @@ int sm2_sign(const EccKey *key,
         if (bn_is_zero(&tmp))
             continue;
 
-        if (bn_mod_mul(&rk, &r, &key->d, &curve->n) != 0) {
-            cl_secure_zero(&k, sizeof(k));
-            cl_secure_zero(&inv, sizeof(inv));
-            return CryptoErrInternal;
-        }
+        /* s = (1+d)^{-1}·(k - r·d) */
+        if (order_mul(&rk, &r, &key->d, curve) != 0)
+            break;
         bn_sub_mod(&tmp, &k, &rk, &curve->n);
-        if (bn_mod_mul(&s, &inv, &tmp, &curve->n) != 0) {
-            cl_secure_zero(&k, sizeof(k));
-            cl_secure_zero(&inv, sizeof(inv));
-            return CryptoErrInternal;
-        }
+        if (order_mul(&s, &inv, &tmp, curve) != 0)
+            break;
         if (bn_is_zero(&s))
             continue;
 
-        if (bn_to_bytes(&r, sig, 32) != 0 || bn_to_bytes(&s, sig + 32, 32) != 0) {
-            cl_secure_zero(&k, sizeof(k));
-            cl_secure_zero(&inv, sizeof(inv));
-            return CryptoErrInternal;
-        }
-
-        cl_secure_zero(&k, sizeof(k));
-        cl_secure_zero(&inv, sizeof(inv));
-        return CryptoOK;
+        if (bn_to_bytes(&r, sig, 32) == 0 && bn_to_bytes(&s, sig + 32, 32) == 0)
+            rc = CryptoOK;
+        break;
     }
 
+    /* r、s 公开，所以 r+k、r·d、k-r·d 任何一个残留都等于泄露 k 或 d */
     cl_secure_zero(&k, sizeof(k));
+    cl_secure_zero(&tmp, sizeof(tmp));
+    cl_secure_zero(&rk, sizeof(rk));
     cl_secure_zero(&inv, sizeof(inv));
-    return CryptoErrInternal;
+    return rc;
 }
 
 int sm2_verify(const EccKey *key,
@@ -505,19 +491,17 @@ int sm2_encrypt(const EccKey *key,
                 out[SM2_C1_LEN + SM2_C3_LEN + i] = in[i] ^ t[i];
         }
 
-        cl_secure_zero(&k, sizeof(k));
-        cl_secure_zero(xy, sizeof(xy));
-        if (t != NULL) {
-            cl_secure_zero(t, in_len);
-            free(t);
-        }
-        return CryptoOK;
+        rc = CryptoOK;
+        goto fail;
     }
 
     rc = CryptoErrInternal;
-fail:
+fail: /* 成功也走这里统一清理 */
     cl_secure_zero(&k, sizeof(k));
     cl_secure_zero(xy, sizeof(xy));
+    cl_secure_zero(&x2, sizeof(x2));
+    cl_secure_zero(&y2, sizeof(y2));
+    cl_secure_zero(&S, sizeof(S));
     if (t != NULL) {
         cl_secure_zero(t, in_len);
         free(t);
@@ -556,13 +540,16 @@ static int sm2_decrypt_layout(const EccKey *key, const uint8_t *in, size_t in_le
 
     rc = ecc_point_mul(&S, &key->d, &C1, curve);
     if (rc != CryptoOK)
-        return rc;
-    if (ecc_point_is_infinity(&S))
-        return CryptoErrAuth;
+        goto done;
+    if (ecc_point_is_infinity(&S)) {
+        rc = CryptoErrAuth;
+        goto done;
+    }
+    rc = CryptoErrInternal;
     if (ecc_point_to_affine(&x2, &y2, &S, curve) != CryptoOK)
-        return CryptoErrInternal;
+        goto done;
     if (bn_to_bytes(&x2, xy, 32) != 0 || bn_to_bytes(&y2, xy + 32, 32) != 0)
-        return CryptoErrInternal;
+        goto done;
 
     if (c1c3c2) {
         c3 = in + SM2_C1_LEN;
@@ -575,21 +562,16 @@ static int sm2_decrypt_layout(const EccKey *key, const uint8_t *in, size_t in_le
     if (msg_len > 0) {
         t = (uint8_t *)malloc(msg_len);
         if (t == NULL)
-            return CryptoErrInternal;
+            goto done;
         rc = kdf_sm3(xy, 64, t, msg_len);
-        if (rc != CryptoOK) {
-            free(t);
-            return rc;
-        }
+        if (rc != CryptoOK)
+            goto done;
         if (kdf_is_all_zero(t, msg_len)) {
-            cl_secure_zero(t, msg_len);
-            free(t);
-            return CryptoErrAuth;
+            rc = CryptoErrAuth;
+            goto done;
         }
         for (i = 0; i < msg_len; i++)
             out[i] = c2[i] ^ t[i];
-        cl_secure_zero(t, msg_len);
-        free(t);
     }
 
     spec = sm3_spec();
@@ -603,12 +585,23 @@ static int sm2_decrypt_layout(const EccKey *key, const uint8_t *in, size_t in_le
     if (cl_ct_memcmp(c3_chk, c3, SM2_C3_LEN) != 0) {
         if (msg_len > 0)
             cl_secure_zero(out, msg_len);
-        return CryptoErrAuth;
+        rc = CryptoErrAuth;
+        goto done;
     }
 
     *out_len = msg_len;
+    rc = CryptoOK;
+
+done:
+    if (t != NULL) {
+        cl_secure_zero(t, msg_len);
+        free(t);
+    }
     cl_secure_zero(xy, sizeof(xy));
-    return CryptoOK;
+    cl_secure_zero(&x2, sizeof(x2));
+    cl_secure_zero(&y2, sizeof(y2));
+    cl_secure_zero(&S, sizeof(S));
+    return rc;
 }
 
 int sm2_decrypt(const EccKey *key,

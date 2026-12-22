@@ -3,8 +3,8 @@
  * void cl_sha256_arm_blocks(uint32_t state[8], const uint8_t *data, size_t nblocks);
  *
  * 寄存器：x0=state, x1=data, x2=nblocks
- * v0/v1 = ABEF/CDGH；v4..v7 = MSG；v16/v17 = WK 交替；v2 = h 前 STATE0 备份
- * 每 4 轮：ld1 K → add WK → su0 → mov → sha256h → sha256h2 → su1
+ * v0/v1 = ABEF/CDGH；v4..v7 = MSG；v3 = W+K；v2 = h 前 STATE0 备份；
+ * v8/v9 = 块首状态；v16..v31 = 64 个 K 常驻，循环内不再取表。
  */
 #if defined(__aarch64__)
 #if defined(__GNUC__) || defined(__clang__)
@@ -43,6 +43,23 @@
     .long 0x748F82EE, 0x78A5636F, 0x84C87814, 0x8CC70208
     .long 0x90BEFFFA, 0xA4506CEB, 0xBEF9A3F7, 0xC67178F2
 
+/* 四轮；m0..m3 为当前消息窗口，k 为常驻常量 */
+.macro QR4 k, m0, m1, m2, m3
+    add     v3.4s, \m0\().4s, \k\().4s
+    sha256su0 \m0\().4s, \m1\().4s
+    mov     v2.16b, v0.16b
+    sha256h q0, q1, v3.4s
+    sha256h2 q1, q2, v3.4s
+    sha256su1 \m0\().4s, \m2\().4s, \m3\().4s
+.endm
+/* 末 16 轮：不再扩展 */
+.macro QR4L k, m0
+    add     v3.4s, \m0\().4s, \k\().4s
+    mov     v2.16b, v0.16b
+    sha256h q0, q1, v3.4s
+    sha256h2 q1, q2, v3.4s
+.endm
+
 .text
 .align 4
 .globl CL_ASM_SYM(cl_sha256_arm_blocks)
@@ -51,20 +68,6 @@
 #endif
 CL_ASM_SYM(cl_sha256_arm_blocks):
     cbz     x2, .Lret
-    ld1     { v0.4s, v1.4s }, [x0]
-
-.Lblock:
-    /* 保存压缩前状态 */
-    mov     v18.16b, v0.16b
-    mov     v19.16b, v1.16b
-
-    /* 载入 64B 大端消息并字节反转成字 */
-    ld1     { v4.16b, v5.16b, v6.16b, v7.16b }, [x1], #64
-    rev32   v4.16b, v4.16b
-    rev32   v5.16b, v5.16b
-    rev32   v6.16b, v6.16b
-    rev32   v7.16b, v7.16b
-
 #if defined(__APPLE__)
     adrp    x3, .Lsha256_k@PAGE
     add     x3, x3, .Lsha256_k@PAGEOFF
@@ -72,139 +75,49 @@ CL_ASM_SYM(cl_sha256_arm_blocks):
     adrp    x3, .Lsha256_k
     add     x3, x3, :lo12:.Lsha256_k
 #endif
+    stp     d8, d9, [sp, #-16]!
+    ld1     { v16.4s, v17.4s, v18.4s, v19.4s }, [x3], #64
+    ld1     { v20.4s, v21.4s, v22.4s, v23.4s }, [x3], #64
+    ld1     { v24.4s, v25.4s, v26.4s, v27.4s }, [x3], #64
+    ld1     { v28.4s, v29.4s, v30.4s, v31.4s }, [x3]
+    ld1     { v0.4s, v1.4s }, [x0]
 
-    /* ---- rounds 0..15 ---- */
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v4.4s
-    sha256su0 v4.4s, v5.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-    sha256su1 v4.4s, v6.4s, v7.4s
+.align 4
+.Lblock:
+    mov     v8.16b, v0.16b
+    mov     v9.16b, v1.16b
+    ldp     q4, q5, [x1]
+    ldp     q6, q7, [x1, #32]
+    add     x1, x1, #64
+    sub     x2, x2, #1
+    rev32   v4.16b, v4.16b
+    rev32   v5.16b, v5.16b
+    rev32   v6.16b, v6.16b
+    rev32   v7.16b, v7.16b
 
-    ld1     { v17.4s }, [x3], #16
-    add     v17.4s, v17.4s, v5.4s
-    sha256su0 v5.4s, v6.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-    sha256su1 v5.4s, v7.4s, v4.4s
+    QR4     v16, v4, v5, v6, v7
+    QR4     v17, v5, v6, v7, v4
+    QR4     v18, v6, v7, v4, v5
+    QR4     v19, v7, v4, v5, v6
+    QR4     v20, v4, v5, v6, v7
+    QR4     v21, v5, v6, v7, v4
+    QR4     v22, v6, v7, v4, v5
+    QR4     v23, v7, v4, v5, v6
+    QR4     v24, v4, v5, v6, v7
+    QR4     v25, v5, v6, v7, v4
+    QR4     v26, v6, v7, v4, v5
+    QR4     v27, v7, v4, v5, v6
+    QR4L    v28, v4
+    QR4L    v29, v5
+    QR4L    v30, v6
+    QR4L    v31, v7
 
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v6.4s
-    sha256su0 v6.4s, v7.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-    sha256su1 v6.4s, v4.4s, v5.4s
-
-    ld1     { v17.4s }, [x3], #16
-    add     v17.4s, v17.4s, v7.4s
-    sha256su0 v7.4s, v4.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-    sha256su1 v7.4s, v5.4s, v6.4s
-
-    /* ---- rounds 16..31 ---- */
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v4.4s
-    sha256su0 v4.4s, v5.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-    sha256su1 v4.4s, v6.4s, v7.4s
-
-    ld1     { v17.4s }, [x3], #16
-    add     v17.4s, v17.4s, v5.4s
-    sha256su0 v5.4s, v6.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-    sha256su1 v5.4s, v7.4s, v4.4s
-
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v6.4s
-    sha256su0 v6.4s, v7.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-    sha256su1 v6.4s, v4.4s, v5.4s
-
-    ld1     { v17.4s }, [x3], #16
-    add     v17.4s, v17.4s, v7.4s
-    sha256su0 v7.4s, v4.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-    sha256su1 v7.4s, v5.4s, v6.4s
-
-    /* ---- rounds 32..47 ---- */
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v4.4s
-    sha256su0 v4.4s, v5.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-    sha256su1 v4.4s, v6.4s, v7.4s
-
-    ld1     { v17.4s }, [x3], #16
-    add     v17.4s, v17.4s, v5.4s
-    sha256su0 v5.4s, v6.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-    sha256su1 v5.4s, v7.4s, v4.4s
-
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v6.4s
-    sha256su0 v6.4s, v7.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-    sha256su1 v6.4s, v4.4s, v5.4s
-
-    ld1     { v17.4s }, [x3], #16
-    add     v17.4s, v17.4s, v7.4s
-    sha256su0 v7.4s, v4.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-    /* v7 su1 延后到 round 48 后 */
-
-    /* ---- rounds 48..63 ---- */
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v4.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-    sha256su1 v7.4s, v5.4s, v6.4s
-
-    ld1     { v17.4s }, [x3], #16
-    add     v17.4s, v17.4s, v5.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-
-    ld1     { v16.4s }, [x3], #16
-    add     v16.4s, v16.4s, v6.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v16.4s
-    sha256h2 q1, q2, v16.4s
-
-    ld1     { v17.4s }, [x3]
-    add     v17.4s, v17.4s, v7.4s
-    mov     v2.16b, v0.16b
-    sha256h q0, q1, v17.4s
-    sha256h2 q1, q2, v17.4s
-
-    add     v0.4s, v0.4s, v18.4s
-    add     v1.4s, v1.4s, v19.4s
-
-    subs    x2, x2, #1
-    b.ne    .Lblock
+    add     v0.4s, v0.4s, v8.4s
+    add     v1.4s, v1.4s, v9.4s
+    cbnz    x2, .Lblock
 
     st1     { v0.4s, v1.4s }, [x0]
+    ldp     d8, d9, [sp], #16
 .Lret:
     ret
 
@@ -214,3 +127,7 @@ CL_ASM_SYM(cl_sha256_arm_blocks):
 
 #endif /* GNUC/clang */
 #endif /* aarch64 */
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif

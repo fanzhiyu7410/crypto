@@ -5,6 +5,8 @@
  * 热路径：8 路 round-major 交织（掩盖 AESE 延迟）；CBC 加密链留寄存器。
  */
 #include "symmetric/aes_arm.h"
+#include "symmetric/aes_gcm_arm.h"
+#include "common/common.h"
 #include "common/cpu.h"
 
 #include <string.h>
@@ -127,28 +129,6 @@ void cl_aes_arm_decrypt_blocks(const AesCtx *ctx, const uint8_t *in, uint8_t *ou
         cl_aes_arm_decrypt_block(ctx, in + i * 16u, out + i * 16u);
 }
 
-static void ctr_be_inc(uint8_t counter[16])
-{
-    int i;
-
-    for (i = 15; i >= 0; i--) {
-        if (++counter[i] != 0)
-            break;
-    }
-}
-
-static void ctr32_be_inc(uint8_t counter[16])
-{
-    uint32_t n = ((uint32_t)counter[12] << 24) | ((uint32_t)counter[13] << 16) |
-                 ((uint32_t)counter[14] << 8) | (uint32_t)counter[15];
-
-    n++;
-    counter[12] = (uint8_t)(n >> 24);
-    counter[13] = (uint8_t)(n >> 16);
-    counter[14] = (uint8_t)(n >> 8);
-    counter[15] = (uint8_t)n;
-}
-
 /* 8 路 round-major：隐藏 AESE/AESMC 延迟 */
 static void aes_arm_enc8(const AesCtx *ctx, uint8x16_t b[8])
 {
@@ -264,129 +244,72 @@ static void aes_arm_dec4(const AesCtx *ctx, uint8x16_t b[4])
     b[3] = veorq_u8(b[3], k);
 }
 
-/*
- * 大端 128 位计数器：整字 rev64 后 lane0=高 64、lane1=低 64。
- * 常规路径 8 个计数器独立向量加（无标量逐字节进位），
- * 仅当低 64 位加 8 会溢出时回退到逐字节递增。
- * 加密当前值..+7，出口 counter = 原值+8（下一未用）。
- */
-static void ctr_fill8(uint8_t counter[16], uint8x16_t ctrs[8])
+/* 128 位大端计数器加 n（n < 2^32） */
+static void ctr_be_add(uint8_t counter[16], uint32_t n)
 {
-    static const uint64_t inc[9][2] = {
-        { 0, 0 }, { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 },
-        { 0, 5 }, { 0, 6 }, { 0, 7 }, { 0, 8 }
-    };
-    uint64x2_t base = vreinterpretq_u64_u8(vrev64q_u8(vld1q_u8(counter)));
-    uint64_t lo = vgetq_lane_u64(base, 1);
-    int i;
+    uint64_t hi = cl_load_be64(counter);
+    uint64_t lo = cl_load_be64(counter + 8);
+    uint64_t t = lo + n;
 
-    if (lo > UINT64_MAX - 8u) {
-        for (i = 0; i < 8; i++) {
-            ctrs[i] = vld1q_u8(counter);
-            ctr_be_inc(counter);
-        }
-        return;
-    }
-    for (i = 0; i < 8; i++) {
-        uint64x2_t n = vaddq_u64(base, vld1q_u64(inc[i]));
-        ctrs[i] = vreinterpretq_u8_u64(vrev64q_u8(vreinterpretq_u8_u64(n)));
-    }
-    {
-        uint64x2_t n = vaddq_u64(base, vld1q_u64(inc[8]));
-        vst1q_u8(counter,
-                 vreinterpretq_u8_u64(vrev64q_u8(vreinterpretq_u8_u64(n))));
-    }
+    cl_store_be64(counter + 8, t);
+    cl_store_be64(counter, hi + (t < lo));
 }
 
-/*
- * GCM CTR32：先 +1 再加密，只递增末 32 位（大端）。
- * 入口 = 上次已用；本批 +1..+8，出口 = 最后已用（+8）。
- * 无 32 位缠绕时 rev64 低 64 位独立加（与 ctr_fill8 同构）。
- */
-static void ctr32_fill8(uint8_t counter[16], uint8x16_t ctrs[8])
+/* GCM CTR32：counter 是“上次已用”，先 +1 再加密，只递增末 32 位 */
+void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t *counter,
+                          const uint8_t *in, uint8_t *out, size_t nblocks)
 {
-    static const uint64_t inc[8][2] = {
-        {0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}, {0, 8},
-    };
-    uint64x2_t base = vreinterpretq_u64_u8(vrev64q_u8(vld1q_u8(counter)));
-    uint32_t c32 = (uint32_t)vgetq_lane_u64(base, 1);
-    int i;
+    size_t i = nblocks & ~(size_t)7u;
 
-    if (c32 > UINT32_MAX - 8u) {
-        const uint32x4_t one = vsetq_lane_u32(1u, vdupq_n_u32(0), 3);
-        uint32x4_t ctr =
-            vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(counter)));
-
-        for (i = 0; i < 8; i++) {
-            ctr = vaddq_u32(ctr, one);
-            ctrs[i] =
-                vreinterpretq_u8_u32(vrev32q_u8(vreinterpretq_u8_u32(ctr)));
-        }
-        vst1q_u8(counter,
-                 vreinterpretq_u8_u32(vrev32q_u8(vreinterpretq_u8_u32(ctr))));
-        return;
-    }
-    for (i = 0; i < 8; i++) {
-        uint64x2_t n = vaddq_u64(base, vld1q_u64(inc[i]));
-        ctrs[i] = vreinterpretq_u8_u64(vrev64q_u8(vreinterpretq_u8_u64(n)));
-    }
-    vst1q_u8(counter, ctrs[7]);
-}
-
-void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t *restrict counter,
-                          const uint8_t *restrict in, uint8_t *restrict out,
-                          size_t nblocks)
-{
-    size_t i = 0;
-
-    while (i + 8u <= nblocks) {
-        uint8x16_t b[8];
-        int j;
-
-        ctr32_fill8(counter, b);
-        aes_arm_enc8(ctx, b);
-        for (j = 0; j < 8; j++) {
-            uint8x16_t x = veorq_u8(vld1q_u8(in + (i + (size_t)j) * 16u), b[j]);
-            vst1q_u8(out + (i + (size_t)j) * 16u, x);
-        }
-        i += 8u;
+    if (i > 0) {
+        cl_store_be32(counter + 12, cl_load_be32(counter + 12) + 1u);
+        cl_aes_arm_ctr32_win(ctx->rk, ctx->rounds, counter, in, out, i / 8u);
+        cl_store_be32(counter + 12, cl_load_be32(counter + 12) - 1u);
     }
     for (; i < nblocks; i++) {
         uint8x16_t ks;
-        uint8x16_t x;
 
-        ctr32_be_inc(counter);
+        cl_store_be32(counter + 12, cl_load_be32(counter + 12) + 1u);
         ks = aes_arm_enc1(ctx, vld1q_u8(counter));
-        x = veorq_u8(vld1q_u8(in + i * 16u), ks);
-        vst1q_u8(out + i * 16u, x);
+        vst1q_u8(out + i * 16u, veorq_u8(vld1q_u8(in + i * 16u), ks));
     }
 }
 
-void cl_aes_arm_ctr_xor(const AesCtx *ctx, uint8_t *restrict counter,
-                        const uint8_t *restrict in, uint8_t *restrict out,
-                        size_t nblocks)
+/* 全 128 位 CTR：在低 32 位回绕处切段，段内复用 CTR32 内核 */
+void cl_aes_arm_ctr_xor(const AesCtx *ctx, uint8_t *counter,
+                        const uint8_t *in, uint8_t *out, size_t nblocks)
 {
     size_t i = 0;
 
-    while (i + 8u <= nblocks) {
-        uint8x16_t b[8];
-        int j;
+    while (nblocks - i >= 8u) {
+        uint64_t room = 0x100000000ULL - cl_load_be32(counter + 12);
+        size_t nwin = (nblocks - i) / 8u;
+        uint8_t c[16];
 
-        ctr_fill8(counter, b);
-        aes_arm_enc8(ctx, b);
-        for (j = 0; j < 8; j++) {
-            uint8x16_t x = veorq_u8(vld1q_u8(in + (i + (size_t)j) * 16u), b[j]);
-            vst1q_u8(out + (i + (size_t)j) * 16u, x);
+        if (nwin > room / 8u)
+            nwin = (size_t)(room / 8u);
+        if (nwin == 0)
+            break; /* 回绕落在本窗内：下面逐块跨过去 */
+        memcpy(c, counter, 16);
+        cl_aes_arm_ctr32_win(ctx->rk, ctx->rounds, c, in + i * 16u,
+                             out + i * 16u, nwin);
+        while (nwin > 0) {
+            uint32_t step = nwin > 0x10000000u ? 0x10000000u : (uint32_t)nwin;
+            ctr_be_add(counter, step * 8u);
+            i += (size_t)step * 8u;
+            nwin -= step;
         }
-        i += 8u;
     }
     for (; i < nblocks; i++) {
         uint8x16_t ks = aes_arm_enc1(ctx, vld1q_u8(counter));
-        uint8x16_t x;
 
-        ctr_be_inc(counter);
-        x = veorq_u8(vld1q_u8(in + i * 16u), ks);
-        vst1q_u8(out + i * 16u, x);
+        ctr_be_add(counter, 1);
+        vst1q_u8(out + i * 16u, veorq_u8(vld1q_u8(in + i * 16u), ks));
+        if (((nblocks - i - 1u) >= 8u) && cl_load_be32(counter + 12) == 0) {
+            cl_aes_arm_ctr_xor(ctx, counter, in + (i + 1u) * 16u,
+                               out + (i + 1u) * 16u, nblocks - i - 1u);
+            return;
+        }
     }
 }
 
@@ -704,8 +627,8 @@ void cl_aes_arm_decrypt_blocks(const AesCtx *ctx, const uint8_t *in, uint8_t *ou
     (void)nblocks;
 }
 
-void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t *restrict counter,
-                          const uint8_t *restrict in, uint8_t *restrict out,
+void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t *counter,
+                          const uint8_t *in, uint8_t *out,
                           size_t nblocks)
 {
     (void)ctx;
@@ -715,8 +638,8 @@ void cl_aes_arm_ctr32_xor(const AesCtx *ctx, uint8_t *restrict counter,
     (void)nblocks;
 }
 
-void cl_aes_arm_ctr_xor(const AesCtx *ctx, uint8_t *restrict counter,
-                        const uint8_t *restrict in, uint8_t *restrict out,
+void cl_aes_arm_ctr_xor(const AesCtx *ctx, uint8_t *counter,
+                        const uint8_t *in, uint8_t *out,
                         size_t nblocks)
 {
     (void)ctx;

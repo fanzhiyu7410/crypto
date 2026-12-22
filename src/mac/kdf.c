@@ -19,6 +19,8 @@ int crypto_pbkdf2(DigestAlgorithm algorithm,
     uint8_t u[64];
     uint8_t t[64];
     uint8_t be[4];
+    HmacCtx base;
+    DigestCtx outer;
 
     if (spec == NULL)
         return CryptoErrParam;
@@ -34,24 +36,36 @@ int crypto_pbkdf2(DigestAlgorithm algorithm,
     if (blocks > 0xffffffffu)
         return CryptoErrSize;
 
+    /* 口令只扩展一次：内外层各压完一个 pad 分组的状态，之后每轮直接复制 */
+    cl_hmac_init(&base, spec, password, password_len);
+    outer.spec = spec;
+    spec->init(&outer);
+    spec->update(&outer, base.opad, base.block_size);
+
     for (block = 1; (size_t)block <= blocks; block++) {
-        HmacCtx ctx;
+        DigestCtx ctx;
         size_t j;
         size_t take;
 
         cl_store_be32(be, block);
 
-        cl_hmac_init(&ctx, spec, password, password_len);
-        cl_hmac_update(&ctx, salt, salt_len);
-        cl_hmac_update(&ctx, be, sizeof(be));
-        cl_hmac_final(&ctx, u);
+        ctx = base.inner;
+        spec->update(&ctx, (const uint8_t *)salt, salt_len);
+        spec->update(&ctx, be, sizeof(be));
+        spec->final(&ctx, u);
+        ctx = outer;
+        spec->update(&ctx, u, hlen);
+        spec->final(&ctx, u);
         memcpy(t, u, hlen);
 
         for (j = 1; j < (size_t)iterations; j++) {
             size_t k;
-            cl_hmac_init(&ctx, spec, password, password_len);
-            cl_hmac_update(&ctx, u, hlen);
-            cl_hmac_final(&ctx, u);
+            ctx = base.inner;
+            spec->update(&ctx, u, hlen);
+            spec->final(&ctx, u);
+            ctx = outer;
+            spec->update(&ctx, u, hlen);
+            spec->final(&ctx, u);
             for (k = 0; k < hlen; k++)
                 t[k] ^= u[k];
         }
@@ -61,6 +75,8 @@ int crypto_pbkdf2(DigestAlgorithm algorithm,
         done += take;
     }
 
+    cl_secure_zero(&base, sizeof(base));
+    cl_secure_zero(&outer, sizeof(outer));
     cl_secure_zero(u, sizeof(u));
     cl_secure_zero(t, sizeof(t));
     return CryptoOK;

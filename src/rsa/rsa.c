@@ -394,8 +394,17 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
         }
     }
 
+    /* 导入的密钥可能 p < q，此时 m2 未必小于 p，而 bn_sub_mod 要求两数都已约化 */
+    if (bn_cmp(&key->p, &key->q) < 0) {
+        if (bn_mod(&hn, &m2, &key->p) != 0) {
+            rc = CryptoErrInternal;
+            goto done;
+        }
+    } else {
+        bn_copy(&hn, &m2);
+    }
     /* h = qinv * (m1 - m2) mod p；Mont 乘避免大整数 bn_mul+mod */
-    bn_sub_mod(&t, &m1, &m2, &key->p);
+    bn_sub_mod(&t, &m1, &hn, &key->p);
     {
         Bn tm, hm;
 
@@ -410,6 +419,22 @@ static int rsa_raw_crt(const RsaKey *key, const uint8_t *in, size_t in_len,
         goto done;
     }
     bn_add(&res, &m2, &t);
+
+    /* 用公钥回验：CRT 任一半出错（硬件故障、不一致的 dp/dq/qinv）时，
+     * 输出错误结果会直接泄露素因子 */
+    rc = rsa_ensure_mont_n(key);
+    if (rc == CryptoOK) {
+        if (key->e.n == 1)
+            rc = bn_mod_exp_u32_mont(&t, &res, key->e.limb[0], &key->mont_n);
+        else
+            rc = bn_mod_exp_mont(&t, &res, &key->e, &key->mont_n);
+    }
+    if (rc != CryptoOK)
+        goto done;
+    if (bn_cmp(&t, &m) != 0) {
+        rc = CryptoErrInternal;
+        goto done;
+    }
 
     if (bn_to_bytes(&res, out, k) != 0)
         rc = CryptoErrInternal;

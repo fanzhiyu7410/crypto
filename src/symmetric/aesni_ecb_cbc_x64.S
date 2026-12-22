@@ -204,83 +204,6 @@ cl_aesni_ecb_decrypt8:
     popq %rsi
     popq %rbx
     ret
-.globl cl_aesni_cbc_encrypt
-.def cl_aesni_cbc_encrypt; .scl 2; .type 32; .endef
-cl_aesni_cbc_encrypt:
-    /* rcx=rk edx=rounds r8=iv r9=in stack=out,nblocks */
-    pushq %rbx
-    pushq %rsi
-    pushq %rdi
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
-    subq $176, %rsp
-    movdqa %xmm6, 0(%rsp)
-    movdqa %xmm7, 16(%rsp)
-    movdqa %xmm8, 32(%rsp)
-    movdqa %xmm9, 48(%rsp)
-    movdqa %xmm10, 64(%rsp)
-    movdqa %xmm11, 80(%rsp)
-    movdqa %xmm12, 96(%rsp)
-    movdqa %xmm13, 112(%rsp)
-    movdqa %xmm14, 128(%rsp)
-    movdqa %xmm15, 144(%rsp)
-    movq %rcx, %rsi
-    movl %edx, %ebx
-    movq %r8, %r12
-    movq %r9, %r10
-    movq 272(%rsp), %rdi
-    movq 280(%rsp), %r11
-    movslq %ebx, %rax
-    shlq $4, %rax
-    leaq (%rsi,%rax), %r13
-    testq %r11, %r11
-    jz .Lcbc_enc_done_cbcw
-    movdqu (%r12), %xmm0
-.Lcbc_enc_loop_cbcw:
-    movdqu (%r10), %xmm1
-    pxor %xmm0, %xmm1
-    movdqu (%rsi), %xmm8
-    pxor %xmm8, %xmm1
-    leaq 16(%rsi), %rax
-.Lcbc_enc_r_cbcw:
-    cmpq %r13, %rax
-    jge .Lcbc_enc_last_cbcw
-    movdqu (%rax), %xmm8
-    aesenc %xmm8, %xmm1
-    addq $16, %rax
-    jmp .Lcbc_enc_r_cbcw
-.Lcbc_enc_last_cbcw:
-    movdqu (%r13), %xmm8
-    aesenclast %xmm8, %xmm1
-    movdqu %xmm1, (%rdi)
-    movdqa %xmm1, %xmm0
-    addq $16, %r10
-    addq $16, %rdi
-    subq $1, %r11
-    jnz .Lcbc_enc_loop_cbcw
-    movdqu %xmm0, (%r12)
-.Lcbc_enc_done_cbcw:
-    movdqa 0(%rsp), %xmm6
-    movdqa 16(%rsp), %xmm7
-    movdqa 32(%rsp), %xmm8
-    movdqa 48(%rsp), %xmm9
-    movdqa 64(%rsp), %xmm10
-    movdqa 80(%rsp), %xmm11
-    movdqa 96(%rsp), %xmm12
-    movdqa 112(%rsp), %xmm13
-    movdqa 128(%rsp), %xmm14
-    movdqa 144(%rsp), %xmm15
-    addq $176, %rsp
-    popq %r15
-    popq %r14
-    popq %r13
-    popq %r12
-    popq %rdi
-    popq %rsi
-    popq %rbx
-    ret
 .globl cl_aesni_cbc_decrypt8
 .def cl_aesni_cbc_decrypt8; .scl 2; .type 32; .endef
 cl_aesni_cbc_decrypt8:
@@ -535,51 +458,6 @@ cl_aesni_ecb_decrypt8:
     movdqu %xmm7, 112(%rcx)
     popq %rbx
     ret
-.globl cl_aesni_cbc_encrypt
-.type cl_aesni_cbc_encrypt, @function
-cl_aesni_cbc_encrypt:
-    /* rdi=rk esi=rounds rdx=iv rcx=in r8=out r9=nblocks */
-    pushq %rbx
-    pushq %r12
-    movl %esi, %ebx
-    movq %rdi, %r10
-    movq %rdx, %r12
-    movq %rcx, %r11
-    movq %r8, %rcx
-    movq %r9, %r8
-    movslq %esi, %rax
-    shlq $4, %rax
-    leaq (%rdi,%rax), %rbx
-    testq %r8, %r8
-    jz .Lcbc_enc_done_cbcs
-    movdqu (%r12), %xmm0
-.Lcbc_enc_loop_cbcs:
-    movdqu (%r11), %xmm1
-    pxor %xmm0, %xmm1
-    movdqu (%r10), %xmm8
-    pxor %xmm8, %xmm1
-    leaq 16(%r10), %rax
-.Lcbc_enc_r_cbcs:
-    cmpq %rbx, %rax
-    jge .Lcbc_enc_last_cbcs
-    movdqu (%rax), %xmm8
-    aesenc %xmm8, %xmm1
-    addq $16, %rax
-    jmp .Lcbc_enc_r_cbcs
-.Lcbc_enc_last_cbcs:
-    movdqu (%rbx), %xmm8
-    aesenclast %xmm8, %xmm1
-    movdqu %xmm1, (%rcx)
-    movdqa %xmm1, %xmm0
-    addq $16, %r11
-    addq $16, %rcx
-    subq $1, %r8
-    jnz .Lcbc_enc_loop_cbcs
-    movdqu %xmm0, (%r12)
-.Lcbc_enc_done_cbcs:
-    popq %r12
-    popq %rbx
-    ret
 .globl cl_aesni_cbc_decrypt8
 .type cl_aesni_cbc_decrypt8, @function
 cl_aesni_cbc_decrypt8:
@@ -678,4 +556,8 @@ cl_aesni_cbc_decrypt8:
     ret
 #endif
 #endif
+#endif
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",@progbits
 #endif

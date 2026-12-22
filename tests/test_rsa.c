@@ -504,3 +504,97 @@ TEST(rsa, multi_size_pkcs1_ifma)
         crypto_key_free(key);
     }
 }
+
+/* 导入 p < q 的密钥（由库自行补 CRT 参数）：软/硬路径签名都须与原密钥一致 */
+TEST(rsa, import_p_less_than_q)
+{
+    static CryptoRsaKeyBlob blob;
+    uint8_t tmp[CRYPTO_RSA_MAX_BYTES];
+    uint8_t s1[SIG_BUF], s2[SIG_BUF];
+    size_t n1 = 0, n2 = 0, tl;
+    int i, round;
+
+    /* 是否触发取决于 q-p 的大小与消息，故用多把密钥 */
+    for (round = 0; round < 8; round++) {
+        CryptoKey *key = NULL, *swapped = NULL;
+
+        CHECK_OK(crypto_key_generate(AsymmetricRSA1024, 0, &key));
+        CHECK_OK(crypto_key_export_rsa(key, 1, &blob));
+        memcpy(tmp, blob.p, sizeof(tmp));
+        memcpy(blob.p, blob.q, sizeof(tmp));
+        memcpy(blob.q, tmp, sizeof(tmp));
+        tl = blob.p_len;
+        blob.p_len = blob.q_len;
+        blob.q_len = tl;
+        blob.dp_len = blob.dq_len = blob.qinv_len = 0;
+        CHECK_OK(crypto_key_import_rsa(&blob, &swapped));
+
+        cl_cpu_features_override(round & 1, 0);
+        for (i = 0; i < 60; i++) {
+            CHECK_OK(crypto_sign(key, NULL, &i, sizeof(i), s1, sizeof(s1), &n1));
+            CHECK_OK(crypto_sign(swapped, NULL, &i, sizeof(i), s2, sizeof(s2), &n2));
+            CHECK_SIZE(n1, n2);
+            CHECK_BUF(s1, s2, n1);
+        }
+        cl_cpu_features_override(0, 0);
+        crypto_key_free(key);
+        crypto_key_free(swapped);
+    }
+    memset(&blob, 0, sizeof(blob));
+}
+
+/* 坏密钥：结构错误在导入时拒绝；dp 不一致时拒绝输出签名（否则泄露素因子） */
+TEST(rsa, import_rejects_inconsistent)
+{
+    static CryptoRsaKeyBlob good, bad;
+    CryptoKey *k = NULL;
+    uint8_t sig[SIG_BUF];
+    size_t n = 0;
+
+    CHECK(rsa_key() != NULL);
+    CHECK_OK(crypto_key_export_rsa(rsa_key(), 1, &good));
+
+    bad = good;
+    bad.e[bad.e_len - 1] ^= 1; /* 偶数 e */
+    CHECK_ERR(crypto_key_import_rsa(&bad, &k), CryptoErrKey);
+    bad = good;
+    bad.p[bad.p_len - 1] ^= 2; /* p·q ≠ n */
+    CHECK_ERR(crypto_key_import_rsa(&bad, &k), CryptoErrKey);
+
+    bad = good;
+    bad.dp[bad.dp_len - 1] ^= 2;
+    CHECK_OK(crypto_key_import_rsa(&bad, &k));
+    CHECK(crypto_sign(k, NULL, MSG, strlen(MSG), sig, sizeof(sig), &n) != CryptoOK);
+    crypto_key_free(k);
+    memset(&good, 0, sizeof(good));
+    memset(&bad, 0, sizeof(bad));
+}
+
+/* 两种填充 × 全部明文长度往返；任意篡改都必须失败 */
+TEST(rsa, decrypt_padding_sweep)
+{
+    AsymmetricEncryptParams p;
+    uint8_t msg[128], ct[SIG_BUF], out[SIG_BUF];
+    size_t cl = 0, ol = 0, len, max;
+    int oaep;
+
+    CHECK(rsa_key() != NULL);
+    memset(msg, 0, sizeof(msg)); /* 全 0 明文：分隔符判定的边界情形 */
+    for (oaep = 0; oaep < 2; oaep++) {
+        crypto_asymmetric_encrypt_params_init(&p);
+        p.padding = oaep ? AsymmetricPaddingOAEP : AsymmetricPaddingPKCS1v15;
+        max = oaep ? 128 - 2 * 32 - 2 : 128 - 11;
+        for (len = 0; len <= max; len++) {
+            CHECK_OK(crypto_public_encrypt(rsa_key(), &p, msg, len, ct, sizeof(ct), &cl));
+            CHECK_OK(crypto_private_decrypt(rsa_key(), &p, ct, cl, out, sizeof(out), &ol));
+            CHECK_SIZE(ol, len);
+            CHECK_BUF(msg, out, len);
+            if (oaep) {
+                ct[cl - 1] ^= 1;
+                CHECK_ERR(crypto_private_decrypt(rsa_key(), &p, ct, cl, out,
+                                                 sizeof(out), &ol),
+                          CryptoErrPadding);
+            }
+        }
+    }
+}

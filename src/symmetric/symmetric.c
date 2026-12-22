@@ -821,8 +821,12 @@ int crypto_cipher_decrypt(SymmetricAlgorithm algorithm,
 
         rc = crypto_cipher_final(ctx, fout, fcap, &flen,
                                  (uint8_t *)tag, tag_len, NULL);
-        if (rc != CryptoOK)
+        if (rc != CryptoOK) {
+            /* GCM 认证失败：不能把未经验证的明文留给调用方 */
+            if (ctx->mode == CipherModeGCM && total > 0)
+                cl_secure_zero(out, total);
             goto done;
+        }
         total += flen;
     }
 

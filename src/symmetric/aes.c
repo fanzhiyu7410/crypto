@@ -4,6 +4,7 @@
 #include "common/common.h"
 #include "common/cpu.h"
 #include "common/mem.h"
+#include "common/once.h"
 
 #include <string.h>
 
@@ -33,8 +34,6 @@ void cl_aesni_ecb_encrypt8(const uint8_t *rk, int rounds, const uint8_t *in,
                            uint8_t *out);
 void cl_aesni_ecb_decrypt8(const uint8_t *rk_dec, int rounds, const uint8_t *in,
                            uint8_t *out);
-void cl_aesni_cbc_encrypt(const uint8_t *rk, int rounds, uint8_t iv[16],
-                          const uint8_t *in, uint8_t *out, size_t nblocks);
 void cl_aesni_cbc_decrypt8(const uint8_t *rk_dec, int rounds, uint8_t iv[16],
                            const uint8_t *in, uint8_t *out);
 #endif
@@ -176,13 +175,13 @@ static uint32_t AES_TE0[256];
 static uint32_t AES_TE1[256];
 static uint32_t AES_TE2[256];
 static uint32_t AES_TE3[256];
-static int g_aes_te_ready;
+static ClOnce g_aes_te_once;
 
 static void aes_init_te(void)
 {
     int i;
 
-    if (g_aes_te_ready)
+    if (!cl_once_begin(&g_aes_te_once))
         return;
     for (i = 0; i < 256; i++) {
         uint8_t s = AES_SBOX[i];
@@ -195,7 +194,7 @@ static void aes_init_te(void)
         AES_TE2[i] = cl_rotl32(t, 16);
         AES_TE3[i] = cl_rotl32(t, 24);
     }
-    g_aes_te_ready = 1;
+    cl_once_end(&g_aes_te_once, 1);
 }
 
 static void aes_encrypt_block_te(const AesCtx *ctx, const uint8_t *in,
@@ -664,33 +663,75 @@ void aes_ctr32_xor_blocks(const AesCtx *ctx, uint8_t counter[16],
 
 #if defined(CL_AES_HW)
 #if defined(__GNUC__) || defined(__clang__)
-__attribute__((target("aes")))
+#define CBC_NI_TARGET __attribute__((target("aes")))
+#define CBC_NI_INLINE __attribute__((target("aes"), always_inline)) static inline
+#else
+#define CBC_NI_TARGET
+#define CBC_NI_INLINE static __forceinline
 #endif
+
+/*
+ * CBC 加密只有一条串行链，速度完全由关键路径延迟决定。把“下一块明文 ^ rk0”
+ * 并进 aesenclast 的末轮密钥，输出直接就是下一块的首轮状态，链上只剩
+ * AESENC 本身；密文在旁路上再异或还原。
+ */
+CBC_NI_INLINE void aes_cbc_encrypt_ni_n(const uint8_t *rkp, int rounds,
+                                        uint8_t iv[16], const uint8_t *in,
+                                        uint8_t *out, size_t nblocks)
+{
+    __m128i k[15], x, m, first, last;
+    int r;
+
+    for (r = 0; r <= rounds; r++)
+        k[r] = _mm_loadu_si128((const __m128i *)(const void *)(rkp + 16 * r));
+    first = k[0];
+    last = k[rounds];
+
+    x = _mm_xor_si128(_mm_loadu_si128((const __m128i *)(const void *)iv), first);
+    x = _mm_xor_si128(x, _mm_loadu_si128((const __m128i *)(const void *)in));
+    for (;;) {
+        x = _mm_aesenc_si128(x, k[1]);
+        x = _mm_aesenc_si128(x, k[2]);
+        x = _mm_aesenc_si128(x, k[3]);
+        x = _mm_aesenc_si128(x, k[4]);
+        x = _mm_aesenc_si128(x, k[5]);
+        x = _mm_aesenc_si128(x, k[6]);
+        x = _mm_aesenc_si128(x, k[7]);
+        x = _mm_aesenc_si128(x, k[8]);
+        x = _mm_aesenc_si128(x, k[9]);
+        if (rounds > 10) {
+            x = _mm_aesenc_si128(x, k[10]);
+            x = _mm_aesenc_si128(x, k[11]);
+        }
+        if (rounds > 12) {
+            x = _mm_aesenc_si128(x, k[12]);
+            x = _mm_aesenc_si128(x, k[13]);
+        }
+        if (--nblocks == 0)
+            break;
+        in += 16;
+        m = _mm_xor_si128(first, _mm_loadu_si128((const __m128i *)(const void *)in));
+        x = _mm_aesenclast_si128(x, _mm_xor_si128(last, m));
+        _mm_storeu_si128((__m128i *)(void *)out, _mm_xor_si128(x, m));
+        out += 16;
+    }
+    x = _mm_aesenclast_si128(x, last);
+    _mm_storeu_si128((__m128i *)(void *)out, x);
+    _mm_storeu_si128((__m128i *)(void *)iv, x);
+}
+
+CBC_NI_TARGET
 static void aes_cbc_encrypt_ni(const AesCtx *ctx, uint8_t iv[16],
                                const uint8_t *in, uint8_t *out, size_t nblocks)
 {
-#if defined(CL_AESNI_ECB_CBC_ASM)
-    cl_aesni_cbc_encrypt(ctx->rk, ctx->rounds, iv, in, out, nblocks);
-#else
-    __m128i chain = _mm_loadu_si128((const __m128i *)iv);
-    size_t i;
-
-    for (i = 0; i < nblocks; i++, in += 16, out += 16) {
-        __m128i b = _mm_loadu_si128((const __m128i *)in);
-        b = _mm_xor_si128(b, chain);
-        {
-            const __m128i *rk = (const __m128i *)(const void *)ctx->rk;
-            int r;
-            b = _mm_xor_si128(b, rk[0]);
-            for (r = 1; r < ctx->rounds; r++)
-                b = _mm_aesenc_si128(b, rk[r]);
-            b = _mm_aesenclast_si128(b, rk[ctx->rounds]);
-        }
-        _mm_storeu_si128((__m128i *)out, b);
-        chain = b;
-    }
-    _mm_storeu_si128((__m128i *)iv, chain);
-#endif
+    if (nblocks == 0)
+        return;
+    if (ctx->rounds == 10)
+        aes_cbc_encrypt_ni_n(ctx->rk, 10, iv, in, out, nblocks);
+    else if (ctx->rounds == 12)
+        aes_cbc_encrypt_ni_n(ctx->rk, 12, iv, in, out, nblocks);
+    else
+        aes_cbc_encrypt_ni_n(ctx->rk, 14, iv, in, out, nblocks);
 }
 
 #if defined(__GNUC__) || defined(__clang__)

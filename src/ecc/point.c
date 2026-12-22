@@ -82,7 +82,10 @@ int ecc_point_to_affine(Bn *x, Bn *y, const EccPoint *p, const EccCurve *curve)
 int ecc_point_on_curve(const Bn *x, const Bn *y, const EccCurve *curve)
 {
     Bn yy, xxx, ax, rhs, t;
+    int fast = fe256_on_curve(x, y, curve);
 
+    if (fast >= 0)
+        return fast;
     if (bn_cmp(x, &curve->p) >= 0 || bn_cmp(y, &curve->p) >= 0)
         return 0;
     if (field_sqr_norm(&yy, y, &curve->p) != 0)

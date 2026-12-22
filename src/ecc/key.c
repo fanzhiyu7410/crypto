@@ -146,6 +146,15 @@ int ecc_import_blob(const CryptoEccKeyBlob *blob, EccKey *key)
         return rc;
     if (bn_is_zero(&key->d) || bn_cmp(&key->d, &curve->n) >= 0)
         return CryptoErrKey;
+    if (blob->algorithm == AsymmetricSM2) {
+        /* SM2 要求 d ∈ [1, n-2]：d = n-1 时 (1+d) 不可逆，无法签名 */
+        Bn n_minus_1;
+
+        if (bn_sub_u32(&n_minus_1, &curve->n, 1) != 0)
+            return CryptoErrInternal;
+        if (bn_cmp(&key->d, &n_minus_1) == 0)
+            return CryptoErrKey;
+    }
 
     {
         EccPoint check;

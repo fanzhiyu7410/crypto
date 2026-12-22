@@ -598,11 +598,12 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
             gcm_fill_ctr32(ctrs, gs->counter, 8);
             gcm_fill_ctr32(ctrs + 128, gs->counter, 8);
             gs->vt->encrypt_blocks(gs->cipher_ctx, ctrs, gs->stream, 16);
+            /* 解密先哈希再写出：允许 in == out */
+            if (!gs->encrypt)
+                gcm_stream_ghash_update(gs, in + off, 256);
             cl_xor_bytes(out + off, in + off, gs->stream, 256);
             if (gs->encrypt)
                 gcm_stream_ghash_update(gs, out + off, 256);
-            else
-                gcm_stream_ghash_update(gs, in + off, 256);
             gs->ct_len += 256;
             off += 256;
             gs->stream_len = 0;
@@ -615,11 +616,12 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
 
             gcm_fill_ctr32(ctrs, gs->counter, 8);
             gs->vt->encrypt_blocks(gs->cipher_ctx, ctrs, gs->stream, 8);
+            /* 解密先哈希再写出：允许 in == out */
+            if (!gs->encrypt)
+                gcm_stream_ghash_update(gs, in + off, 128);
             cl_xor_bytes(out + off, in + off, gs->stream, 128);
             if (gs->encrypt)
                 gcm_stream_ghash_update(gs, out + off, 128);
-            else
-                gcm_stream_ghash_update(gs, in + off, 128);
             gs->ct_len += 128;
             off += 128;
             gs->stream_len = 0;
@@ -635,13 +637,13 @@ int cl_gcm_stream_update(GcmStream *gs, const uint8_t *in, size_t in_len,
         {
             size_t take = CL_MIN(gs->stream_len - gs->stream_off, in_len - off);
 
+            if (!gs->encrypt)
+                gcm_stream_ghash_update(gs, in + off, take);
             for (i = 0; i < take; i++)
                 out[off + i] =
                     (uint8_t)(in[off + i] ^ gs->stream[gs->stream_off + i]);
             if (gs->encrypt)
                 gcm_stream_ghash_update(gs, out + off, take);
-            else
-                gcm_stream_ghash_update(gs, in + off, take);
             gs->ct_len += take;
             gs->stream_off += take;
             if (gs->stream_off >= gs->stream_len)

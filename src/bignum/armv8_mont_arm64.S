@@ -4,9 +4,14 @@
  * Symbols renamed cl_bn_mul_mont; neon path gated by cl_armv8_rsa_neonized.
  */
 #include "bignum/arm_arch_stub.h"
+#include "bignum/arm_elf_syms.h"
 #ifndef __KERNEL__
 
+#if defined(__APPLE__)
 .private_extern	_cl_armv8_rsa_neonized
+#else
+.hidden	_cl_armv8_rsa_neonized
+#endif
 #endif
 .text
 
@@ -22,8 +27,13 @@ Lcl_bn_mul_mont:
 	b.le	Lscalar_impl
 #ifndef __KERNEL__
 #ifndef __AARCH64EB__
+#if defined(__APPLE__)
 	adrp	x17,_cl_armv8_rsa_neonized@PAGE
 	ldr	w17,[x17,_cl_armv8_rsa_neonized@PAGEOFF]
+#else
+	adrp	x17,_cl_armv8_rsa_neonized
+	ldr	w17,[x17,:lo12:_cl_armv8_rsa_neonized]
+#endif
 	cbnz	w17, bn_mul8x_mont_neon
 #endif
 #endif
@@ -2138,3 +2148,7 @@ Lmul4x_done:
 .byte	77,111,110,116,103,111,109,101,114,121,32,77,117,108,116,105,112,108,105,99,97,116,105,111,110,32,102,111,114,32,65,82,77,118,56,44,32,67,82,89,80,84,79,71,65,77,83,32,98,121,32,60,97,112,112,114,111,64,111,112,101,110,115,115,108,46,111,114,103,62,0
 .align	2
 .align	4
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif

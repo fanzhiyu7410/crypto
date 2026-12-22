@@ -294,3 +294,7 @@ CL_ASM_SYM(fe_p256_sqr_mont_asm):
 
 #endif /* GNUC/clang */
 #endif /* aarch64 */
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif

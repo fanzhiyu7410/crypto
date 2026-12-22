@@ -49,6 +49,11 @@ int rsa_import_blob(const CryptoRsaKeyBlob *blob, RsaKey *key)
     if (key->bits < 512)
         return CryptoErrKey;
 
+    /* e 必须是不小于 3 的奇数 */
+    if ((key->e.limb[0] & 1u) == 0 || bn_bitlen(&key->e) < 2 ||
+        bn_cmp(&key->e, &key->n) >= 0)
+        return CryptoErrKey;
+
     if (!blob->has_private) {
         key->has_private = 0;
         return rsa_prepare_mont(key);
@@ -67,6 +72,15 @@ int rsa_import_blob(const CryptoRsaKeyBlob *blob, RsaKey *key)
         rc = load_bn(&key->q, blob->q, blob->q_len);
         if (rc != CryptoOK)
             return rc;
+
+        {
+            Bn pq;
+            int bad = bn_mul(&pq, &key->p, &key->q) != 0 ||
+                      bn_cmp(&pq, &key->n) != 0;
+
+            if (bad)
+                return CryptoErrKey;
+        }
 
         if (blob->dp_len > 0 && blob->dq_len > 0 && blob->qinv_len > 0) {
             rc = load_bn(&key->dp, blob->dp, blob->dp_len);

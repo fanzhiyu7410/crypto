@@ -1,4 +1,5 @@
 #include "ecc/ecc.h"
+#include "common/once.h"
 
 #include <string.h>
 
@@ -6,7 +7,7 @@ static EccCurve g_p256;
 static EccCurve g_p384;
 static EccCurve g_p521;
 static EccCurve g_sm2;
-static int g_ready;
+static ClOnce g_curves_once;
 
 static int load_be(Bn *out, const uint8_t *bytes, size_t len)
 {
@@ -36,7 +37,7 @@ static int finish_curve(EccCurve *c)
     return 0;
 }
 
-static int init_curves(void)
+static int init_curves_locked(void)
 {
     static const uint8_t P256_P[] = {
         0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
@@ -155,9 +156,6 @@ static int init_curves(void)
         0xb7, 0x1e, 0x91, 0x38, 0x64, 0x09
     };
 
-    if (g_ready)
-        return 0;
-
     memset(&g_p256, 0, sizeof(g_p256));
     g_p256.name = "secp256r1";
     g_p256.algorithm = AsymmetricECC256;
@@ -251,8 +249,18 @@ static int init_curves(void)
         ecc_build_g_window(&g_p521) != 0 || ecc_build_g_window(&g_sm2) != 0)
         return -1;
 
-    g_ready = 1;
     return 0;
+}
+
+static int init_curves(void)
+{
+    int rc;
+
+    if (!cl_once_begin(&g_curves_once))
+        return 0;
+    rc = init_curves_locked();
+    cl_once_end(&g_curves_once, rc == 0);
+    return rc;
 }
 
 const EccCurve *ecc_curve_by_algorithm(AsymmetricAlgorithm algorithm)

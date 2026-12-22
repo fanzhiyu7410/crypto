@@ -1,16 +1,19 @@
 /*
  * 256-bit ECC 紧凑域/点运算（P-256 / SM2）：
- *   - P-256：专用 Montgomery（n0=1 幻方约化；aarch64 默认 asm）
- *   - SM2：Solinas 规范域乘；其余曲线：通用 mont_mul256
+ *   - P-256 / SM2：各自的专用 Montgomery（n0=1，约化只用移位加减），
+ *     x86 走 MULX/ADX，aarch64 走 asm，其余走可移植 C
+ *   - 阶 n：通用 Montgomery；模逆统一用常数时间 safegcd（modinv64.c）
  *   - Jacobian 点约 96 字节，标量乘用指针交换，避免 Bn(~644B) 反复拷贝
  *   - 固定基 G：P-256 / SM2 均为 8-bit 有符号窗（约 32 次混合加、无倍点），表不共用
  *   - 可变基：奇数窗 + 表批仿射；验签：G 固定基 ∥ Q-comb
  */
 #include "ecc/fe256.h"
-#include "ecc/fe256_solinas.h"
 #include "ecc/fe256_p256_mont.h"
+#include "ecc/fe256_sm2_mont.h"
+#include "ecc/fe256_x86.h"
 #include "ecc/fe256_nistz.h"
 
+#include "bignum/modinv64.h"
 #include "bignum/mont_adx.h"
 #include "bignum/mont_inline.h"
 #include "common/mem.h"
@@ -43,7 +46,22 @@ typedef struct {
     uint64_t one[4];
     uint64_t n0;
     int a_is_minus3;
+    int kind; /* FK_*：域乘实现，建 ctx 时定一次 */
 } FeCtx;
+
+enum {
+    FK_GENERIC = 0, /* 通用 CIOS（阶 n、无 __int128 的编译器） */
+    FK_P256,
+    FK_SM2,
+    FK_P256_ADX,
+    FK_SM2_ADX
+};
+
+#if defined(__SIZEOF_INT128__)
+#define FE256_SPECIAL 1
+#else
+#define FE256_SPECIAL 0
+#endif
 
 enum { VWIN = 5, VODD = 1 << (VWIN - 1) }; /* 奇数窗：1P,3P,..31P → 16；表批仿射 */
 enum { JWIN = 3, JN = 1 << JWIN };         /* 联合窗 8×8 */
@@ -104,33 +122,9 @@ static void fe_to_bn(Bn *r, const Fe *a)
         r->n--;
 }
 
-/* P-256 素数（规范/域模数同构，供 Solinas 判定）。阶 n 不会命中。 */
-static int fe_is_p256(const FeCtx *c)
+FE_ALWAYS_INLINE int fe_is_p256(const FeCtx *c)
 {
-    return c->mod[0] == 0xFFFFFFFFFFFFFFFFULL &&
-           c->mod[1] == 0x00000000FFFFFFFFULL &&
-           c->mod[2] == 0 &&
-           c->mod[3] == 0xFFFFFFFF00000001ULL;
-}
-
-/* sm2p256v1 域素数。阶 n 低位不同，标量求逆仍走通用窗。 */
-static int fe_is_sm2(const FeCtx *c)
-{
-    return c->mod[0] == 0xFFFFFFFFFFFFFFFFULL &&
-           c->mod[1] == 0xFFFFFFFF00000000ULL &&
-           c->mod[2] == 0xFFFFFFFFFFFFFFFFULL &&
-           c->mod[3] == 0xFFFFFFFEFFFFFFFFULL;
-}
-
-/*
- * Solinas 规范域仅留给 SM2（素数形态适合带符号折叠）。
- * P-256 改走专用 Montgomery（n0=1 幻方约化），与 OpenSSL nistz256 同族。
- */
-static int fe256_solinas_curve(const FeCtx *c)
-{
-    if (!FE256_SOLINAS)
-        return 0;
-    return fe_is_sm2(c);
+    return c->kind == FK_P256 || c->kind == FK_P256_ADX;
 }
 
 static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
@@ -142,31 +136,41 @@ static void ctx_from_curve(FeCtx *c, const EccCurve *curve)
     if (c->n0 == 0)
         c->n0 = cl_mont_n0_u64(c->mod[0]);
     c->a_is_minus3 = curve->a_is_minus3;
-    if (fe256_solinas_curve(c)) {
-        /* SM2：Fe 直接用规范表示（z=1 即仿射），不走 Montgomery */
-        memset(c->one, 0, sizeof(c->one));
-        c->one[0] = 1;
-    }
+    c->kind = FK_GENERIC;
+#if FE256_SPECIAL
+    if (curve->algorithm == AsymmetricECC256)
+        c->kind = FK_P256;
+    else if (curve->algorithm == AsymmetricSM2)
+        c->kind = FK_SM2;
+#if FE256_X86
+    if (c->kind != FK_GENERIC && cl_mont_mul256_adx_available())
+        c->kind = (c->kind == FK_P256) ? FK_P256_ADX : FK_SM2_ADX;
+#endif
+#endif
 }
 
 FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
-#if defined(__GNUC__) || defined(__clang__)
-    if (fe_is_p256(c)) {
-        /* 轻量专用 asm；nistz 外层 mul 多一层栈帧，求逆等热路径更慢 */
+    switch (c->kind) {
+#if FE256_SPECIAL
+#if FE256_X86
+    case FK_P256_ADX:
+        fe_p256_mul_adx(r->v, a->v, b->v);
+        return;
+    case FK_SM2_ADX:
+        fe_sm2_mul_adx(r->v, a->v, b->v);
+        return;
+#endif
+    case FK_P256:
         fe_p256_mul_mont(r->v, a->v, b->v);
         return;
-    }
-#endif
-#if FE256_SOLINAS
-    if (fe_is_sm2(c)) {
-        uint64_t z[8];
-
-        fe_sol_mul512(z, a->v, b->v);
-        fe_solinas_reduce_sm2(r->v, z, c->mod);
+    case FK_SM2:
+        fe_sm2_mul(r->v, a->v, b->v);
         return;
-    }
 #endif
+    default:
+        break;
+    }
     if (cl_mont_mul256_adx_available()) {
         cl_mont_mul256_adx(r->v, a->v, b->v, c->mod, c->n0);
         return;
@@ -180,22 +184,27 @@ FE_ALWAYS_INLINE void fe_mul(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 
 FE_ALWAYS_INLINE void fe_sqr(Fe *r, const Fe *a, const FeCtx *c)
 {
-#if defined(__GNUC__) || defined(__clang__)
-    if (fe_is_p256(c)) {
+    switch (c->kind) {
+#if FE256_SPECIAL
+#if FE256_X86
+    case FK_P256_ADX:
+        fe_p256_sqr_adx(r->v, a->v);
+        return;
+    case FK_SM2_ADX:
+        fe_sm2_sqr_adx(r->v, a->v);
+        return;
+#endif
+    case FK_P256:
         fe_p256_sqr_mont(r->v, a->v);
         return;
-    }
+    case FK_SM2:
+        fe_sm2_sqr(r->v, a->v);
+        return;
 #endif
-#if FE256_SOLINAS
-    if (fe_is_sm2(c)) {
-        uint64_t z[8];
-
-        fe_solinas_sqr512(z, a->v);
-        fe_solinas_reduce_sm2(r->v, z, c->mod);
+    default:
+        fe_mul(r, a, a, c);
         return;
     }
-#endif
-    fe_mul(r, a, a, c);
 }
 
 FE_ALWAYS_INLINE int fe_is_zero(const Fe *a)
@@ -216,100 +225,106 @@ static int jac_is_affine(const Jac *p, const FeCtx *c)
 
 FE_ALWAYS_INLINE void fe_add(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
-#if defined(__GNUC__) || defined(__clang__)
-    if (fe_is_p256(c)) {
+    switch (c->kind) {
+#if FE256_SPECIAL
+#if FE256_X86
+    case FK_P256:
+    case FK_P256_ADX:
+        fe_p256_add_x86(r->v, a->v, b->v);
+        return;
+    case FK_SM2:
+    case FK_SM2_ADX:
+        fe_sm2_add_x86(r->v, a->v, b->v);
+        return;
+#else
+    case FK_P256:
         fe_p256_add(r->v, a->v, b->v);
         return;
-    }
+    case FK_SM2:
+        fe_sm2_add(r->v, a->v, b->v);
+        return;
 #endif
+#endif
+    default:
+        break;
+    }
     {
-        uint64_t t[5];
-        unsigned __int128 s;
-        uint64_t borrow;
+        /* 通用：掩码选择，不对秘密值分支（阶 n 运算会走到这里） */
+        uint64_t t[4], d[4], carry = 0, borrow = 0, mask;
         int i;
-        int ge;
 
-        s = 0;
         for (i = 0; i < 4; i++) {
-            s += (unsigned __int128)a->v[i] + b->v[i];
+            unsigned __int128 s = (unsigned __int128)a->v[i] + b->v[i] + carry;
+
             t[i] = (uint64_t)s;
-            s >>= 64;
+            carry = (uint64_t)(s >> 64);
         }
-        t[4] = (uint64_t)s;
-
-        ge = (t[4] != 0);
-        if (!ge) {
-            for (i = 3; i >= 0; i--) {
-                if (t[i] != c->mod[i]) {
-                    ge = t[i] > c->mod[i];
-                    break;
-                }
-            }
-            if (i < 0)
-                ge = 1;
-        }
-        if (!ge) {
-            for (i = 0; i < 4; i++)
-                r->v[i] = t[i];
-            return;
-        }
-        borrow = 0;
         for (i = 0; i < 4; i++) {
-            unsigned __int128 v =
+            unsigned __int128 s =
                 (unsigned __int128)t[i] - c->mod[i] - borrow;
-            r->v[i] = (uint64_t)v;
-            borrow = (uint64_t)(v >> 64) ? 1u : 0u;
+
+            d[i] = (uint64_t)s;
+            borrow = (uint64_t)(s >> 64) & 1u;
         }
+        mask = (uint64_t)0 - (borrow & (carry ^ 1u)); /* 全 1：保留 t */
+        for (i = 0; i < 4; i++)
+            r->v[i] = (t[i] & mask) | (d[i] & ~mask);
     }
 }
 
 FE_ALWAYS_INLINE void fe_sub(Fe *r, const Fe *a, const Fe *b, const FeCtx *c)
 {
-#if defined(__GNUC__) || defined(__clang__)
-    if (fe_is_p256(c)) {
+    switch (c->kind) {
+#if FE256_SPECIAL
+#if FE256_X86
+    case FK_P256:
+    case FK_P256_ADX:
+        fe_p256_sub_x86(r->v, a->v, b->v);
+        return;
+    case FK_SM2:
+    case FK_SM2_ADX:
+        fe_sm2_sub_x86(r->v, a->v, b->v);
+        return;
+#else
+    case FK_P256:
         fe_p256_sub(r->v, a->v, b->v);
         return;
-    }
+    case FK_SM2:
+        fe_sm2_sub(r->v, a->v, b->v);
+        return;
 #endif
+#endif
+    default:
+        break;
+    }
     {
-        uint64_t diff[4];
-        uint64_t borrow = 0;
+        uint64_t t[4], borrow = 0, carry = 0, mask;
         int i;
 
         for (i = 0; i < 4; i++) {
-            unsigned __int128 v =
+            unsigned __int128 s =
                 (unsigned __int128)a->v[i] - b->v[i] - borrow;
-            diff[i] = (uint64_t)v;
-            borrow = (uint64_t)(v >> 64) ? 1u : 0u;
+
+            t[i] = (uint64_t)s;
+            borrow = (uint64_t)(s >> 64) & 1u;
         }
-        if (borrow) {
-            unsigned __int128 s = 0;
-            for (i = 0; i < 4; i++) {
-                s += (unsigned __int128)diff[i] + c->mod[i];
-                r->v[i] = (uint64_t)s;
-                s >>= 64;
-            }
-            return;
+        mask = (uint64_t)0 - borrow;
+        for (i = 0; i < 4; i++) {
+            unsigned __int128 s =
+                (unsigned __int128)t[i] + (c->mod[i] & mask) + carry;
+
+            r->v[i] = (uint64_t)s;
+            carry = (uint64_t)(s >> 64);
         }
-        for (i = 0; i < 4; i++)
-            r->v[i] = diff[i];
     }
 }
 
 FE_ALWAYS_INLINE void fe_neg(Fe *r, const Fe *a, const FeCtx *c)
 {
-#if defined(__GNUC__) || defined(__clang__)
-    if (fe_is_p256(c)) {
-        fe_p256_neg(r->v, a->v);
-        return;
-    }
-#endif
-    {
-        Fe z;
+    Fe z;
 
-        z.v[0] = z.v[1] = z.v[2] = z.v[3] = 0;
-        fe_sub(r, &z, a, c);
-    }
+    z.v[0] = z.v[1] = z.v[2] = z.v[3] = 0;
+    fe_sub(r, &z, a, c);
 }
 
 static void fe_to_mont(Fe *r, const Fe *a, const FeCtx *c)
@@ -341,9 +356,83 @@ static int jac_is_inf(const Jac *p)
 _Static_assert(sizeof(Jac) == sizeof(ClNistzPoint), "Jac/ClNistzPoint layout");
 #endif
 
-static void jac_dbl(Jac *r, const Jac *p, const FeCtx *c)
+/*
+ * 点运算按域特化：kind 固定成编译期常量，域乘不再逐次判断分派，
+ * 公式只写一遍。K_* 只填点公式用得到的字段（rr 不用）。
+ */
+#if defined(__GNUC__) || defined(__clang__)
+#define FE_NOINLINE __attribute__((noinline))
+#else
+#define FE_NOINLINE
+#endif
+
+#if FE256_SPECIAL
+#define FE_P256_CONST(k)                                                       \
+    {{0xFFFFFFFFFFFFFFFFULL, 0x00000000FFFFFFFFULL, 0, 0xFFFFFFFF00000001ULL}, \
+     {0, 0, 0, 0},                                                             \
+     {1, 0xFFFFFFFF00000000ULL, 0xFFFFFFFFFFFFFFFFULL, 0x00000000FFFFFFFEULL}, \
+     1, 1, (k)}
+#define FE_SM2_CONST(k)                                                        \
+    {{0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFF00000000ULL, 0xFFFFFFFFFFFFFFFFULL,     \
+      0xFFFFFFFEFFFFFFFFULL},                                                  \
+     {0, 0, 0, 0},                                                             \
+     {1, 0x00000000FFFFFFFFULL, 0, 0x0000000100000000ULL},                     \
+     1, 1, (k)}
+static const FeCtx K_P256 = FE_P256_CONST(FK_P256);
+static const FeCtx K_SM2 = FE_SM2_CONST(FK_SM2);
+#if FE256_X86
+static const FeCtx K_P256_ADX = FE_P256_CONST(FK_P256_ADX);
+static const FeCtx K_SM2_ADX = FE_SM2_CONST(FK_SM2_ADX);
+#define FE_SPEC_X86(name, PARAMS, ARGS)                                        \
+    static FE_NOINLINE void name##_p256_adx PARAMS                             \
+    {                                                                          \
+        name##_i ARGS(&K_P256_ADX);                                            \
+    }                                                                          \
+    static FE_NOINLINE void name##_sm2_adx PARAMS                              \
+    {                                                                          \
+        name##_i ARGS(&K_SM2_ADX);                                             \
+    }
+#define FE_CASE_X86(name, ARGS0)                                               \
+    case FK_P256_ADX:                                                          \
+        name##_p256_adx ARGS0;                                                 \
+        return;                                                                \
+    case FK_SM2_ADX:                                                           \
+        name##_sm2_adx ARGS0;                                                  \
+        return;
+#else
+#define FE_SPEC_X86(name, PARAMS, ARGS)
+#define FE_CASE_X86(name, ARGS0)
+#endif
+#define FE_POINT_OP(name, PARAMS, PARAMS_C, ARGS, ARGS0)                       \
+    static FE_NOINLINE void name##_p256 PARAMS { name##_i ARGS(&K_P256); }     \
+    static FE_NOINLINE void name##_sm2 PARAMS { name##_i ARGS(&K_SM2); }       \
+    FE_SPEC_X86(name, PARAMS, ARGS)                                            \
+    static void name PARAMS_C                                                  \
+    {                                                                          \
+        switch (c->kind) {                                                     \
+            FE_CASE_X86(name, ARGS0)                                           \
+        case FK_P256:                                                          \
+            name##_p256 ARGS0;                                                 \
+            return;                                                            \
+        case FK_SM2:                                                           \
+            name##_sm2 ARGS0;                                                  \
+            return;                                                            \
+        default:                                                               \
+            name##_i ARGS(c);                                                  \
+        }                                                                      \
+    }
+#else
+#define FE_POINT_OP(name, PARAMS, PARAMS_C, ARGS, ARGS0)                       \
+    static void name PARAMS_C { name##_i ARGS(c); }
+#endif
+
+#define DBL_ARGS(K) (r, p, K)
+#define ADD_ARGS(K) (r, p, q, K)
+#define MIX_ARGS(K) (r, p, qx, qy, K)
+
+FE_ALWAYS_INLINE void jac_dbl_i(Jac *r, const Jac *p, const FeCtx *c)
 {
-    Fe xx, yy, yyyy, zz, s, t, u, m, x3, y3, z3;
+    Fe yy, zz, s, t, u, m, x3, y3, z3;
 
 #if FE256_NISTZ
     if (fe_is_p256(c)) {
@@ -362,49 +451,43 @@ static void jac_dbl(Jac *r, const Jac *p, const FeCtx *c)
         return;
     }
 
-    fe_sqr(&xx, &p->x, c);
-    fe_sqr(&yy, &p->y, c);
-    fe_sqr(&yyyy, &yy, c);
+    /* dbl-2001-b（a = -3）：4S + 4M */
     fe_sqr(&zz, &p->z, c);
+    fe_sqr(&yy, &p->y, c);
+    fe_mul(&s, &p->x, &yy, c); /* beta = X·Y^2 */
 
-    fe_add(&t, &p->x, &yy, c);
-    fe_sqr(&t, &t, c);
-    fe_sub(&t, &t, &xx, c);
-    fe_sub(&t, &t, &yyyy, c);
-    fe_add(&s, &t, &t, c);
+    fe_add(&t, &p->x, &zz, c);
+    fe_sub(&u, &p->x, &zz, c);
+    fe_mul(&t, &t, &u, c);
+    fe_add(&m, &t, &t, c);
+    fe_add(&m, &m, &t, c); /* alpha = 3(X-Z^2)(X+Z^2) */
 
-    if (c->a_is_minus3) {
-        fe_add(&t, &p->x, &zz, c);
-        fe_sub(&u, &p->x, &zz, c);
-        fe_mul(&m, &t, &u, c);
-        fe_add(&t, &m, &m, c);
-        fe_add(&m, &t, &m, c);
-    } else {
-        /* 本路径仅服务 a≡-3 曲线；保留占位避免误用 */
-        fe_add(&m, &xx, &xx, c);
-        fe_add(&m, &m, &xx, c);
-    }
+    fe_mul(&z3, &p->y, &p->z, c);
+    fe_add(&z3, &z3, &z3, c);
 
+    fe_add(&s, &s, &s, c);
+    fe_add(&s, &s, &s, c); /* 4·beta */
     fe_sqr(&x3, &m, c);
     fe_sub(&x3, &x3, &s, c);
     fe_sub(&x3, &x3, &s, c);
 
+    fe_add(&yy, &yy, &yy, c);
+    fe_sqr(&yy, &yy, c);      /* 4·Y^4 */
+    fe_add(&yy, &yy, &yy, c); /* 8·Y^4 */
     fe_sub(&t, &s, &x3, c);
     fe_mul(&y3, &m, &t, c);
-    fe_add(&t, &yyyy, &yyyy, c);
-    fe_add(&t, &t, &t, c);
-    fe_add(&t, &t, &t, c);
-    fe_sub(&y3, &y3, &t, c);
-
-    fe_mul(&z3, &p->y, &p->z, c);
-    fe_add(&z3, &z3, &z3, c);
+    fe_sub(&y3, &y3, &yy, c);
 
     r->x = x3;
     r->y = y3;
     r->z = z3;
 }
 
-static void jac_add(Jac *r, const Jac *p, const Jac *q, const FeCtx *c)
+FE_POINT_OP(jac_dbl, (Jac *r, const Jac *p),
+            (Jac *r, const Jac *p, const FeCtx *c), DBL_ARGS, (r, p))
+
+FE_ALWAYS_INLINE void jac_add_i(Jac *r, const Jac *p, const Jac *q,
+                                const FeCtx *c)
 {
     Fe z1z1, z2z2, u1, u2, s1, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
 
@@ -474,9 +557,13 @@ static void jac_add(Jac *r, const Jac *p, const Jac *q, const FeCtx *c)
     r->z = z3;
 }
 
+FE_POINT_OP(jac_add, (Jac *r, const Jac *p, const Jac *q),
+            (Jac *r, const Jac *p, const Jac *q, const FeCtx *c), ADD_ARGS,
+            (r, p, q))
+
 /* Q 为仿射（Z = R = Mont(1)）时的混合加点；调用方跳过无穷远表项。 */
-FE_ALWAYS_INLINE void jac_add_mixed_xy(Jac *r, const Jac *p, const Fe *qx,
-                                       const Fe *qy, const FeCtx *c)
+FE_ALWAYS_INLINE void jac_add_mixed_xy_i(Jac *r, const Jac *p, const Fe *qx,
+                                         const Fe *qy, const FeCtx *c)
 {
     Fe z1z1, u2, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
 
@@ -541,6 +628,11 @@ FE_ALWAYS_INLINE void jac_add_mixed_xy(Jac *r, const Jac *p, const Fe *qx,
     r->z = z3;
 }
 
+FE_POINT_OP(jac_add_mixed_xy,
+            (Jac *r, const Jac *p, const Fe *qx, const Fe *qy),
+            (Jac *r, const Jac *p, const Fe *qx, const Fe *qy, const FeCtx *c),
+            MIX_ARGS, (r, p, qx, qy))
+
 static void jac_add_mixed(Jac *r, const Jac *p, const Jac *q, const FeCtx *c)
 {
     if (jac_is_inf(q)) {
@@ -561,164 +653,18 @@ static void jac_sub(Jac *r, const Jac *p, const Jac *q, const FeCtx *c)
     jac_add(r, p, &nq, c);
 }
 
-/* 连续平方 n 次。n >= 1；r 与 a 可以是同一元素。 */
-static void fe_sqrn(Fe *r, const Fe *a, int n, const FeCtx *c)
-{
-    fe_sqr(r, a, c);
-    while (--n > 0)
-        fe_sqr(r, r, c);
-}
-
 /*
- * P-256 域求逆 a^{p-2}，仅用于仿射 Z^{-1}（以及同一域上的批量仿射）。
- * p-2 = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFD
- * 255 次平方 + 13 次乘法：先做出 x^(2^32-1) 与 x^(2^32-3)，再按 32-bit 窗口拼指数。
+ * r = a^{-1}（输入输出都在 Montgomery 域），a = 0 时得 0。
+ * safegcd 给出 (aR)^{-1} = a^{-1}R^{-1}，再乘 R^3 回到 a^{-1}R。
  */
-static void fe_inv_p256(Fe *r, const Fe *a, const FeCtx *c)
-{
-    Fe t, x3, x12, x13, x15, x253, x255, x65533, x65535, x32, xfd, acc;
-
-    fe_sqr(&t, a, c);             /* x^2 */
-    fe_mul(&x3, &t, a, c);        /* x^3 = 2^2-1 */
-    fe_sqr(&t, &x3, c);
-    fe_sqr(&x12, &t, c);          /* x^12 */
-    fe_mul(&x15, &x12, &x3, c);   /* 2^4-1 */
-    fe_mul(&x13, &x12, a, c);     /* 2^4-3 */
-
-    fe_sqrn(&t, &x15, 4, c);      /* x^240 */
-    fe_mul(&x255, &t, &x15, c);   /* 2^8-1 */
-    fe_mul(&x253, &t, &x13, c);   /* 2^8-3 */
-
-    fe_sqrn(&t, &x255, 8, c);
-    fe_mul(&x65535, &t, &x255, c); /* 2^16-1 */
-    fe_mul(&x65533, &t, &x253, c); /* 2^16-3 */
-
-    fe_sqrn(&t, &x65535, 16, c);
-    fe_mul(&x32, &t, &x65535, c);  /* 2^32-1 */
-    fe_mul(&xfd, &t, &x65533, c);  /* 2^32-3 = 0xFFFFFFFD */
-
-    /* 顶窗已经在 x32 里，再平方 224 次把低位窗口乘进去。 */
-    acc = x32;
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, a, c);      /* bit 192 */
-    fe_sqrn(&acc, &acc, 96, c);    /* bits 191..96 = 0 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &x32, c);   /* bits 95..64 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &x32, c);   /* bits 63..32 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &xfd, c);   /* bits 31..0 */
-    *r = acc;
-}
-
-/*
- * SM2 域求逆 a^{p-2}，仅用于仿射 Z^{-1}。
- * p-2 = 0xFFFFFFFEFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00000000FFFFFFFFFFFFFFFD
- * 255 次平方 + 16 次乘法：先做出 x^(2^32-1)、x^(2^32-2)、x^(2^32-3)，
- * 再按 8 个 32-bit 窗拼指数。阶 n 不会命中 fe_is_sm2。
- */
-static void fe_inv_sm2(Fe *r, const Fe *a, const FeCtx *c)
-{
-    Fe t, x3, x12, x13, x15, x253, x255, x65533, x65535, x32, xfd, xfe, acc;
-
-    fe_sqr(&t, a, c);             /* x^2 */
-    fe_mul(&x3, &t, a, c);        /* x^3 = 2^2-1 */
-    fe_sqr(&t, &x3, c);
-    fe_sqr(&x12, &t, c);          /* x^12 */
-    fe_mul(&x15, &x12, &x3, c);   /* 2^4-1 */
-    fe_mul(&x13, &x12, a, c);     /* 2^4-3 */
-
-    fe_sqrn(&t, &x15, 4, c);
-    fe_mul(&x255, &t, &x15, c);   /* 2^8-1 */
-    fe_mul(&x253, &t, &x13, c);   /* 2^8-3 */
-
-    fe_sqrn(&t, &x255, 8, c);
-    fe_mul(&x65535, &t, &x255, c); /* 2^16-1 */
-    fe_mul(&x65533, &t, &x253, c); /* 2^16-3 */
-
-    fe_sqrn(&t, &x65535, 16, c);
-    fe_mul(&x32, &t, &x65535, c); /* 2^32-1 = 0xFFFFFFFF */
-    fe_mul(&xfd, &t, &x65533, c); /* 2^32-3 = 0xFFFFFFFD */
-    fe_mul(&xfe, &xfd, a, c);     /* 2^32-2 = 0xFFFFFFFE */
-
-    /* 顶窗 0xFFFFFFFE 已在低位，再平方 224 次把其余 7 个窗乘进去。 */
-    acc = xfe;
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &x32, c); /* bits 223..192 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &x32, c); /* bits 191..160 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &x32, c); /* bits 159..128 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &x32, c); /* bits 127..96 */
-    fe_sqrn(&acc, &acc, 32, c);  /* bits 95..64 = 0 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &x32, c); /* bits 63..32 */
-    fe_sqrn(&acc, &acc, 32, c);
-    fe_mul(&acc, &acc, &xfd, c); /* bits 31..0 */
-    *r = acc;
-}
-
-/* r = a^{m-2}。P-256 / SM2 域走短加法链；其余模数（含阶 n）用 5-bit 窗口。 */
 static void fe_inv(Fe *r, const Fe *a, const FeCtx *c)
 {
-    enum { WIN = 5, TAB = 1 << (WIN - 1) };
-    Fe pm2, acc, a2, tab[TAB];
-    uint64_t borrow = 2;
-    int i, bit, started = 0;
+    Fe r3, t;
 
-    if (fe_is_p256(c)) {
-        fe_inv_p256(r, a, c);
-        return;
-    }
-    if (fe_is_sm2(c)) {
-        fe_inv_sm2(r, a, c);
-        return;
-    }
-
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 v = (unsigned __int128)c->mod[i] - borrow;
-        pm2.v[i] = (uint64_t)v;
-        borrow = (uint64_t)(v >> 64) ? 1u : 0u;
-    }
-
-    /* 窗口最高位为 1，val 必为奇数：tab[i] = a^(2i+1)。 */
-    tab[0] = *a;
-    fe_sqr(&a2, a, c);
-    for (i = 1; i < TAB; i++)
-        fe_mul(&tab[i], &tab[i - 1], &a2, c);
-
-    acc = *(const Fe *)c->one;
-    for (bit = 255; bit >= 0;) {
-        if (((pm2.v[bit / 64] >> (bit % 64)) & 1ull) == 0) {
-            if (started)
-                fe_sqr(&acc, &acc, c);
-            bit--;
-            continue;
-        }
-        {
-            int l = bit - WIN + 1;
-            int val = 0;
-            int s;
-
-            if (l < 0)
-                l = 0;
-            while (l < bit &&
-                   (((pm2.v[l / 64] >> (l % 64)) & 1ull) == 0))
-                l++;
-            for (s = bit; s >= l; s--) {
-                if (started)
-                    fe_sqr(&acc, &acc, c);
-                val = (val << 1) |
-                      (int)((pm2.v[s / 64] >> (s % 64)) & 1ull);
-                started = 1;
-            }
-            if (val > 0)
-                fe_mul(&acc, &acc, &tab[val >> 1], c);
-            bit = l - 1;
-        }
-    }
-    *r = acc;
+    fe_sqr(&r3, (const Fe *)c->rr, c); /* R^2·R^2/R = R^3 */
+    cl_modinv64(t.v, a->v, c->mod, 4);
+    fe_mul(r, &t, &r3, c);
+    cl_secure_zero(&t, sizeof(t));
 }
 
 static int jac_to_affine_x_bn(Bn *x, const Jac *p, const FeCtx *c)
@@ -730,10 +676,7 @@ static int jac_to_affine_x_bn(Bn *x, const Jac *p, const FeCtx *c)
     fe_inv(&zinv, &p->z, c);
     fe_sqr(&z2, &zinv, c);
     fe_mul(&xr, &p->x, &z2, c);
-    if (!fe256_solinas_curve(c))
-        fe_from_mont(&xn, &xr, c);
-    else
-        xn = xr;
+    fe_from_mont(&xn, &xr, c);
     fe_to_bn(x, &xn);
     return 0;
 }
@@ -750,13 +693,8 @@ static int jac_to_affine_bn(Bn *x, Bn *y, const Jac *p, const FeCtx *c)
     fe_mul(&z3, &z2, &zinv, c);
     fe_mul(&xr, &p->x, &z2, c);
     fe_mul(&yr, &p->y, &z3, c);
-    if (!fe256_solinas_curve(c)) {
-        fe_from_mont(&xn, &xr, c);
-        fe_from_mont(&yn, &yr, c);
-    } else {
-        xn = xr;
-        yn = yr;
-    }
+    fe_from_mont(&xn, &xr, c);
+    fe_from_mont(&yn, &yr, c);
     fe_to_bn(x, &xn);
     fe_to_bn(y, &yn);
     return 0;
@@ -765,7 +703,7 @@ static int jac_to_affine_bn(Bn *x, Bn *y, const Jac *p, const FeCtx *c)
 static int load_affine_mont(Jac *out, const EccPoint *p, const EccCurve *curve,
                             const FeCtx *c)
 {
-    Fe x, y, z;
+    Fe x, y;
     Bn ax, ay;
 
     if (ecc_point_is_infinity(p)) {
@@ -781,21 +719,38 @@ static int load_affine_mont(Jac *out, const EccPoint *p, const EccCurve *curve,
         fe_from_bn(&x, &ax);
         fe_from_bn(&y, &ay);
     }
-    if (fe256_solinas_curve(c)) {
-        /* 规范表示：Fe 直接用规范余数，仿射点 z=1 */
-        out->x = x;
-        out->y = y;
-        memset(&z, 0, sizeof(z));
-        z.v[0] = 1;
-        out->z = z;
-        return 0;
-    }
     fe_to_mont(&out->x, &x, c);
     fe_to_mont(&out->y, &y, c);
-    memset(&z, 0, sizeof(z));
-    z.v[0] = 1;
-    fe_to_mont(&out->z, &z, c);
+    out->z = *(const Fe *)c->one;
     return 0;
+}
+
+/* y^2 == x^3 - 3x + b？返回 1 在曲线上，0 不在，-1 不支持该曲线 */
+int fe256_on_curve(const Bn *x, const Bn *y, const EccCurve *curve)
+{
+    FeCtx ctx;
+    Fe xm, ym, bm, t, u;
+
+    if (!fe256_curve_ok(curve) || !curve->a_is_minus3)
+        return -1;
+    if (bn_cmp(x, &curve->p) >= 0 || bn_cmp(y, &curve->p) >= 0)
+        return 0;
+    ctx_from_curve(&ctx, curve);
+    fe_from_bn(&t, x);
+    fe_to_mont(&xm, &t, &ctx);
+    fe_from_bn(&t, y);
+    fe_to_mont(&ym, &t, &ctx);
+    fe_from_bn(&t, &curve->b);
+    fe_to_mont(&bm, &t, &ctx);
+
+    fe_sqr(&t, &xm, &ctx);
+    fe_mul(&t, &t, &xm, &ctx);
+    fe_add(&u, &xm, &xm, &ctx);
+    fe_add(&u, &u, &xm, &ctx);
+    fe_sub(&t, &t, &u, &ctx);
+    fe_add(&t, &t, &bm, &ctx);
+    fe_sqr(&u, &ym, &ctx);
+    return fe_eq(&t, u.v);
 }
 
 /* 表项仿射化（Montgomery 批量求逆，一次 fe_inv） */
@@ -1178,10 +1133,23 @@ static void recode_w8(int digit[W8_LIMBS + 1], const Bn *k)
  * w8 表项位于不同 2^{8i}·G 轨道，运行中 h=0 概率可忽略；首个非零 digit
  * 已把累加器从无穷远种下。
  */
-FE_ALWAYS_INLINE void jac_add_mixed_xy_fast(Jac *r, const Jac *p, const Fe *qx,
-                                            const Fe *qy, const FeCtx *c)
+FE_ALWAYS_INLINE void jac_add_mixed_xy_fast_i(Jac *r, const Jac *p,
+                                              const Fe *qx, const Fe *qy,
+                                              const FeCtx *c)
 {
     Fe z1z1, u2, s2, h, hh, hhh, rc, v, t, x3, y3, z3;
+
+#if FE256_NISTZ
+    if (fe_is_p256(c)) {
+        ClNistzAffine b;
+
+        memcpy(b.X, qx->v, 32);
+        memcpy(b.Y, qy->v, 32);
+        cl_ecp_nistz256_point_add_affine((ClNistzPoint *)r,
+                                         (const ClNistzPoint *)p, &b);
+        return;
+    }
+#endif
 
     fe_sqr(&z1z1, &p->z, c);
     fe_mul(&u2, qx, &z1z1, c);
@@ -1211,51 +1179,10 @@ FE_ALWAYS_INLINE void jac_add_mixed_xy_fast(Jac *r, const Jac *p, const Fe *qx,
     r->z = z3;
 }
 
-#if defined(__GNUC__) || defined(__clang__)
-/* P-256 混合加：优先 nistz 融合 asm；否则 mul/sqr_mont + 专用 add/sub */
-FE_ALWAYS_INLINE void jac_add_mixed_xy_p256(Jac *r, const Jac *p, const Fe *qx,
-                                             const Fe *qy)
-{
-#if FE256_NISTZ
-    ClNistzAffine b;
-
-    memcpy(b.X, qx->v, 32);
-    memcpy(b.Y, qy->v, 32);
-    cl_ecp_nistz256_point_add_affine((ClNistzPoint *)r, (const ClNistzPoint *)p,
-                                     &b);
-#else
-    uint64_t z1z1[4], u2[4], s2[4], h[4], hh[4], hhh[4], rc[4], v[4], t[4];
-    uint64_t x3[4], y3[4], z3[4];
-
-    fe_p256_sqr_mont(z1z1, p->z.v);
-    fe_p256_mul_mont(u2, qx->v, z1z1);
-    fe_p256_mul_mont(t, p->z.v, z1z1);
-    fe_p256_mul_mont(s2, qy->v, t);
-    fe_p256_sub(h, u2, p->x.v);
-    fe_p256_sub(rc, s2, p->y.v);
-
-    fe_p256_sqr_mont(hh, h);
-    fe_p256_mul_mont(hhh, h, hh);
-    fe_p256_mul_mont(v, p->x.v, hh);
-
-    fe_p256_sqr_mont(x3, rc);
-    fe_p256_sub(x3, x3, hhh);
-    fe_p256_sub(x3, x3, v);
-    fe_p256_sub(x3, x3, v);
-
-    fe_p256_sub(t, v, x3);
-    fe_p256_mul_mont(y3, rc, t);
-    fe_p256_mul_mont(t, p->y.v, hhh);
-    fe_p256_sub(y3, y3, t);
-
-    fe_p256_mul_mont(z3, p->z.v, h);
-
-    memcpy(r->x.v, x3, sizeof(x3));
-    memcpy(r->y.v, y3, sizeof(y3));
-    memcpy(r->z.v, z3, sizeof(z3));
-#endif
-}
-#endif
+FE_POINT_OP(jac_add_mixed_xy_fast,
+            (Jac *r, const Jac *p, const Fe *qx, const Fe *qy),
+            (Jac *r, const Jac *p, const Fe *qx, const Fe *qy, const FeCtx *c),
+            MIX_ARGS, (r, p, qx, qy))
 
 /* 在线：最多 33 次混合加，没有倍点。标量超过 256 位时先约到阶上。 */
 static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
@@ -1291,14 +1218,7 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
         ad = d < 0 ? -d : d;
         pt = &base[(size_t)i * W8_DIG + (size_t)(ad - 1)];
         if (d < 0) {
-#if defined(__GNUC__) || defined(__clang__)
-            if (curve->algorithm == AsymmetricECC256) {
-                fe_p256_neg(y.v, pt->y.v);
-            } else
-#endif
-            {
-                fe_neg(&y, &pt->y, c);
-            }
+            fe_neg(&y, &pt->y, c);
             py = &y;
         } else {
             py = &pt->y;
@@ -1309,12 +1229,7 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
             nxt->z = *(const Fe *)c->one;
             seeded = 1;
         } else {
-#if defined(__GNUC__) || defined(__clang__)
-            if (curve->algorithm == AsymmetricECC256)
-                jac_add_mixed_xy_p256(nxt, cur, &pt->x, py);
-            else
-#endif
-                jac_add_mixed_xy_fast(nxt, cur, &pt->x, py, c);
+            jac_add_mixed_xy_fast(nxt, cur, &pt->x, py, c);
         }
         swp = cur;
         cur = nxt;
@@ -1326,12 +1241,7 @@ static int scalar_mul_g_w8(Jac *out, const Bn *k, const EccCurve *curve,
             cur->y = carry->y;
             cur->z = *(const Fe *)c->one;
         } else {
-#if defined(__GNUC__) || defined(__clang__)
-            if (curve->algorithm == AsymmetricECC256)
-                jac_add_mixed_xy_p256(nxt, cur, &carry->x, &carry->y);
-            else
-#endif
-                jac_add_mixed_xy_fast(nxt, cur, &carry->x, &carry->y, c);
+            jac_add_mixed_xy_fast(nxt, cur, &carry->x, &carry->y, c);
             cur = nxt;
         }
     }
@@ -1811,6 +1721,7 @@ static void ctx_from_order(FeCtx *c, const EccCurve *curve)
     if (c->n0 == 0)
         c->n0 = cl_mont_n0_u64(c->mod[0]);
     c->a_is_minus3 = 0;
+    c->kind = FK_GENERIC;
 }
 
 /* 阶上 Montgomery：t = (d + x̄_self·r) mod n，t2 = (t·x̄_peer) mod n。 */
@@ -1858,213 +1769,6 @@ int fe256_sm2_kap_scalars(Bn *t, Bn *t2, const Bn *d, const Bn *r,
     return 0;
 }
 
-/* ==== 常数时间模 n 求逆：二进制 EGCD，固定 512 轮 ====
- * 与 Fermat 链相比省去模 n 通用 Montgomery 的逐轮开销（实测 23.1µs vs
- * 26.6µs）。正确性前提：m 为奇数且 gcd(a,m)=1；ECDSA/SM2 的阶 n 为素数，
- * 且入口已拒绝 a==0。
- * 安全上界：记 Q=bitlen(u)+bitlen(v)，每轮 Q 至少减 1（折半必减 1，
- * “双奇数先减后折”减 ≥1），初值 Q≤512，收敛于 u==1 或 v==1（此时 Q≥2），
- * 故 512 轮可证明覆盖最坏情形。全程掩码选择、无分支，轮数固定，
- * 不泄露输入的任何比特。
- * CRYPTOLIB_FE256_NO_CT_EGCD 定义时整体禁用（回退 Fermat 链）。 */
-#if !defined(CRYPTOLIB_FE256_NO_CT_EGCD)
-static void fe_half_m(uint64_t r[4], const uint64_t a[4], const uint64_t m[4])
-{
-    uint64_t t[4], carry = 0;
-    uint64_t mask = (uint64_t)0 - (a[0] & 1u);
-    int i;
-
-    /* a 奇：a+m（偶）；a 偶：a。整体右移 1 位即 a·2⁻¹ mod m。 */
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 w =
-            (unsigned __int128)a[i] + (m[i] & mask) + carry;
-        t[i] = (uint64_t)w;
-        carry = (uint64_t)(w >> 64);
-    }
-    r[0] = (t[0] >> 1) | (t[1] << 63);
-    r[1] = (t[1] >> 1) | (t[2] << 63);
-    r[2] = (t[2] >> 1) | (t[3] << 63);
-    r[3] = (t[3] >> 1) | (carry << 63);
-}
-
-static void fe_sub_m(uint64_t r[4], const uint64_t a[4],
-                     const uint64_t b[4], const uint64_t m[4])
-{
-    uint64_t d[4], s[4], borrow = 0, carry = 0, mask;
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 w = (unsigned __int128)a[i] - b[i] - borrow;
-        d[i] = (uint64_t)w;
-        borrow = (uint64_t)((w >> 64) ? 1 : 0);
-    }
-    for (i = 0; i < 4; i++) {
-        unsigned __int128 w = (unsigned __int128)d[i] + m[i] + carry;
-        s[i] = (uint64_t)w;
-        carry = (uint64_t)(w >> 64);
-    }
-    mask = (uint64_t)0 - borrow;
-    for (i = 0; i < 4; i++)
-        r[i] = (d[i] & ~mask) | (s[i] & mask);
-}
-
-static void fe_ct_inv_n(uint64_t r[4], const uint64_t a[4],
-                        const uint64_t m[4])
-{
-    uint64_t u[4], v[4], x1[4], x2[4];
-    int i, j;
-
-    for (j = 0; j < 4; j++) {
-        u[j] = a[j];
-        v[j] = m[j];
-    }
-    memset(x1, 0, sizeof(x1));
-    memset(x2, 0, sizeof(x2));
-    x1[0] = 1;
-
-    for (i = 0; i < 512; i++) {
-        uint64_t eu = u[0] & 1u, ev = v[0] & 1u;
-        uint64_t du[4], dv[4], b1 = 0, b2 = 0;
-        uint64_t z, eq, ge, both, ms, ms_ge, ms_lt, mu, mv;
-        uint64_t hu[4], hv[4], hsu[4], hsv[4];
-        uint64_t h1[4], h2[4], t1[4], t2[4], s1[4], s2[4];
-
-        for (j = 0; j < 4; j++) {
-            unsigned __int128 w;
-
-            w = (unsigned __int128)u[j] - v[j] - b1;
-            du[j] = (uint64_t)w;
-            b1 = (uint64_t)((w >> 64) ? 1 : 0);
-            w = (unsigned __int128)v[j] - u[j] - b2;
-            dv[j] = (uint64_t)w;
-            b2 = (uint64_t)((w >> 64) ? 1 : 0);
-        }
-        /* u==v（即 gcd，仅可能为 1）时跳过减法，防止原地踏步 */
-        z = du[0] | du[1] | du[2] | du[3] | b1;
-        eq = (uint64_t)0 - (uint64_t)(z == 0);
-        ge = (uint64_t)0 - (uint64_t)(b1 == 0);
-        both = (uint64_t)0 - (eu & ev);
-        ms = both & ~eq;
-        ms_ge = ms & ge;
-        ms_lt = ms & ~ge;
-        mu = (uint64_t)0 - (eu ^ 1u);
-        mv = (uint64_t)0 - ((ev ^ 1u) & eu);
-
-        for (j = 0; j < 4; j++) {
-            uint64_t nu = (j < 3) ? (u[j + 1] << 63) : 0;
-            uint64_t nv = (j < 3) ? (v[j + 1] << 63) : 0;
-            uint64_t ndu = (j < 3) ? (du[j + 1] << 63) : 0;
-            uint64_t ndv = (j < 3) ? (dv[j + 1] << 63) : 0;
-
-            hu[j] = (u[j] >> 1) | nu;
-            hv[j] = (v[j] >> 1) | nv;
-            hsu[j] = (du[j] >> 1) | ndu;
-            hsv[j] = (dv[j] >> 1) | ndv;
-        }
-        fe_half_m(h1, x1, m);
-        fe_half_m(h2, x2, m);
-        fe_sub_m(t1, x1, x2, m);
-        fe_half_m(s1, t1, m);
-        fe_sub_m(t2, x2, x1, m);
-        fe_half_m(s2, t2, m);
-
-        for (j = 0; j < 4; j++) {
-            uint64_t ku = ~(mu | ms_ge);
-            uint64_t kv = ~(mv | ms_lt);
-
-            u[j] = (u[j] & ku) | (hu[j] & mu) | (hsu[j] & ms_ge);
-            v[j] = (v[j] & kv) | (hv[j] & mv) | (hsv[j] & ms_lt);
-            x1[j] = (x1[j] & ku) | (h1[j] & mu) | (s1[j] & ms_ge);
-            x2[j] = (x2[j] & kv) | (h2[j] & mv) | (s2[j] & ms_lt);
-        }
-    }
-    {
-        uint64_t m1 = (uint64_t)0 -
-                      (uint64_t)(u[0] == 1 && (u[1] | u[2] | u[3]) == 0);
-
-        for (j = 0; j < 4; j++)
-            r[j] = (x1[j] & m1) | (x2[j] & ~m1);
-    }
-    cl_secure_zero(u, sizeof(u));
-    cl_secure_zero(v, sizeof(v));
-    cl_secure_zero(x1, sizeof(x1));
-    cl_secure_zero(x2, sizeof(x2));
-}
-#endif /* !CRYPTOLIB_FE256_NO_CT_EGCD */
-
-#if FE256_NISTZ
-/*
- * P-256 阶逆：OpenSSL ecp_nistz256_inv_mod_ord 加法链
- * (https://briansmith.org/ecc-inversion-addition-chains-01#p256_scalar_inversion)
- */
-static void fe_ord_inv_p256_nistz(uint64_t r[4], const uint64_t a[4],
-                                  const uint64_t rr[4])
-{
-    enum {
-        i_1 = 0,
-        i_10,
-        i_11,
-        i_101,
-        i_111,
-        i_1010,
-        i_1111,
-        i_10101,
-        i_101010,
-        i_101111,
-        i_x6,
-        i_x8,
-        i_x16,
-        i_x32
-    };
-    static const uint64_t one[4] = {1, 0, 0, 0};
-    static const struct {
-        unsigned char p, i;
-    } chain[27] = {
-        {32, i_x32},   {6, i_101111}, {5, i_111},    {4, i_11},
-        {5, i_1111},   {5, i_10101},  {4, i_101},    {3, i_101},
-        {3, i_101},    {5, i_111},    {9, i_101111}, {6, i_1111},
-        {2, i_1},      {5, i_1},      {6, i_1111},   {5, i_111},
-        {4, i_111},    {5, i_111},    {5, i_101},    {3, i_11},
-        {10, i_101111},{2, i_11},     {5, i_11},     {5, i_11},
-        {3, i_1},      {7, i_10101},  {6, i_1111}
-    };
-    uint64_t table[14][4], out[4];
-    int i;
-
-    cl_ecp_nistz256_ord_mul_mont(table[i_1], a, rr);
-
-    cl_ecp_nistz256_ord_sqr_mont(table[i_10], table[i_1], 1);
-    cl_ecp_nistz256_ord_mul_mont(table[i_11], table[i_1], table[i_10]);
-    cl_ecp_nistz256_ord_mul_mont(table[i_101], table[i_11], table[i_10]);
-    cl_ecp_nistz256_ord_mul_mont(table[i_111], table[i_101], table[i_10]);
-    cl_ecp_nistz256_ord_sqr_mont(table[i_1010], table[i_101], 1);
-    cl_ecp_nistz256_ord_mul_mont(table[i_1111], table[i_1010], table[i_101]);
-    cl_ecp_nistz256_ord_sqr_mont(table[i_10101], table[i_1010], 1);
-    cl_ecp_nistz256_ord_mul_mont(table[i_10101], table[i_10101], table[i_1]);
-    cl_ecp_nistz256_ord_sqr_mont(table[i_101010], table[i_10101], 1);
-    cl_ecp_nistz256_ord_mul_mont(table[i_101111], table[i_101010],
-                                 table[i_101]);
-    cl_ecp_nistz256_ord_mul_mont(table[i_x6], table[i_101010],
-                                 table[i_10101]);
-    cl_ecp_nistz256_ord_sqr_mont(table[i_x8], table[i_x6], 2);
-    cl_ecp_nistz256_ord_mul_mont(table[i_x8], table[i_x8], table[i_11]);
-    cl_ecp_nistz256_ord_sqr_mont(table[i_x16], table[i_x8], 8);
-    cl_ecp_nistz256_ord_mul_mont(table[i_x16], table[i_x16], table[i_x8]);
-    cl_ecp_nistz256_ord_sqr_mont(table[i_x32], table[i_x16], 16);
-    cl_ecp_nistz256_ord_mul_mont(table[i_x32], table[i_x32], table[i_x16]);
-
-    cl_ecp_nistz256_ord_sqr_mont(out, table[i_x32], 64);
-    cl_ecp_nistz256_ord_mul_mont(out, out, table[i_x32]);
-    for (i = 0; i < 27; i++) {
-        cl_ecp_nistz256_ord_sqr_mont(out, out, chain[i].p);
-        cl_ecp_nistz256_ord_mul_mont(out, out, table[chain[i].i]);
-    }
-    cl_ecp_nistz256_ord_mul_mont(r, out, one);
-    cl_secure_zero(table, sizeof(table));
-    cl_secure_zero(out, sizeof(out));
-}
-#endif /* FE256_NISTZ */
-
 int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve)
 {
     FeCtx ctx;
@@ -2077,31 +1781,7 @@ int fe256_order_inv(Bn *r, const Bn *a, const EccCurve *curve)
 
     ctx_from_order(&ctx, curve);
     fe_from_bn(&an, a);
-#if FE256_NISTZ
-    if (curve->algorithm == AsymmetricECC256) {
-        Fe rr;
-
-        fe_from_bn(&rr, &curve->order_mont.rr);
-        fe_ord_inv_p256_nistz(an.v, an.v, rr.v);
-        fe_to_bn(r, &an);
-        cl_secure_zero(&an, sizeof(an));
-        cl_secure_zero(&rr, sizeof(rr));
-        return 0;
-    }
-#endif
-#if defined(CRYPTOLIB_FE256_NO_CT_EGCD)
-    {
-        Fe am, inv;
-
-        fe_to_mont(&am, &an, &ctx);
-        fe_inv(&inv, &am, &ctx);
-        fe_from_mont(&an, &inv, &ctx);
-        cl_secure_zero(&am, sizeof(am));
-        cl_secure_zero(&inv, sizeof(inv));
-    }
-#else
-    fe_ct_inv_n(an.v, an.v, ctx.mod); /* 原地安全：入口先复制输入 */
-#endif
+    cl_modinv64(an.v, an.v, ctx.mod, 4);
     fe_to_bn(r, &an);
     cl_secure_zero(&an, sizeof(an));
     return 0;
@@ -2120,7 +1800,8 @@ int fe256_reduce_to_order(Bn *r, const Bn *a, const EccCurve *curve)
 
 int fe256_order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
 {
-    Bn am_bn, bm_bn, rm_bn;
+    FeCtx ctx;
+    Fe am, bm;
 
     if (r == NULL || a == NULL || b == NULL || !fe256_curve_ok(curve) ||
         curve->order_mont.n != 8)
@@ -2147,13 +1828,14 @@ int fe256_order_mul(Bn *r, const Bn *a, const Bn *b, const EccCurve *curve)
         return 0;
     }
 #endif
-    mont_to(&am_bn, a, &curve->order_mont);
-    mont_to(&bm_bn, b, &curve->order_mont);
-    mont_mul(&rm_bn, &am_bn, &bm_bn, &curve->order_mont);
-    mont_from(r, &rm_bn, &curve->order_mont);
-    cl_secure_zero(&am_bn, sizeof(am_bn));
-    cl_secure_zero(&bm_bn, sizeof(bm_bn));
-    cl_secure_zero(&rm_bn, sizeof(rm_bn));
+    ctx_from_order(&ctx, curve);
+    fe_from_bn(&am, a);
+    fe_from_bn(&bm, b);
+    fe_to_mont(&am, &am, &ctx);
+    fe_mul(&am, &am, &bm, &ctx); /* aR·b/R = ab */
+    fe_to_bn(r, &am);
+    cl_secure_zero(&am, sizeof(am));
+    cl_secure_zero(&bm, sizeof(bm));
     return 0;
 }
 

@@ -8593,3 +8593,7 @@ cl_aesni_gcm_crypt8:
 #endif
 #endif
 #endif
+
+#if defined(__ELF__)
+.section .note.GNU-stack,"",@progbits
+#endif

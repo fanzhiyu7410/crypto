@@ -13,12 +13,17 @@
 
 void cl_secure_zero(void *p, size_t n)
 {
+#if defined(__GNUC__) || defined(__clang__)
+    /* memset + 编译屏障：写入不会被当作死存储删掉，且远快于逐字节 volatile */
+    if (p == NULL || n == 0)
+        return;
+    memset(p, 0, n);
+    __asm__ __volatile__("" : : "r"(p) : "memory");
+#else
     volatile unsigned char *v = (volatile unsigned char *)p;
     while (v != NULL && n-- > 0) {
         *v++ = 0;
     }
-#if defined(__GNUC__) || defined(__clang__)
-    __asm__ __volatile__("" : : "r"(p) : "memory");
 #endif
 }
 

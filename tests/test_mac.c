@@ -179,3 +179,36 @@ TEST(mac, hkdf_invalid)
     CHECK_ERR(crypto_hkdf(DigestSHA256, "i", 1, NULL, 0, NULL, 0, NULL, 16),
               CryptoErrParam);
 }
+
+/* 按定义用 HMAC 逐轮重算，覆盖口令长于分组、多输出块 */
+TEST(mac, pbkdf2_matches_hmac)
+{
+    static const DigestAlgorithm algs[] = { DigestSHA256, DigestSHA512, DigestSM3,
+                                            DigestSHA3_256 };
+    uint8_t pw[200], salt[8] = { 1, 2, 3, 4, 0, 0, 0, 0 };
+    size_t a, plen, i, k, n, hl;
+
+    for (i = 0; i < sizeof(pw); i++)
+        pw[i] = (uint8_t)(i * 7u + 1u);
+    for (a = 0; a < sizeof(algs) / sizeof(algs[0]); a++) {
+        hl = crypto_digest_size(algs[a]);
+        for (plen = 1; plen <= sizeof(pw); plen += 33) {
+            uint8_t got[128], u[64], t[64];
+
+            CHECK_OK(crypto_pbkdf2(algs[a], pw, plen, salt, 4, 5, got, 2 * hl));
+            for (k = 0; k < 2; k++) {
+                int r;
+
+                salt[7] = (uint8_t)(k + 1);
+                CHECK_OK(crypto_hmac(algs[a], pw, plen, salt, 8, u, sizeof(u), &n));
+                memcpy(t, u, hl);
+                for (r = 1; r < 5; r++) {
+                    CHECK_OK(crypto_hmac(algs[a], pw, plen, u, hl, u, sizeof(u), &n));
+                    for (i = 0; i < hl; i++)
+                        t[i] ^= u[i];
+                }
+                CHECK_BUF(t, got + k * hl, hl);
+            }
+        }
+    }
+}
