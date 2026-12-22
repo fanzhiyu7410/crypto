@@ -98,6 +98,15 @@ if(CRYPTOLIB_ASM_X86)
         "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/curve25519.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/curve25519/x25519_fe64.c"
         PROPERTIES COMPILE_OPTIONS "-mbmi2;-madx")
+    # Clang 不认 #pragma GCC target，改由编译选项给出（运行时仍按 CPU 特征分派）
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+        set_source_files_properties(
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_avx2.c"
+            PROPERTIES COMPILE_OPTIONS "-mavx2;-mssse3;-maes;-mgfni")
+        set_source_files_properties(
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/symmetric/sm4_avx512.c"
+            PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mavx512vl;-mgfni;-mavx2;-mssse3")
+    endif()
     # SHA3 Keccak-f[1600]：ANDN / 更好的 64 位轮换调度
     set_source_files_properties(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/digest/sha3.c"
@@ -172,7 +181,8 @@ else()
         -fstack-protector-strong)
     if(CRYPTOLIB_SANITIZE)
         target_compile_options(cryptolib PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-        target_link_options(cryptolib PRIVATE -fsanitize=address,undefined)
+        # 静态库自身不链接，必须传给使用者
+        target_link_options(cryptolib PUBLIC -fsanitize=address,undefined)
     endif()
 endif()
 

@@ -163,7 +163,11 @@ static int import_openssl_c25519(const char *priv_path,
 
     snprintf(text_path, sizeof(text_path), "%s", tu_tmp_path("c25519.txt"));
     snprintf(cmd, sizeof(cmd),
+#if defined(_WIN32)
              "cmd /c \"openssl pkey -in \"%s\" -text -noout > \"%s\"\"",
+#else
+             "openssl pkey -in \"%s\" -text -noout > \"%s\"",
+#endif
              priv_path, text_path);
     if (!tu_run(cmd))
         return -1;

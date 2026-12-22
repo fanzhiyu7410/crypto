@@ -7,7 +7,11 @@
 .arch .sse4.1
 .arch .sha
 .text
+#if defined(_WIN32)
 .section .rdata,"dr"
+#else
+.section .rodata
+#endif
 .p2align 5
 K256_BMI2:
     .long 0x428A2F98, 0x71374491, 0xB5C0FBCF, 0xE9B5DBA5

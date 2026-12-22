@@ -30,6 +30,7 @@
  * 平方占用 rcx，求逆的平方计数放在 32(%rsp)。
  */
 #define FE_FRAME_ENTER()                                                       \
+    "leaq -128(%%rsp), %%rsp\n\t" /* 跳过 SysV red zone */                      \
     "pushq %%rbx\n\t"                                                          \
     "pushq %%rbp\n\t"                                                          \
     "subq $48, %%rsp\n\t"
@@ -37,7 +38,8 @@
 #define FE_FRAME_LEAVE()                                                       \
     "addq $48, %%rsp\n\t"                                                      \
     "popq %%rbp\n\t"                                                           \
-    "popq %%rbx\n\t"
+    "popq %%rbx\n\t"                                                           \
+    "leaq 128(%%rsp), %%rsp\n\t"
 
 #define FE_SET_BASE_FROM_RSI()                                                 \
     "movq %%rsi, %%rbp\n\t"                                                    \
@@ -330,8 +332,10 @@
     FE_CSWAP(0, 32)                                                            \
     FE_CSWAP(64, 96)
 
+/* 汇编几乎占满通用寄存器，输入必须固定在 rsi/rdi：用 "r" 时 GCC 在 rbp 被
+ * 帧指针或栈保护占用的情况下会分配失败。二者都会被改写，故为读写操作数。 */
 #define FE_CLOBBER                                                             \
-    "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", \
+    "rax", "rcx", "rdx", "r8", "r9", "r10", "r11", "r12", "r13", \
         "r14", "r15", "xmm0", "xmm1", "cc", "memory"
 
 int x25519_fe64_available(void)
@@ -407,10 +411,10 @@ static void fe64_inv(uint64_t o[4], const uint64_t in[4])
         uint64_t t[4];
         uint64_t r[4];
     } w;
+    void *pw = &w;
 
     memcpy(w.z, in, 32);
     __asm__ volatile(
-        "movq %0, %%rsi\n\t"
         FE_FRAME_ENTER()
         FE_SET_BASE_FROM_RSI()
         /* 偏移：z=0 a=32 b=64 c=96 t=128 r=160。指数链见 donna crecip。
@@ -461,9 +465,9 @@ static void fe64_inv(uint64_t o[4], const uint64_t in[4])
         "jnz 1b\n\t"
         FE_MUL(160, 128, 32)      /* r = z^(2^255-21) */
         FE_FRAME_LEAVE()
+        : "+S"(pw)
         :
-        : "r"(&w)
-        : FE_CLOBBER);
+        : "rdi", FE_CLOBBER);
     memcpy(o, w.r, 32);
     cl_secure_zero(&w, sizeof(w));
 }
@@ -482,6 +486,8 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
         uint64_t x[4];
     } w;
     uint8_t z[32];
+    void *pw = &w;
+    const uint8_t *pz = z;
 
     memset(&w, 0, sizeof(w));
     memcpy(z, n, 32);
@@ -495,8 +501,6 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
     w.d[0] = 1;
 
     __asm__ volatile(
-        "movq %0, %%rsi\n\t"
-        "movq %1, %%rdi\n\t"
         FE_FRAME_ENTER()
         FE_SET_BASE_FROM_RSI()
         "movq %%rdi, 24(%%rsp)\n\t"
@@ -534,20 +538,20 @@ void x25519_scalarmult_fe64(uint8_t q[32], const uint8_t n[32],
         "jns 1b\n\t"
         FE_FINAL_CSWAP()
         FE_FRAME_LEAVE()
+        : "+S"(pw), "+D"(pz)
         :
-        : "r"(&w), "r"(z)
         : FE_CLOBBER);
 
     fe64_inv(w.c, w.c);
+    pw = &w;
     __asm__ volatile(
-        "movq %0, %%rsi\n\t"
         FE_FRAME_ENTER()
         FE_SET_BASE_FROM_RSI()
         FE_MUL(0, 0, 64)          /* a *= c */
         FE_FRAME_LEAVE()
+        : "+S"(pw)
         :
-        : "r"(&w)
-        : FE_CLOBBER);
+        : "rdi", FE_CLOBBER);
     fe64_tobytes(q, w.a);
     cl_secure_zero(&w, sizeof(w));
     cl_secure_zero(z, sizeof(z));

@@ -1,4 +1,7 @@
 /* 快速 AES-GCM 吞吐微测（流式口径对齐 bench_hw） */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* glibc -std=c11 下隐藏 CLOCK_MONOTONIC */
+#endif
 #include "cryptolib.h"
 #include "common/cpu.h"
 

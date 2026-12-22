@@ -296,7 +296,11 @@ static int import_openssl_sm2_pem(const char *priv_path, CryptoKey **key_out)
 
     tpath(text_path, sizeof(text_path), "sm2_openssl.txt");
     snprintf(cmd, sizeof(cmd),
+#if defined(_WIN32)
              "cmd /c \"openssl pkey -in \"%s\" -text -noout > \"%s\"\"",
+#else
+             "openssl pkey -in \"%s\" -text -noout > \"%s\"",
+#endif
              priv_path, text_path);
     if (!tu_run(cmd))
         return -1;
