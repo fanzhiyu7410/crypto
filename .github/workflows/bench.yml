@@ -1,0 +1,87 @@
+name: bench
+
+# 手动触发：gh workflow run bench -f rounds=3
+# 托管机是虚拟机且与他人共享宿主，绝对值波动较大；只看同一次运行内的比值。
+on:
+  workflow_dispatch:
+    inputs:
+      bulk:
+        description: "对称/摘要块大小（字节）"
+        default: "16777216"
+      min_sec:
+        description: "每项最短计时（秒）"
+        default: "1.0"
+      rounds:
+        description: "轮数（取中位数）"
+        default: "3"
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      BULK: ${{ inputs.bulk }}
+      MIN_SEC: ${{ inputs.min_sec }}
+      ROUNDS: ${{ inputs.rounds }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ninja
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            ${OPENSSL_ROOT_DIR:+-DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"}
+          cmake --build build
+
+      - name: Machine info
+        run: |
+          mkdir -p out
+          {
+            uname -a
+            if [ "$(uname)" = Darwin ]; then
+              sw_vers
+              sysctl machdep.cpu.brand_string hw.ncpu hw.memsize
+              sysctl hw.optional.arm || true
+              "$OPENSSL_ROOT_DIR/bin/openssl" version
+            else
+              lscpu
+              openssl version
+            fi
+            cc --version
+          } | tee out/info.txt
+
+      - name: Test
+        run: ./build/tests/cryptolib_tests 2>&1 | tee out/tests.txt; exit "${PIPESTATUS[0]}"
+        shell: bash
+
+      - name: Benchmark
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 "$ROUNDS"); do
+            ./build/examples/bench_openssl "$BULK" "$MIN_SEC" -Pin > "out/ossl$i.txt" 2>&1
+            ./build/examples/bench_hw "$BULK" "$MIN_SEC" -Pin > "out/hw$i.txt" 2>&1
+          done
+          python3 tools/bench_table.py --hw out/hw*.txt --ossl out/ossl*.txt -o out/table.md
+          cat out/table.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.os }}
+          path: out/
