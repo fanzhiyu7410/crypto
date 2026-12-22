@@ -1,5 +1,6 @@
 #include "rsa/rsa.h"
 
+#include "common/ct.h"
 #include "common/mem.h"
 #include "common/random.h"
 #include "digest/digest_internal.h"
@@ -135,13 +136,13 @@ static void hash_msg(const DigestSpec *spec, const uint8_t *msg, size_t msg_len,
 /* x == 0 → 全 1，否则 0 */
 static size_t ct_mask_zero(size_t x)
 {
-    return (size_t)0 - ((~x & (x - 1)) >> (sizeof(size_t) * 8 - 1));
+    return (size_t)cl_ct_mask((~x & (x - 1)) >> (sizeof(size_t) * 8 - 1));
 }
 
 /* a < b → 全 1，否则 0；两数都须小于 SIZE_MAX/2 */
 static size_t ct_mask_lt(size_t a, size_t b)
 {
-    return (size_t)0 - ((a - b) >> (sizeof(size_t) * 8 - 1));
+    return (size_t)cl_ct_mask((a - b) >> (sizeof(size_t) * 8 - 1));
 }
 
 static int mgf1(const DigestSpec *spec, const uint8_t *seed, size_t seed_len,
@@ -592,6 +593,8 @@ int rsa_decrypt_msg(const RsaKey *key, AsymmetricPadding padding,
             found |= z;
         }
         good &= found & ~ct_mask_lt(sep, 10);
+        CL_CT_PUBLIC(&good, sizeof(good)); /* 成败与明文长度是接口的输出 */
+        CL_CT_PUBLIC(&sep, sizeof(sep));
         if (!good) {
             rc = CryptoErrPadding;
             goto done;
@@ -648,6 +651,8 @@ int rsa_decrypt_msg(const RsaKey *key, AsymmetricPadding padding,
             found |= nz;
         }
         good &= found;
+        CL_CT_PUBLIC(&good, sizeof(good)); /* 成败与明文长度是接口的输出 */
+        CL_CT_PUBLIC(&sep, sizeof(sep));
         if (!good) {
             rc = CryptoErrPadding;
             goto done;

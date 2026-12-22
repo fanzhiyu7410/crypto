@@ -1,4 +1,5 @@
 #include "bignum/bignum.h"
+#include "bignum/ct_table.h"
 #include "bignum/modinv64.h"
 #include "bignum/mont_ifma.h"
 #include "common/common.h"
@@ -298,7 +299,7 @@ void bn_add_u32(Bn *r, const Bn *a, uint32_t v)
     uint64_t carry = v;
     int i;
 
-    for (i = 0; i < a->n && carry != 0; i++) {
+    for (i = 0; i < a->n; i++) {
         uint64_t s = (uint64_t)a->limb[i] + carry;
         r->limb[i] = (uint32_t)s;
         carry = s >> 32;
@@ -321,7 +322,7 @@ int bn_sub_u32(Bn *r, const Bn *a, uint32_t v)
     uint64_t borrow = v;
     int i;
 
-    for (i = 0; i < a->n && borrow != 0; i++) {
+    for (i = 0; i < a->n; i++) {
         uint64_t s = (uint64_t)a->limb[i] - borrow;
         r->limb[i] = (uint32_t)s;
         borrow = (s >> 32) & 1u;
@@ -334,7 +335,8 @@ int bn_sub_u32(Bn *r, const Bn *a, uint32_t v)
                    sizeof(uint32_t) * (BN_LIMBS - (size_t)a->n));
         r->n = a->n;
     }
-    bn_trim(r);
+    bn_ct_normalize(r);
+    CL_CT_PUBLIC(&borrow, sizeof(borrow));
     return borrow != 0 ? -1 : 0;
 }
 
@@ -367,7 +369,7 @@ int bn_mul(Bn *r, const Bn *a, const Bn *b)
         memset(r->limb + a->n + b->n, 0,
                sizeof(uint32_t) * (BN_LIMBS - (size_t)(a->n + b->n)));
     r->n = a->n + b->n;
-    bn_trim(r);
+    bn_ct_normalize(r);
     return 0;
 }
 
@@ -701,49 +703,91 @@ void bn_sub_mod(Bn *r, const Bn *a, const Bn *b, const Bn *m)
 #include "bignum/mont_adx.h"
 #include "common/cpu.h"
 
-static void mod_double(Bn *r, const Bn *m)
+/* x = 2x + in mod m，要求 x < m；掩码选择，不对数据分支 */
+static void mod_shl1(uint32_t *x, uint32_t in, const uint32_t *m, int n)
 {
-    int n = m->n;
-    uint64_t carry = 0;
-    uint64_t borrow;
+    uint32_t d[BN_LIMBS];
+    uint32_t carry = in, borrow = 0, keep;
     int i;
-    int ge;
 
     for (i = 0; i < n; i++) {
-        uint64_t v = ((uint64_t)r->limb[i] << 1) | carry;
-        r->limb[i] = (uint32_t)v;
-        carry = v >> 32;
-    }
-    if (n < BN_LIMBS)
-        r->limb[n] = (uint32_t)carry;
-    r->n = n + 1;
-    bn_trim(r);
+        const uint32_t v = (x[i] << 1) | carry;
+        const uint64_t s = (uint64_t)v - m[i] - borrow;
 
-    if (carry != 0) {
-        ge = 1;
-    } else {
-        ge = 0;
-        for (i = n - 1; i >= 0; i--) {
-            if (r->limb[i] != m->limb[i]) {
-                ge = r->limb[i] > m->limb[i];
-                break;
-            }
-        }
-        if (i < 0)
-            ge = 1; /* 相等 */
+        carry = x[i] >> 31;
+        x[i] = v;
+        d[i] = (uint32_t)s;
+        borrow = (uint32_t)(s >> 63);
     }
+    keep = (uint32_t)cl_ct_mask(borrow & (carry ^ 1u));
+    for (i = 0; i < n; i++)
+        x[i] = d[i] ^ ((d[i] ^ x[i]) & keep);
+}
 
-    if (ge) {
-        borrow = 0;
-        for (i = 0; i < n; i++) {
-            uint64_t v = (uint64_t)r->limb[i] - m->limb[i] - borrow;
-            r->limb[i] = (uint32_t)v;
-            borrow = (v >> 32) & 1u;
+/* r = 2r mod m；r->n 取满宽 */
+static void mod_double(Bn *r, const Bn *m)
+{
+    mod_shl1(r->limb, 0, m->limb, m->n);
+    r->n = m->n;
+}
+
+/* r = a mod m，逐位移位相减。慢，但只与 a、m 的肢数有关；用于导出 dp/dq */
+int bn_ct_mod(Bn *r, const Bn *a, const Bn *m)
+{
+    int i;
+
+    if (r == a || m->n == 0)
+        return -1;
+    bn_init(r);
+    for (i = 32 * a->n - 1; i >= 0; i--)
+        mod_shl1(r->limb, (a->limb[i / 32] >> (i % 32)) & 1u, m->limb, m->n);
+    r->n = m->n;
+    bn_ct_normalize(r);
+    return 0;
+}
+
+/* a == b；只公开比较结果 */
+int bn_ct_eq(const Bn *a, const Bn *b)
+{
+    const int n = CL_MAX(a->n, b->n);
+    uint32_t x = 0;
+    int i;
+
+    for (i = 0; i < n; i++)
+        x |= (i < a->n ? a->limb[i] : 0) ^ (i < b->n ? b->limb[i] : 0);
+    x = (x | ((uint32_t)0 - x)) >> 31;
+    CL_CT_PUBLIC(&x, sizeof(x));
+    return x == 0;
+}
+
+/* r = a·b + c，按 na、nb 肢的固定宽度计算；要求 c 不超过 nb 肢 */
+int bn_ct_mul_add(Bn *r, const Bn *a, int na, const Bn *b, int nb, const Bn *c)
+{
+    uint32_t out[BN_LIMBS];
+    int i, j;
+
+    if (na + nb > BN_LIMBS || a->n > na || b->n > nb || c->n > nb)
+        return -1;
+    memset(out, 0, sizeof(out));
+    for (j = 0; j < c->n; j++)
+        out[j] = c->limb[j];
+    for (i = 0; i < na; i++) {
+        const uint32_t ai = i < a->n ? a->limb[i] : 0;
+        uint64_t carry = 0;
+
+        for (j = 0; j < nb; j++) {
+            carry += (uint64_t)out[i + j] +
+                     (uint64_t)ai * (j < b->n ? b->limb[j] : 0);
+            out[i + j] = (uint32_t)carry;
+            carry >>= 32;
         }
-        if (n < BN_LIMBS)
-            r->limb[n] = 0;
-        bn_trim(r);
+        out[i + nb] = (uint32_t)carry;
     }
+    memcpy(r->limb, out, sizeof(out));
+    r->n = na + nb;
+    bn_ct_normalize(r);
+    cl_secure_zero(out, sizeof(out));
+    return 0;
 }
 
 /* t < 2m（t[n] 为进位肢）约到 [0, m)。掩码选择，不对 t 分支。 */
@@ -898,9 +942,10 @@ int mont_init(Mont *ctx, const Bn *m)
 
     if (m->n == 0 || (m->n == 1 && m->limb[0] <= 1))
         return CryptoErrParam;
-    if ((m->limb[0] & 1u) == 0)
+    x = m->limb[0] & 1u;
+    CL_CT_PUBLIC(&x, sizeof(x)); /* 模数可能是秘密素数，奇偶性不是秘密 */
+    if (x == 0)
         return CryptoErrParam;
-    /* mod_double 需要写 limb[n], 因此保留至少一个 limb 的余量 */
     if (m->n >= BN_LIMBS)
         return CryptoErrParam;
 
@@ -934,8 +979,7 @@ int mont_init(Mont *ctx, const Bn *m)
         }
         ctx->mod_u64[8] = (uint64_t)m->limb[16];
         ctx->n0inv64 = cl_mont_n0_u64(ctx->mod_u64[0]);
-        if (ctx->n0inv64 != 0)
-            ctx->mod_u64_n = 9;
+        ctx->mod_u64_n = 9; /* 奇数模的 n0inv64 恒非 0 */
     } else if (ctx->n >= 4 && (ctx->n & 1) == 0) {
         int nw = ctx->n / 2;
         int j;
@@ -948,8 +992,7 @@ int mont_init(Mont *ctx, const Bn *m)
                     ((uint64_t)m->limb[2 * j + 1] << 32);
             }
             ctx->n0inv64 = cl_mont_n0_u64(ctx->mod_u64[0]);
-            if (ctx->n0inv64 != 0)
-                ctx->mod_u64_n = nw;
+            ctx->mod_u64_n = nw;
         }
     }
 
@@ -964,10 +1007,12 @@ int mont_init(Mont *ctx, const Bn *m)
         for (i = 0; i < rbits; i++)
             mod_double(&r, m);
         bn_copy(&ctx->one, &r);
+        bn_ct_normalize(&ctx->one);
 
         for (i = 0; i < rbits; i++)
             mod_double(&r, m);
         bn_copy(&ctx->rr, &r);
+        bn_ct_normalize(&ctx->rr);
     }
 
     cl_secure_zero(&r, sizeof(r));
@@ -1003,7 +1048,7 @@ static void mont_load_pad(uint32_t *dst, const Bn *a, int n)
 /* 偶肢 u64，或 P-521 的 17→18 补零 u64 */
 static int mont_use_u64(const Mont *ctx)
 {
-    if (ctx->mod_u64_n <= 0 || ctx->mod_u64_n > 64 || ctx->n0inv64 == 0)
+    if (ctx->mod_u64_n <= 0 || ctx->mod_u64_n > 64)
         return 0;
     if (ctx->n == 2 * ctx->mod_u64_n)
         return 1;
@@ -1134,196 +1179,174 @@ static void u64_to_bn_limbs(uint32_t *out, const uint64_t *in, int nw)
     }
 }
 
-/* RSA 半模/全模：全程 uint64 + almost-Mont，避免反复 u32 拆装 */
-static int bn_mod_exp_mont_u64(Bn *r, const Bn *base, const Bn *exp,
+/* ---- 模幂：固定窗口 + 整表扫描 ----
+ *
+ * 平方、乘法和取表的次序只由 bits 决定，指数的取值只用作扫描整张表时的掩码。
+ * 指数公开时 bits 取实际位数；指数秘密时取模数的整宽（见 *_ct 入口）。
+ */
+#define EXP_WIN_MAX 6
+#define EXP_TAB (1 << EXP_WIN_MAX)
+
+static int exp_window(int bits)
+{
+    if (bits <= 64)
+        return 3;
+    return bits <= 1024 ? 5 : EXP_WIN_MAX;
+}
+
+/* 指数从第 lo 位起的 win 位；下标只与 lo 有关 */
+static uint32_t exp_digit(const Bn *e, int lo, int win)
+{
+    const int l = lo / 32;
+    uint64_t v = l < e->n ? e->limb[l] : 0;
+
+    if (l + 1 < e->n)
+        v |= (uint64_t)e->limb[l + 1] << 32;
+    return (uint32_t)(v >> (lo % 32)) & ((1u << win) - 1u);
+}
+
+static void exp_result(Bn *r, const uint64_t *w, int nw, int n)
+{
+    bn_init(r);
+    u64_to_bn_limbs(r->limb, w, nw);
+    r->n = n;
+    bn_ct_normalize(r);
+}
+
+/* RSA 半模/全模：全程 uint64，避免反复 u32 拆装 */
+static int bn_mod_exp_mont_u64(Bn *r, const Bn *base, const Bn *exp, int bits,
                                const Mont *ctx)
 {
-    /* nw≥16（RSA-2048+ CRT）用 7 位窗；其余 6 位 */
-    enum { WIN_MAX = 7, TAB = 1 << (WIN_MAX - 1) };
     const int nw = ctx->mod_u64_n;
-    const int win = (nw >= 16) ? 7 : 6;
-    const int tab_n = 1 << (win - 1);
+    const int win = exp_window(bits);
     const uint64_t *m = ctx->mod_u64;
     const uint64_t n0 = ctx->n0inv64;
-    uint64_t tab[TAB][64];
-    uint64_t base_m[64], base2[64], acc[64], tmp[64];
-    uint64_t one[64];
-    Bn tmp_bn;
-    int bits, i, t;
+    uint64_t tab[EXP_TAB][64];
+    uint64_t acc[64], sel[64];
+    Bn tmp;
+    int lo, t, s;
 
     if (nw <= 0 || nw > 64)
         return CryptoErrInternal;
 
-    mont_to(&tmp_bn, base, ctx);
-    bn_limbs_to_u64(base_m, tmp_bn.limb, nw);
-    for (i = nw; i < 64; i++)
-        base_m[i] = 0;
+    bn_limbs_to_u64(tab[0], ctx->one.limb, nw);
+    mont_to(&tmp, base, ctx);
+    bn_limbs_to_u64(tab[1], tmp.limb, nw);
+    for (t = 2; t < (1 << win); t++) {
+        if ((t & 1) == 0)
+            cl_mont_sqr_u64(tab[t], tab[t / 2], m, nw, n0, 1);
+        else
+            cl_mont_mul_u64(tab[t], tab[t - 1], tab[1], m, nw, n0, 1);
+    }
 
-    bn_limbs_to_u64(one, ctx->one.limb, nw);
-    memcpy(tab[0], base_m, sizeof(uint64_t) * (size_t)nw);
-    cl_mont_sqr_u64(base2, base_m, m, nw, n0, 1);
-    for (t = 1; t < tab_n; t++)
-        cl_mont_mul_u64(tab[t], tab[t - 1], base2, m, nw, n0, 1);
-
-    memcpy(acc, one, sizeof(uint64_t) * (size_t)nw);
-    bits = bn_bitlen(exp);
-    i = bits - 1;
-    while (i >= 0) {
-        if (!bn_get_bit(exp, i)) {
+    lo = (bits - 1) / win * win;
+    cl_ct_table_get(acc, tab[0], 64, nw, 1 << win, exp_digit(exp, lo, win));
+    for (lo -= win; lo >= 0; lo -= win) {
+        for (s = 0; s < win; s++)
             cl_mont_sqr_u64(acc, acc, m, nw, n0, 1);
-            i--;
-            continue;
-        }
-        {
-            int l = i - win + 1;
-            int val;
-            int s;
-
-            if (l < 0)
-                l = 0;
-            while (!bn_get_bit(exp, l))
-                l++;
-            val = 0;
-            for (s = i; s >= l; s--) {
-                cl_mont_sqr_u64(acc, acc, m, nw, n0, 1);
-                val = (val << 1) | bn_get_bit(exp, s);
-            }
-            cl_mont_mul_u64(acc, acc, tab[val >> 1], m, nw, n0, 1);
-            i = l - 1;
-        }
+        cl_ct_table_get(sel, tab[0], 64, nw, 1 << win,
+                        exp_digit(exp, lo, win));
+        cl_mont_mul_u64(acc, acc, sel, m, nw, n0, 1);
     }
 
-    /* mont_from：×1，同时把 almost 链收尾到 [0,m) */
-    {
-        uint64_t uone[64]; /* nw 最大 64（RSA-4096 全模） */
-
-        memset(uone, 0, sizeof(uone));
-        uone[0] = 1;
-        cl_mont_mul_u64(tmp, acc, uone, m, nw, n0, 0);
-    }
-    memset(tmp_bn.limb, 0, sizeof(tmp_bn.limb));
-    u64_to_bn_limbs(tmp_bn.limb, tmp, nw);
-    tmp_bn.n = ctx->n;
-    while (tmp_bn.n > 0 && tmp_bn.limb[tmp_bn.n - 1] == 0)
-        tmp_bn.n--;
-    bn_copy(r, &tmp_bn);
+    /* mont_from：乘 1，同时收尾到 [0, m) */
+    memset(sel, 0, sizeof(sel));
+    sel[0] = 1;
+    cl_mont_mul_u64(acc, acc, sel, m, nw, n0, 0);
+    exp_result(r, acc, nw, ctx->n);
 
     cl_secure_zero(tab, sizeof(tab));
-    cl_secure_zero(base_m, sizeof(base_m));
-    cl_secure_zero(base2, sizeof(base2));
     cl_secure_zero(acc, sizeof(acc));
-    cl_secure_zero(tmp, sizeof(tmp));
-    cl_secure_zero(&tmp_bn, sizeof(tmp_bn));
+    cl_secure_zero(sel, sizeof(sel));
+    cl_secure_zero(&tmp, sizeof(tmp));
     return CryptoOK;
 }
 
 /*
- * RSA CRT 因子 AVX512-IFMA 路径：全程 radix 2^52。
- * R' = 2^(52*n52)，相对 R = 2^(64*n64) 的换基 extra = 52*n52-64*n64。
+ * AVX512-IFMA 路径：全程 radix 2^52，R' = 2^(52·n52)。
+ * 相对 R = 2^(64·n64) 的换基位数 extra = 52·n52 - 64·n64。
  */
-static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
-                                  const Mont *ctx)
+static void ifma_load_ctx(uint64_t *m52, uint64_t *rr52, const Mont *ctx,
+                          int n52)
 {
-    /* 半模≥40（RSA-4096 CRT）用 7 位滑动窗；其余 6 位 */
-    enum { WIN_MAX = 7, TAB = 1 << (WIN_MAX - 1) };
+    const int n64 = ctx->mod_u64_n;
+    const int extra = 52 * n52 - 64 * n64;
+    uint64_t buf[CL_IFMA_N64_MAX];
+    Bn t;
+    int i;
+
+    cl_ifma_to52_n(m52, ctx->mod_u64, n52, n64);
+    bn_copy(&t, &ctx->rr);
+    for (i = 0; i < 2 * extra; i++)
+        mod_double(&t, &ctx->mod);
+    bn_limbs_to_u64(buf, t.limb, n64);
+    cl_ifma_to52_n(rr52, buf, n52, n64);
+    cl_secure_zero(buf, sizeof(buf));
+    cl_secure_zero(&t, sizeof(t));
+}
+
+static void ifma_load_bn(uint64_t *out, const Bn *a, int n52, int n64)
+{
+    uint64_t buf[CL_IFMA_N64_MAX];
+
+    bn_limbs_to_u64(buf, a->limb, n64);
+    cl_ifma_to52_n(out, buf, n52, n64);
+    cl_secure_zero(buf, sizeof(buf));
+}
+
+static void ifma_store_bn(Bn *r, const uint64_t *a, int n52, const Mont *ctx)
+{
+    uint64_t buf[CL_IFMA_N64_MAX];
+
+    cl_ifma_from52_n(buf, a, n52, ctx->mod_u64_n);
+    exp_result(r, buf, ctx->mod_u64_n, ctx->n);
+    cl_secure_zero(buf, sizeof(buf));
+}
+
+static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
+                                  int bits, const Mont *ctx)
+{
     const int n64 = ctx->mod_u64_n;
     const int n52 = cl_ifma_n52_for_n64(n64);
-    const int extra = 52 * n52 - 64 * n64;
-    uint64_t m52[CL_IFMA_LIMBS_MAX];
-    uint64_t one52[CL_IFMA_LIMBS_MAX];
-    uint64_t rr52[CL_IFMA_LIMBS_MAX];
-    uint64_t tab[TAB][CL_IFMA_LIMBS_MAX];
-    uint64_t acc[CL_IFMA_LIMBS_MAX];
-    uint64_t b52[CL_IFMA_LIMBS_MAX];
-    uint64_t b2[CL_IFMA_LIMBS_MAX];
-    uint64_t out52[CL_IFMA_LIMBS_MAX];
-    uint64_t buf[CL_IFMA_N64_MAX];
-    uint64_t n0 = cl_ifma_n0_52(ctx->n0inv64);
-    Bn tmp;
-    int bits, i, t, win, tabn;
-    size_t limb_bytes;
+    const int win = exp_window(bits);
+    const uint64_t n0 = cl_ifma_n0_52(ctx->n0inv64);
+    uint64_t tab[EXP_TAB][CL_IFMA_LIMBS_MAX];
+    uint64_t m52[CL_IFMA_LIMBS_MAX], rr52[CL_IFMA_LIMBS_MAX];
+    uint64_t acc[CL_IFMA_LIMBS_MAX], sel[CL_IFMA_LIMBS_MAX];
+    uint64_t one[CL_IFMA_LIMBS_MAX];
+    int lo, t, s;
 
-    if (n52 <= 0 || extra < 0 || n64 <= 0 || n64 > CL_IFMA_N64_MAX)
+    if (n52 <= 0 || n64 > CL_IFMA_N64_MAX)
         return CryptoErrInternal;
 
-    win = (n52 >= 40) ? 7 : 6;
-    tabn = 1 << (win - 1);
-    limb_bytes = sizeof(uint64_t) * (size_t)n52;
-    cl_ifma_to52_n(m52, ctx->mod_u64, n52, n64);
+    ifma_load_ctx(m52, rr52, ctx, n52);
+    memset(one, 0, sizeof(one));
+    one[0] = 1;
+    cl_ifma_mul52_n(tab[0], rr52, one, m52, n52, n0, 1);
+    ifma_load_bn(acc, base, n52, n64);
+    cl_ifma_mul52_n(tab[1], acc, rr52, m52, n52, n0, 1);
+    for (t = 2; t < (1 << win); t++)
+        cl_ifma_mul52_n(tab[t], tab[t - 1], tab[1], m52, n52, n0, 1);
 
-    bn_copy(&tmp, &ctx->one);
-    for (i = 0; i < extra; i++)
-        mod_double(&tmp, &ctx->mod);
-    bn_limbs_to_u64(buf, tmp.limb, n64);
-    cl_ifma_to52_n(one52, buf, n52, n64);
-
-    bn_copy(&tmp, &ctx->rr);
-    for (i = 0; i < 2 * extra; i++)
-        mod_double(&tmp, &ctx->mod);
-    bn_limbs_to_u64(buf, tmp.limb, n64);
-    cl_ifma_to52_n(rr52, buf, n52, n64);
-
-    bn_limbs_to_u64(buf, base->limb, n64);
-    cl_ifma_to52_n(b52, buf, n52, n64);
-    cl_ifma_mul52_n(b52, b52, rr52, m52, n52, n0, 1);
-
-    memcpy(tab[0], b52, limb_bytes);
-    cl_ifma_sqr52_n(b2, b52, m52, n52, n0, 1);
-    for (t = 1; t < tabn; t++)
-        cl_ifma_mul52_n(tab[t], tab[t - 1], b2, m52, n52, n0, 1);
-
-    memcpy(acc, one52, limb_bytes);
-    bits = bn_bitlen(exp);
-    i = bits - 1;
-    while (i >= 0) {
-        if (!bn_get_bit(exp, i)) {
+    lo = (bits - 1) / win * win;
+    cl_ct_table_get(acc, tab[0], CL_IFMA_LIMBS_MAX, n52, 1 << win,
+                    exp_digit(exp, lo, win));
+    for (lo -= win; lo >= 0; lo -= win) {
+        for (s = 0; s < win; s++)
             cl_ifma_sqr52_n(acc, acc, m52, n52, n0, 1);
-            i--;
-            continue;
-        }
-        {
-            int l = i - win + 1;
-            int val = 0;
-            int s;
-
-            if (l < 0)
-                l = 0;
-            while (!bn_get_bit(exp, l))
-                l++;
-            for (s = i; s >= l; s--) {
-                cl_ifma_sqr52_n(acc, acc, m52, n52, n0, 1);
-                val = (val << 1) | bn_get_bit(exp, s);
-            }
-            cl_ifma_mul52_n(acc, acc, tab[val >> 1], m52, n52, n0, 1);
-            i = l - 1;
-        }
+        cl_ct_table_get(sel, tab[0], CL_IFMA_LIMBS_MAX, n52, 1 << win,
+                        exp_digit(exp, lo, win));
+        cl_ifma_mul52_n(acc, acc, sel, m52, n52, n0, 1);
     }
 
-    {
-        uint64_t onept[CL_IFMA_LIMBS_MAX];
+    cl_ifma_mul52_n(acc, acc, one, m52, n52, n0, 0);
+    ifma_store_bn(r, acc, n52, ctx);
 
-        memset(onept, 0, limb_bytes);
-        onept[0] = 1;
-        cl_ifma_mul52_n(out52, acc, onept, m52, n52, n0, 0);
-    }
-    cl_ifma_from52_n(buf, out52, n52, n64);
-    memset(tmp.limb, 0, sizeof(tmp.limb));
-    u64_to_bn_limbs(tmp.limb, buf, n64);
-    tmp.n = ctx->n;
-    while (tmp.n > 0 && tmp.limb[tmp.n - 1] == 0)
-        tmp.n--;
-    bn_copy(r, &tmp);
-
-    cl_secure_zero(m52, sizeof(m52));
-    cl_secure_zero(one52, sizeof(one52));
-    cl_secure_zero(rr52, sizeof(rr52));
     cl_secure_zero(tab, sizeof(tab));
+    cl_secure_zero(m52, sizeof(m52));
+    cl_secure_zero(rr52, sizeof(rr52));
     cl_secure_zero(acc, sizeof(acc));
-    cl_secure_zero(b52, sizeof(b52));
-    cl_secure_zero(b2, sizeof(b2));
-    cl_secure_zero(out52, sizeof(out52));
-    cl_secure_zero(buf, sizeof(buf));
-    cl_secure_zero(&tmp, sizeof(tmp));
+    cl_secure_zero(sel, sizeof(sel));
     return CryptoOK;
 }
 
@@ -1332,220 +1355,152 @@ static int bn_mod_exp_mont_ifma52(Bn *r, const Bn *base, const Bn *exp,
  *
  * 单流内核的瓶颈是每轮 u 的串行链（取低肢→imul→广播→madd52），
  * 两流交织后这条链被摊掉，代价是每轮多一倍向量工作量。
- * 窗口：n52=20 用 5 位，n52=30 用 6 位；平方/双非零乘走双流。
  */
 int bn_mod_exp_mont_crt2(Bn *rp, Bn *rq, const Bn *bp, const Bn *bq,
                          const Bn *ep, const Bn *eq, const Mont *ctxp,
                          const Mont *ctxq)
 {
-    enum { WIN_MAX = 6, TABW = 1 << WIN_MAX, CRT52 = 40, CRT64 = 32 };
-    int n64, n52, extra, WIN;
-    uint64_t mp[CRT52], mq[CRT52];
-    uint64_t onep[CRT52], oneq[CRT52];
-    uint64_t rrp[CRT52], rrq[CRT52];
-    uint64_t tp[TABW][CRT52], tq[TABW][CRT52];
-    uint64_t ap[CRT52], aq[CRT52];
-    uint64_t one[CRT52];
-    uint64_t buf[CRT64];
+    /* 5 位窗：6 位窗省下的乘法抵不过两张表多扫的 64 行 */
+    enum { CRT52 = 40, win = 5 };
+    _Alignas(64) uint64_t tp[1 << win][CRT52];
+    _Alignas(64) uint64_t tq[1 << win][CRT52];
+    _Alignas(64) uint64_t ap[CRT52];
+    _Alignas(64) uint64_t aq[CRT52];
+    _Alignas(64) uint64_t sp[CRT52];
+    _Alignas(64) uint64_t sq[CRT52];
+    uint64_t mp[CRT52], mq[CRT52], rrp[CRT52], rrq[CRT52], one[CRT52];
     uint64_t n0p, n0q;
-    Bn tmp;
-    int bits, i, lo, w, t;
-    size_t limb_bytes;
+    int n64, n52, bits, lo, t;
 
     if (rp == NULL || rq == NULL || bp == NULL || bq == NULL || ep == NULL ||
         eq == NULL || ctxp == NULL || ctxq == NULL)
         return CryptoErrParam;
-    if (ctxp->mod_u64_n != ctxq->mod_u64_n || ctxp->n0inv64 == 0 ||
-        ctxq->n0inv64 == 0)
-        return CryptoErrParam;
     n64 = ctxp->mod_u64_n;
     n52 = cl_ifma_n52_for_n64(n64);
-    if (n52 <= 0 || n52 > CRT52 || n64 > CRT64)
+    if (ctxq->mod_u64_n != n64 || n52 <= 0 || n52 > CRT52)
         return CryptoErrParam;
-    extra = 52 * n52 - 64 * n64;
-    if (extra < 0)
-        return CryptoErrInternal;
-    /* 20：WIN=5；30/40：WIN=6（40 表项仍适于 L1） */
-    WIN = (n52 >= 30) ? 6 : 5;
-    limb_bytes = sizeof(uint64_t) * (size_t)n52;
 
+    /* 指数是 dp/dq：按整宽处理，不泄露实际位数 */
+    bits = 32 * CL_MAX(ctxp->n, CL_MAX(ep->n, eq->n));
     n0p = cl_ifma_n0_52(ctxp->n0inv64);
     n0q = cl_ifma_n0_52(ctxq->n0inv64);
+    ifma_load_ctx(mp, rrp, ctxp, n52);
+    ifma_load_ctx(mq, rrq, ctxq, n52);
+    memset(one, 0, sizeof(one));
+    one[0] = 1;
 
-    cl_ifma_to52_n(mp, ctxp->mod_u64, n52, n64);
-    cl_ifma_to52_n(mq, ctxq->mod_u64, n52, n64);
+    cl_ifma_mul52x2_n(tp[0], rrp, one, mp, n0p, tq[0], rrq, one, mq, n0q, n52,
+                      1);
+    ifma_load_bn(ap, bp, n52, n64);
+    ifma_load_bn(aq, bq, n52, n64);
+    cl_ifma_mul52x2_n(tp[1], ap, rrp, mp, n0p, tq[1], aq, rrq, mq, n0q, n52, 1);
+    for (t = 2; t < (1 << win); t++)
+        cl_ifma_mul52x2_n(tp[t], tp[t - 1], tp[1], mp, n0p, tq[t], tq[t - 1],
+                          tq[1], mq, n0q, n52, 1);
 
-    bn_copy(&tmp, &ctxp->one);
-    for (i = 0; i < extra; i++)
-        mod_double(&tmp, &ctxp->mod);
-    bn_limbs_to_u64(buf, tmp.limb, n64);
-    cl_ifma_to52_n(onep, buf, n52, n64);
-
-    bn_copy(&tmp, &ctxq->one);
-    for (i = 0; i < extra; i++)
-        mod_double(&tmp, &ctxq->mod);
-    bn_limbs_to_u64(buf, tmp.limb, n64);
-    cl_ifma_to52_n(oneq, buf, n52, n64);
-
-    bn_copy(&tmp, &ctxp->rr);
-    for (i = 0; i < 2 * extra; i++)
-        mod_double(&tmp, &ctxp->mod);
-    bn_limbs_to_u64(buf, tmp.limb, n64);
-    cl_ifma_to52_n(rrp, buf, n52, n64);
-
-    bn_copy(&tmp, &ctxq->rr);
-    for (i = 0; i < 2 * extra; i++)
-        mod_double(&tmp, &ctxq->mod);
-    bn_limbs_to_u64(buf, tmp.limb, n64);
-    cl_ifma_to52_n(rrq, buf, n52, n64);
-
-    bn_limbs_to_u64(buf, bp->limb, n64);
-    cl_ifma_to52_n(ap, buf, n52, n64);
-    bn_limbs_to_u64(buf, bq->limb, n64);
-    cl_ifma_to52_n(aq, buf, n52, n64);
-    cl_ifma_mul52x2_n(ap, ap, rrp, mp, n0p, aq, aq, rrq, mq, n0q, n52, 1);
-
-    memcpy(tp[0], onep, limb_bytes);
-    memcpy(tq[0], oneq, limb_bytes);
-    for (t = 1; t < (1 << WIN); t++)
-        cl_ifma_mul52x2_n(tp[t], tp[t - 1], ap, mp, n0p, tq[t], tq[t - 1], aq,
-                          mq, n0q, n52, 1);
-
-    memcpy(ap, onep, limb_bytes);
-    memcpy(aq, oneq, limb_bytes);
-
-    bits = bn_bitlen(ep);
-    if (bn_bitlen(eq) > bits)
-        bits = bn_bitlen(eq);
-
-    i = bits - 1;
-    while (i >= 0) {
-        int dp = 0, dq = 0;
-
-        lo = i - WIN + 1;
-        if (lo < 0)
-            lo = 0;
-        if (i != bits - 1)
-            cl_ifma_sqr52x2_n_times(ap, mp, n0p, aq, mq, n0q, n52, i - lo + 1,
-                                    1);
-        for (w = i; w >= lo; w--) {
-            dp = (dp << 1) | bn_get_bit(ep, w);
-            dq = (dq << 1) | bn_get_bit(eq, w);
-        }
-        if (dp != 0 && dq != 0)
-            cl_ifma_mul52x2_n(ap, ap, tp[dp], mp, n0p, aq, aq, tq[dq], mq, n0q,
-                              n52, 1);
-        else if (dp != 0)
-            cl_ifma_mul52_n(ap, ap, tp[dp], mp, n52, n0p, 1);
-        else if (dq != 0)
-            cl_ifma_mul52_n(aq, aq, tq[dq], mq, n52, n0q, 1);
-        i = lo - 1;
+    lo = (bits - 1) / win * win;
+    cl_ct_table_get(ap, tp[0], CRT52, n52, 1 << win, exp_digit(ep, lo, win));
+    cl_ct_table_get(aq, tq[0], CRT52, n52, 1 << win, exp_digit(eq, lo, win));
+    for (lo -= win; lo >= 0; lo -= win) {
+        cl_ifma_sqr52x2_n_times(ap, mp, n0p, aq, mq, n0q, n52, win, 1);
+        cl_ct_table_get(sp, tp[0], CRT52, n52, 1 << win,
+                        exp_digit(ep, lo, win));
+        cl_ct_table_get(sq, tq[0], CRT52, n52, 1 << win,
+                        exp_digit(eq, lo, win));
+        cl_ifma_mul52x2_n(ap, ap, sp, mp, n0p, aq, aq, sq, mq, n0q, n52, 1);
     }
 
-    memset(one, 0, limb_bytes);
-    one[0] = 1;
     /* 出 Montgomery：完全约减 */
     cl_ifma_mul52x2_n(ap, ap, one, mp, n0p, aq, aq, one, mq, n0q, n52, 0);
+    ifma_store_bn(rp, ap, n52, ctxp);
+    ifma_store_bn(rq, aq, n52, ctxq);
 
-    cl_ifma_from52_n(buf, ap, n52, n64);
-    memset(tmp.limb, 0, sizeof(tmp.limb));
-    u64_to_bn_limbs(tmp.limb, buf, n64);
-    tmp.n = ctxp->n;
-    while (tmp.n > 0 && tmp.limb[tmp.n - 1] == 0)
-        tmp.n--;
-    bn_copy(rp, &tmp);
-
-    cl_ifma_from52_n(buf, aq, n52, n64);
-    memset(tmp.limb, 0, sizeof(tmp.limb));
-    u64_to_bn_limbs(tmp.limb, buf, n64);
-    tmp.n = ctxq->n;
-    while (tmp.n > 0 && tmp.limb[tmp.n - 1] == 0)
-        tmp.n--;
-    bn_copy(rq, &tmp);
-
-    cl_secure_zero(mp, sizeof(mp));
-    cl_secure_zero(mq, sizeof(mq));
-    cl_secure_zero(onep, sizeof(onep));
-    cl_secure_zero(oneq, sizeof(oneq));
-    cl_secure_zero(rrp, sizeof(rrp));
-    cl_secure_zero(rrq, sizeof(rrq));
     cl_secure_zero(tp, sizeof(tp));
     cl_secure_zero(tq, sizeof(tq));
+    cl_secure_zero(mp, sizeof(mp));
+    cl_secure_zero(mq, sizeof(mq));
+    cl_secure_zero(rrp, sizeof(rrp));
+    cl_secure_zero(rrq, sizeof(rrq));
     cl_secure_zero(ap, sizeof(ap));
     cl_secure_zero(aq, sizeof(aq));
-    cl_secure_zero(buf, sizeof(buf));
-    cl_secure_zero(&tmp, sizeof(tmp));
+    cl_secure_zero(sp, sizeof(sp));
+    cl_secure_zero(sq, sizeof(sq));
     return CryptoOK;
+}
+
+/* 没有 u64 模数缓存的宽度（奇数肢、256 位）：逐次走 mont_mul */
+static int bn_mod_exp_mont_bn(Bn *r, const Bn *base, const Bn *exp, int bits,
+                              const Mont *ctx)
+{
+    enum { W = BN_LIMBS / 2 };
+    const int win = exp_window(bits);
+    uint64_t tab[EXP_TAB][W];
+    Bn prev, base_m, acc, sel;
+    int lo, t, s;
+
+    mont_to(&base_m, base, ctx);
+    memcpy(tab[0], ctx->one.limb, sizeof(tab[0]));
+    memcpy(tab[1], base_m.limb, sizeof(tab[1]));
+    bn_copy(&prev, &base_m);
+    for (t = 2; t < (1 << win); t++) {
+        mont_mul(&prev, &prev, &base_m, ctx);
+        memcpy(tab[t], prev.limb, sizeof(tab[t]));
+    }
+
+    acc.n = sel.n = ctx->n;
+    lo = (bits - 1) / win * win;
+    {
+        uint64_t w[W];
+
+        cl_ct_table_get(w, tab[0], W, W, 1 << win, exp_digit(exp, lo, win));
+        memcpy(acc.limb, w, sizeof(w));
+        for (lo -= win; lo >= 0; lo -= win) {
+            for (s = 0; s < win; s++)
+                mont_sqr(&acc, &acc, ctx);
+            cl_ct_table_get(w, tab[0], W, W, 1 << win,
+                            exp_digit(exp, lo, win));
+            memcpy(sel.limb, w, sizeof(w));
+            mont_mul(&acc, &acc, &sel, ctx);
+        }
+        cl_secure_zero(w, sizeof(w));
+    }
+    mont_from(r, &acc, ctx);
+
+    cl_secure_zero(tab, sizeof(tab));
+    cl_secure_zero(&prev, sizeof(prev));
+    cl_secure_zero(&base_m, sizeof(base_m));
+    cl_secure_zero(&acc, sizeof(acc));
+    cl_secure_zero(&sel, sizeof(sel));
+    return CryptoOK;
+}
+
+static int mod_exp_bits(Bn *r, const Bn *base, const Bn *exp, int bits,
+                        const Mont *ctx)
+{
+    if (ctx->mod_u64_n > 0) {
+        if (cl_ifma_n52_for_n64(ctx->mod_u64_n) > 0 && cl_mont_ifma_available())
+            return bn_mod_exp_mont_ifma52(r, base, exp, bits, ctx);
+        return bn_mod_exp_mont_u64(r, base, exp, bits, ctx);
+    }
+    return bn_mod_exp_mont_bn(r, base, exp, bits, ctx);
 }
 
 int bn_mod_exp_mont(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx)
 {
-    /* 7-bit 滑动窗口：预计算奇数倍 base^{1,3,...,127} */
-    enum { WIN = 7, TAB = 1 << (WIN - 1) };
-    Bn base_m;
-    Bn base2;
-    Bn tab[TAB];
-    Bn acc;
-    int bits;
-    int i;
-    int t;
-
     if (ctx == NULL || ctx->n <= 0)
         return CryptoErrParam;
-
     if (bn_is_zero(exp)) {
         bn_set_u32(r, 1);
         return CryptoOK;
     }
+    return mod_exp_bits(r, base, exp, bn_bitlen(exp), ctx);
+}
 
-    if (ctx->mod_u64_n > 0 && ctx->n0inv64 != 0 &&
-        cl_ifma_n52_for_n64(ctx->mod_u64_n) > 0) {
-        if (cl_mont_ifma_available())
-            return bn_mod_exp_mont_ifma52(r, base, exp, ctx);
-        return bn_mod_exp_mont_u64(r, base, exp, ctx);
-    }
-
-    mont_to(&base_m, base, ctx);
-    bn_copy(&tab[0], &base_m);
-    mont_sqr(&base2, &base_m, ctx);
-    for (t = 1; t < TAB; t++)
-        mont_mul(&tab[t], &tab[t - 1], &base2, ctx);
-
-    bn_copy(&acc, &ctx->one);
-    bits = bn_bitlen(exp);
-    i = bits - 1;
-    while (i >= 0) {
-        if (!bn_get_bit(exp, i)) {
-            mont_sqr(&acc, &acc, ctx);
-            i--;
-            continue;
-        }
-        {
-            int l = i - WIN + 1;
-            int val;
-            int s;
-
-            if (l < 0)
-                l = 0;
-            while (!bn_get_bit(exp, l))
-                l++;
-            val = 0;
-            for (s = i; s >= l; s--) {
-                mont_sqr(&acc, &acc, ctx);
-                val = (val << 1) | bn_get_bit(exp, s);
-            }
-            /* val 为奇数 */
-            mont_mul(&acc, &acc, &tab[val >> 1], ctx);
-            i = l - 1;
-        }
-    }
-    mont_from(r, &acc, ctx);
-
-    cl_secure_zero(&base_m, sizeof(base_m));
-    cl_secure_zero(&base2, sizeof(base2));
-    cl_secure_zero(tab, sizeof(tab));
-    cl_secure_zero(&acc, sizeof(acc));
-    return CryptoOK;
+int bn_mod_exp_mont_ct(Bn *r, const Bn *base, const Bn *exp, const Mont *ctx)
+{
+    if (ctx == NULL || ctx->n <= 0)
+        return CryptoErrParam;
+    return mod_exp_bits(r, base, exp, 32 * CL_MAX(ctx->n, exp->n), ctx);
 }
 
 int bn_mod_exp_u32_mont(Bn *r, const Bn *base, uint32_t exp, const Mont *ctx)
@@ -1570,7 +1525,7 @@ int bn_mod_exp_u32_mont(Bn *r, const Bn *base, uint32_t exp, const Mont *ctx)
         const int n64 = ctx->mod_u64_n;
         const int n52 = cl_ifma_n52_for_n64(n64);
 
-        if (n64 > 0 && ctx->n0inv64 != 0 && n52 > 0 &&
+        if (n64 > 0 && n52 > 0 &&
             cl_mont_ifma_available()) {
             const int extra = 52 * n52 - 64 * n64;
             uint64_t m52[CL_IFMA_LIMBS_MAX];
@@ -1604,8 +1559,7 @@ int bn_mod_exp_u32_mont(Bn *r, const Bn *base, uint32_t exp, const Mont *ctx)
             memset(tmp.limb, 0, sizeof(tmp.limb));
             u64_to_bn_limbs(tmp.limb, buf, n64);
             tmp.n = ctx->n;
-            while (tmp.n > 0 && tmp.limb[tmp.n - 1] == 0)
-                tmp.n--;
+            bn_ct_normalize(&tmp);
             bn_copy(r, &tmp);
             cl_secure_zero(m52, sizeof(m52));
             cl_secure_zero(rr52, sizeof(rr52));
@@ -1615,7 +1569,7 @@ int bn_mod_exp_u32_mont(Bn *r, const Bn *base, uint32_t exp, const Mont *ctx)
             cl_secure_zero(&tmp, sizeof(tmp));
             return CryptoOK;
         }
-        if (n64 > 0 && n64 <= 64 && ctx->n0inv64 != 0) {
+        if (n64 > 0 && n64 <= 64) {
             uint64_t bm[64], ac[64], tmp[64], uone[64];
             Bn tmp_bn;
 
@@ -1633,8 +1587,7 @@ int bn_mod_exp_u32_mont(Bn *r, const Bn *base, uint32_t exp, const Mont *ctx)
             memset(tmp_bn.limb, 0, sizeof(tmp_bn.limb));
             u64_to_bn_limbs(tmp_bn.limb, ac, n64);
             tmp_bn.n = ctx->n;
-            while (tmp_bn.n > 0 && tmp_bn.limb[tmp_bn.n - 1] == 0)
-                tmp_bn.n--;
+            bn_ct_normalize(&tmp_bn);
             bn_copy(r, &tmp_bn);
             cl_secure_zero(bm, sizeof(bm));
             cl_secure_zero(ac, sizeof(ac));
@@ -1932,7 +1885,7 @@ int bn_is_prime(const Bn *n, int rounds, int *is_prime)
             bn_add_u32(&a, &a, 2);
         }
 
-        rc = bn_mod_exp_mont(&x, &a, &d, &ctx);
+        rc = bn_mod_exp_mont_ct(&x, &a, &d, &ctx);
         if (rc != CryptoOK)
             goto done;
 

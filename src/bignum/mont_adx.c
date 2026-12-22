@@ -9,6 +9,10 @@
 
 #include <string.h>
 
+#if defined(__x86_64__)
+#include <immintrin.h>
+#endif
+
 #if ((defined(__x86_64__) || defined(_M_X64)) || defined(__aarch64__)) && \
     (defined(__GNUC__) || defined(__clang__))
 /* cl_mont_mul256_adx：x86_64 在 mont_x64.S；aarch64 在 mont_arm64.S */
@@ -369,6 +373,51 @@ static void cond_sub_u64_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
         t[(n) + 1] = 0;                                                        \
     } while (0)
 
+/*
+ * 乘法链中间步（almost=1）：只在 t 溢出 2^(64n) 时减一次 m，结果 < 2^(64n)
+ * 但未必 < m。t[n] 只能是 0 或 1，直接当掩码，一趟减完；不对它分支。
+ */
+static void mont_final_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
+                         int n, int almost)
+{
+    uint64_t mask;
+    int i;
+
+    if (!almost) {
+        cond_sub_u64_n(r, t, m, n);
+        return;
+    }
+    mask = cl_ct_mask(t[n]);
+#if defined(__x86_64__)
+    {
+        unsigned char bw = 0;
+
+        for (i = 0; i + 2 <= n; i += 2) {
+            unsigned long long d0, d1;
+
+            bw = _subborrow_u64(bw, t[i], m[i] & mask, &d0);
+            bw = _subborrow_u64(bw, t[i + 1], m[i + 1] & mask, &d1);
+            r[i] = d0;
+            r[i + 1] = d1;
+        }
+        if (i < n)
+            r[i] = t[i] - (m[i] & mask) - bw;
+    }
+#else
+    {
+        uint64_t borrow = 0;
+
+        for (i = 0; i < n; i++) {
+            const unsigned __int128 v =
+                (unsigned __int128)t[i] - (m[i] & mask) - borrow;
+
+            r[i] = (uint64_t)v;
+            borrow = (uint64_t)(v >> 64) & 1u;
+        }
+    }
+#endif
+}
+
 #define DEF_MONT_MUL_FIXED(N)                                                  \
     static void mont_mul_u64_##N(uint64_t *r, const uint64_t *a,               \
                                  const uint64_t *b, const uint64_t *m,          \
@@ -383,12 +432,7 @@ static void cond_sub_u64_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
             unsigned __int128 c, s;                                            \
             MONT_INNER_MUL(N);                                                 \
         }                                                                      \
-        if (almost && t[(N)] == 0) {                                           \
-            for (i = 0; i < (N); i++)                                          \
-                r[i] = t[i];                                                   \
-            return;                                                            \
-        }                                                                      \
-        cond_sub_u64_n(r, t, m, (N));                                          \
+        mont_final_n(r, t, m, (N), almost);                                    \
     }
 
 /* 小/中宽度：CIOS（RSA-2048 半模/全模与更小模数） */
@@ -410,6 +454,7 @@ DEF_MONT_MUL_FIXED(32)
     {                                                                          \
         uint64_t t[2 * (N) + 1];                                               \
         uint64_t w[(N) + 1];                                                   \
+        uint64_t top = 0;                                                      \
         int i, j;                                                              \
         memset(t, 0, sizeof(t));                                               \
         for (i = 0; i < (N); i++) {                                            \
@@ -423,11 +468,7 @@ DEF_MONT_MUL_FIXED(32)
                 t[i + j] = (uint64_t)s;                                        \
                 c = s >> 64;                                                   \
             }                                                                  \
-            for (j = i + (N); c != 0; j++) {                                   \
-                unsigned __int128 s = (unsigned __int128)t[j] + c;             \
-                t[j] = (uint64_t)s;                                            \
-                c = s >> 64;                                                   \
-            }                                                                  \
+            t[i + (N)] = (uint64_t)c; /* 该肢此前未写过 */                            \
         }                                                                      \
         for (i = 0; i < (N); i++) {                                            \
             uint64_t u = t[i] * n0;                                            \
@@ -440,21 +481,14 @@ DEF_MONT_MUL_FIXED(32)
                 t[i + j] = (uint64_t)s;                                        \
                 c = s >> 64;                                                   \
             }                                                                  \
-            for (j = i + (N); c != 0; j++) {                                   \
-                unsigned __int128 s = (unsigned __int128)t[j] + c;             \
-                t[j] = (uint64_t)s;                                            \
-                c = s >> 64;                                                   \
-            }                                                                  \
+            c += (unsigned __int128)t[i + (N)] + top;                          \
+            t[i + (N)] = (uint64_t)c;                                          \
+            top = (uint64_t)(c >> 64);                                         \
         }                                                                      \
         for (i = 0; i < (N); i++)                                              \
             w[i] = t[(N) + i];                                                 \
-        w[(N)] = t[2 * (N)];                                                   \
-        if (almost && w[(N)] == 0) {                                           \
-            for (i = 0; i < (N); i++)                                          \
-                r[i] = w[i];                                                   \
-            return;                                                            \
-        }                                                                      \
-        cond_sub_u64_n(r, w, m, (N));                                          \
+        w[(N)] = top;                                                          \
+        mont_final_n(r, w, m, (N), almost);                                    \
     }
 
 #define DEF_MONT_SQR_SCHOOL(N)                                                 \
@@ -463,6 +497,7 @@ DEF_MONT_MUL_FIXED(32)
     {                                                                          \
         uint64_t t[2 * (N) + 1];                                               \
         uint64_t w[(N) + 1];                                                   \
+        uint64_t top = 0;                                                      \
         int i, j;                                                              \
         memset(t, 0, sizeof(t));                                               \
         for (i = 0; i < (N); i++) {                                            \
@@ -483,11 +518,9 @@ DEF_MONT_MUL_FIXED(32)
                 t[i + j] = (uint64_t)s;                                        \
                 c = (s >> 64) + tw_hi;                                         \
             }                                                                  \
-            for (j = i + (N); c != 0; j++) {                                   \
-                s = (unsigned __int128)t[j] + c;                               \
-                t[j] = (uint64_t)s;                                            \
-                c = s >> 64;                                                   \
-            }                                                                  \
+            c += t[i + (N)];                                                   \
+            t[i + (N)] = (uint64_t)c;                                          \
+            t[i + (N) + 1] = (uint64_t)(c >> 64);                              \
         }                                                                      \
         for (i = 0; i < (N); i++) {                                            \
             uint64_t u = t[i] * n0;                                            \
@@ -500,21 +533,14 @@ DEF_MONT_MUL_FIXED(32)
                 t[i + j] = (uint64_t)s;                                        \
                 c = s >> 64;                                                   \
             }                                                                  \
-            for (j = i + (N); c != 0; j++) {                                   \
-                unsigned __int128 s = (unsigned __int128)t[j] + c;             \
-                t[j] = (uint64_t)s;                                            \
-                c = s >> 64;                                                   \
-            }                                                                  \
+            c += (unsigned __int128)t[i + (N)] + top;                          \
+            t[i + (N)] = (uint64_t)c;                                          \
+            top = (uint64_t)(c >> 64);                                         \
         }                                                                      \
         for (i = 0; i < (N); i++)                                              \
             w[i] = t[(N) + i];                                                 \
-        w[(N)] = t[2 * (N)];                                                   \
-        if (almost && w[(N)] == 0) {                                           \
-            for (i = 0; i < (N); i++)                                          \
-                r[i] = w[i];                                                   \
-            return;                                                            \
-        }                                                                      \
-        cond_sub_u64_n(r, w, m, (N));                                          \
+        w[(N)] = top;                                                          \
+        mont_final_n(r, w, m, (N), almost);                                    \
     }
 
 DEF_MONT_MUL_SCHOOL(48)
@@ -599,12 +625,7 @@ static void mont_mul_u64_n_ex(uint64_t *r, const uint64_t *a, const uint64_t *b,
         t[n] = (uint64_t)((unsigned __int128)t[n + 1] + (s >> 64));
         t[n + 1] = 0;
     }
-    if (almost && t[n] == 0) {
-        for (i = 0; i < n; i++)
-            r[i] = t[i];
-        return;
-    }
-    cond_sub_u64_n(r, t, m, n);
+    mont_final_n(r, t, m, n, almost);
 }
 
 static void mont_mul_u64_n(uint64_t *r, const uint64_t *a, const uint64_t *b,

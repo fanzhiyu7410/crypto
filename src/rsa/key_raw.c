@@ -1,5 +1,6 @@
 #include "rsa/rsa.h"
 
+#include "common/ct.h"
 #include "common/mem.h"
 
 #include <string.h>
@@ -64,6 +65,7 @@ int rsa_import_blob(const CryptoRsaKeyBlob *blob, RsaKey *key)
         return rc;
 
     key->has_private = 1;
+    CL_CT_SECRET(key->d.limb, sizeof(key->d.limb));
 
     if (blob->p_len > 0 && blob->q_len > 0) {
         rc = load_bn(&key->p, blob->p, blob->p_len);
@@ -72,11 +74,13 @@ int rsa_import_blob(const CryptoRsaKeyBlob *blob, RsaKey *key)
         rc = load_bn(&key->q, blob->q, blob->q_len);
         if (rc != CryptoOK)
             return rc;
+        CL_CT_SECRET(key->p.limb, sizeof(key->p.limb));
+        CL_CT_SECRET(key->q.limb, sizeof(key->q.limb));
 
         {
             Bn pq;
             int bad = bn_mul(&pq, &key->p, &key->q) != 0 ||
-                      bn_cmp(&pq, &key->n) != 0;
+                      !bn_ct_eq(&pq, &key->n);
 
             if (bad)
                 return CryptoErrKey;
@@ -92,6 +96,9 @@ int rsa_import_blob(const CryptoRsaKeyBlob *blob, RsaKey *key)
             rc = load_bn(&key->qinv, blob->qinv, blob->qinv_len);
             if (rc != CryptoOK)
                 return rc;
+            CL_CT_SECRET(key->dp.limb, sizeof(key->dp.limb));
+            CL_CT_SECRET(key->dq.limb, sizeof(key->dq.limb));
+            CL_CT_SECRET(key->qinv.limb, sizeof(key->qinv.limb));
             return rsa_prepare_mont(key);
         }
         return rsa_fill_crt(key); /* fill_crt 内会 prepare_mont */

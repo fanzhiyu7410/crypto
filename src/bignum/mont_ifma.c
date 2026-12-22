@@ -5,6 +5,7 @@
  * 双流：n52==20 专用；n52==30 通用交织；n52==40 见 mont_ifma_dual40.c。
  */
 #include "bignum/mont_ifma.h"
+#include "bignum/mont_ifma_reduce.h"
 #include "common/cpu.h"
 
 #include <string.h>
@@ -102,72 +103,6 @@ void cl_ifma_from52_n(uint64_t *r, const uint64_t *a, int n52, int n64)
     }
 }
 
-/* 进位归一到 c[0..n52]；返回是否可能 ≥ m（高肢非 0） */
-static int ifma_carry52_n(uint64_t *c, const uint64_t *t, int n52)
-{
-    uint64_t carry = 0;
-    int i;
-
-    for (i = 0; i < n52 + 2; i++) {
-        uint64_t v = t[i] + carry;
-
-        c[i] = v & IFMA_MASK52;
-        carry = v >> 52;
-    }
-    for (; i < n52 + 4 && i < IFMA_T_MAX; i++) {
-        c[i] = carry & IFMA_MASK52;
-        carry >>= 52;
-    }
-    return (c[n52] != 0 || carry != 0) ? 1 : 0;
-}
-
-static void ifma_sub_m52_n(uint64_t *r, const uint64_t *c, const uint64_t *m,
-                           int n52)
-{
-    uint64_t borrow = 0;
-    int i;
-
-    for (i = 0; i < n52; i++) {
-        uint64_t mi = m[i] + borrow;
-
-        borrow = (c[i] < mi) ? 1u : 0u;
-        r[i] = c[i] - mi;
-    }
-}
-
-/* almost=0：完全约减；almost=1：仅在高肢溢出时减一次 m（省比较） */
-static void ifma_reduce52_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
-                            int n52, int almost)
-{
-    uint64_t c[IFMA_T_MAX];
-    int hi = ifma_carry52_n(c, t, n52);
-
-    if (almost) {
-        if (hi)
-            ifma_sub_m52_n(r, c, m, n52);
-        else
-            memcpy(r, c, sizeof(uint64_t) * (size_t)n52);
-        return;
-    }
-
-    if (!hi) {
-        int ge = 1;
-        int i;
-
-        for (i = n52 - 1; i >= 0; i--) {
-            if (c[i] != m[i]) {
-                ge = (c[i] > m[i]) ? 1 : 0;
-                break;
-            }
-        }
-        if (!ge) {
-            memcpy(r, c, sizeof(uint64_t) * (size_t)n52);
-            return;
-        }
-    }
-    ifma_sub_m52_n(r, c, m, n52);
-}
-
 void cl_ifma_mul52_c_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
                        const uint64_t *m, int n52, uint64_t n0_52)
 {
@@ -219,7 +154,7 @@ void cl_ifma_mul52_c_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
             t[n52 + 1] = 0;
         }
     }
-    ifma_reduce52_n(r, t, m, n52, 0);
+    cl_ifma_reduce52(r, t, m, n52, 0);
 }
 
 #if CL_HAVE_IFMA_INTRIN
@@ -300,7 +235,7 @@ static void ifma_mul52_vec_n(uint64_t *r, const uint64_t *a, const uint64_t *b,
     for (k = 0; k < nreg; k++)
         _mm512_storeu_si512((void *)(t + k * 8), T[k]);
 
-    ifma_reduce52_n(r, t, m, n52, almost);
+    cl_ifma_reduce52(r, t, m, n52, almost);
 }
 
 /* n52=40：A/M 各 5×ZMM，T 6×ZMM（进位槽）；展开 k 循环 */
@@ -413,7 +348,7 @@ static void ifma_mul52_vec_40(uint64_t *r, const uint64_t *a, const uint64_t *b,
     _mm512_storeu_si512((void *)(t + 24), T3);
     _mm512_storeu_si512((void *)(t + 32), T4);
     _mm512_storeu_si512((void *)(t + 40), T5);
-    ifma_reduce52_n(r, t, m, 40, almost);
+    cl_ifma_reduce52(r, t, m, 40, almost);
 }
 
 /* ---- n52==20 专用双流（保留原吞吐优化）---- */
@@ -612,8 +547,8 @@ static void ifma_mul52_vec2_20(uint64_t r1[20], const uint64_t a1[20],
     _mm512_storeu_si512((void *)(t2 + 8), y1);
     _mm512_storeu_si512((void *)(t2 + 16), y2);
 
-    ifma_reduce52_n(r1, t1, m1, 20, almost);
-    ifma_reduce52_n(r2, t2, m2, 20, almost);
+    cl_ifma_reduce52(r1, t1, m1, 20, almost);
+    cl_ifma_reduce52(r2, t2, m2, 20, almost);
 }
 
 /*
@@ -748,8 +683,8 @@ static void ifma_mul52_vec2_n(uint64_t *r1, const uint64_t *a1,
         _mm512_storeu_si512((void *)(t1b + k * 8), T1[k]);
         _mm512_storeu_si512((void *)(t2b + k * 8), T2[k]);
     }
-    ifma_reduce52_n(r1, t1b, m1, n52, almost);
-    ifma_reduce52_n(r2, t2b, m2, n52, almost);
+    cl_ifma_reduce52(r1, t1b, m1, n52, almost);
+    cl_ifma_reduce52(r2, t2b, m2, n52, almost);
 }
 
 #endif /* CL_HAVE_IFMA_INTRIN */

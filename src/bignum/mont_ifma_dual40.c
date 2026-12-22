@@ -4,6 +4,7 @@
  * sqr：复用 mul(a,a)；CIOS 下三角/schoolbook 均未快过交织 mul。
  */
 #include "bignum/mont_ifma.h"
+#include "bignum/mont_ifma_reduce.h"
 
 #include <string.h>
 
@@ -20,69 +21,6 @@
 #endif
 
 #if CL_HAVE_IFMA_INTRIN
-
-static int ifma_carry52_n(uint64_t *c, const uint64_t *t, int n52)
-{
-    uint64_t carry = 0;
-    int i;
-
-    for (i = 0; i < n52 + 2; i++) {
-        uint64_t v = t[i] + carry;
-
-        c[i] = v & IFMA_MASK52;
-        carry = v >> 52;
-    }
-    for (; i < n52 + 4 && i < IFMA_T_MAX; i++) {
-        c[i] = carry & IFMA_MASK52;
-        carry >>= 52;
-    }
-    return (c[n52] != 0 || carry != 0) ? 1 : 0;
-}
-
-static void ifma_sub_m52_n(uint64_t *r, const uint64_t *c, const uint64_t *m,
-                           int n52)
-{
-    uint64_t borrow = 0;
-    int i;
-
-    for (i = 0; i < n52; i++) {
-        uint64_t mi = m[i] + borrow;
-
-        borrow = (c[i] < mi) ? 1u : 0u;
-        r[i] = c[i] - mi;
-    }
-}
-
-static void ifma_reduce52_n(uint64_t *r, const uint64_t *t, const uint64_t *m,
-                            int n52, int almost)
-{
-    uint64_t c[IFMA_T_MAX];
-    int hi = ifma_carry52_n(c, t, n52);
-
-    if (almost) {
-        if (hi)
-            ifma_sub_m52_n(r, c, m, n52);
-        else
-            memcpy(r, c, sizeof(uint64_t) * (size_t)n52);
-        return;
-    }
-    if (!hi) {
-        int ge = 1;
-        int i;
-
-        for (i = n52 - 1; i >= 0; i--) {
-            if (c[i] != m[i]) {
-                ge = (c[i] > m[i]) ? 1 : 0;
-                break;
-            }
-        }
-        if (!ge) {
-            memcpy(r, c, sizeof(uint64_t) * (size_t)n52);
-            return;
-        }
-    }
-    ifma_sub_m52_n(r, c, m, n52);
-}
 
 CL_IFMA_TGT
 void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
@@ -284,8 +222,8 @@ void cl_ifma_mul52x2_40(uint64_t *r1, const uint64_t *a1, const uint64_t *b1,
     _mm512_storeu_si512((void *)(t2b + 24), T23);
     _mm512_storeu_si512((void *)(t2b + 32), T24);
     _mm512_storeu_si512((void *)(t2b + 40), T25);
-    ifma_reduce52_n(r1, t1b, m1, 40, almost);
-    ifma_reduce52_n(r2, t2b, m2, 40, almost);
+    cl_ifma_reduce52(r1, t1b, m1, 40, almost);
+    cl_ifma_reduce52(r2, t2b, m2, 40, almost);
 }
 
 CL_IFMA_TGT

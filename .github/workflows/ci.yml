@@ -72,7 +72,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_C_FLAGS=-g \
             -DCRYPTOLIB_CTGRIND=ON -DCRYPTOLIB_BUILD_EXAMPLES=OFF
-          cmake --build build --target ctgrind_ecc
+          cmake --build build --target ctgrind_ecc ctgrind_rsa
 
       - name: Check
         run: |
@@ -81,3 +81,4 @@ jobs:
             echo "canary 没有被发现"; exit 1
           fi
           valgrind --error-exitcode=9 build/tests/ctgrind_ecc
+          valgrind --error-exitcode=9 build/tests/ctgrind_rsa

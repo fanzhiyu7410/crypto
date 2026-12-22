@@ -467,18 +467,30 @@ cl_mont_mul2048_adx:
     movq 0x100(%rsp), %r11
     sbbq $0, 0x100(%rsp)
 
-    /* 完整约简按 CF 选 T/T-m；almost 模式在原 t[n]=0 时一律选 T。 */
-    movq %rbx, %rdi
-    movq %rbx, %rsi
-    leaq (%rsp), %r10
-    cmovcq %r10, %rsi
+    /*
+     * T-m 已写入结果区；rsi 全 1 时改回 T。完整约简看 CF（T<m），
+     * almost 模式在原 t[n]=0 时一律取 T。两份数据都读，按掩码选，
+     * 地址和分支都不依赖数据（almost 标志是公开的）。
+     */
+    sbbq %rsi, %rsi
     cmpq $0, 0x138(%rsp)
-    je .Lcopy2048
-    testq %r11, %r11
-    cmoveq %r10, %rsi
+    je .Lsel2048
+    cmpq $1, %r11
+    sbbq %rsi, %rsi
+.Lsel2048:
+    movq %rsi, %xmm0
+    punpcklqdq %xmm0, %xmm0
+    xorl %ecx, %ecx
 .Lcopy2048:
-    movl $32, %ecx
-    rep movsq
+    movdqu (%rsp,%rcx,8), %xmm1
+    movdqu (%rbx,%rcx,8), %xmm2
+    pxor %xmm2, %xmm1
+    pand %xmm0, %xmm1
+    pxor %xmm2, %xmm1
+    movdqu %xmm1, (%rbx,%rcx,8)
+    addl $2, %ecx
+    cmpl $32, %ecx
+    jb .Lcopy2048
 #if defined(_WIN64) || defined(__CYGWIN__)
     addq $0x140, %rsp
     popq %r15
