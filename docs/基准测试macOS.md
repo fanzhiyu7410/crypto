@@ -15,9 +15,9 @@
 | OS / 编译器 | macOS 26.7.3 / Apple clang 21，Release |
 | OpenSSL | 3.5.10（Homebrew） |
 | 口径 | bulk = 16 MiB，min_sec = 1.0，与 OpenSSL 交替各跑三轮取中位数 |
-| 原始数据 | 对称：[bench 工作流 51028189085](https://github.com/fanzhiyu7410/crypto/actions/runs/51028189085)；非对称：[51040093190](https://github.com/fanzhiyu7410/crypto/actions/runs/51040093190)（附件会过期） |
+| 原始数据 | 对称：[bench 工作流 51028189085](https://github.com/fanzhiyu7410/crypto/actions/runs/51028189085)；非对称：[51040093190](https://github.com/fanzhiyu7410/crypto/actions/runs/51040093190)；N2 的 RSA：[51066682070](https://github.com/fanzhiyu7410/crypto/actions/runs/51066682070)（附件会过期）。M1 的 RSA 行测于私钥运算改为常数时间之前，待重测 |
 
-单测：107 通过 / 0 失败 / 0 跳过。复现方法与优化思路见 [`优化方案macOS.md`](优化方案macOS.md)。
+单测：107 通过 / 0 失败 / 0 跳过（RSA 常数时间改动之前；新增 6 项后的 113 项尚未在 macOS 上跑过）。复现方法与优化思路见 [`优化方案macOS.md`](优化方案macOS.md)。
 
 ## 结果
 
@@ -122,15 +122,15 @@
 
 | 项目 | 指标 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
 | --- | --- | ---: | --- | ---: | ---: | ---: |
-| RSA-2048 | keygen | 16.4 | armv8-mont | 25.8 | 4.0 | 6.45× |
-| RSA-2048 | sign | 899 | armv8-mont | 1670 | 1294 | 1.29× |
-| RSA-2048 | verify | 26762 | armv8-mont | 54554 | 43940 | 1.24× |
-| RSA-3072 | keygen | 4.4 | armv8-mont | 5.5 | 1.5 | 3.67× |
-| RSA-3072 | sign | 262 | armv8-mont | 536 | 440 | 1.22× |
-| RSA-3072 | verify | 15056 | armv8-mont | 25509 | 22187 | 1.15× |
-| RSA-4096 | keygen | 0.6 | armv8-mont | 1.8 | 0.5 | 3.60× |
-| RSA-4096 | sign | 108 | armv8-mont | 235 | 199 | 1.18× |
-| RSA-4096 | verify | 8500 | armv8-mont | 14541 | 13164 | 1.10× |
+| RSA-2048 | keygen | 14.9 | armv8-mont | 24.7 | 4.2 | 5.88× |
+| RSA-2048 | sign | 874 | armv8-mont | 1549 | 1294 | 1.20× |
+| RSA-2048 | verify | 26504 | armv8-mont | 54420 | 43970 | 1.24× |
+| RSA-3072 | keygen | 3.9 | armv8-mont | 6.2 | 1.8 | 3.44× |
+| RSA-3072 | sign | 240 | armv8-mont | 492 | 440 | 1.12× |
+| RSA-3072 | verify | 10787 | armv8-mont | 23600 | 22175 | 1.06× |
+| RSA-4096 | keygen | 1.0 | armv8-mont | 2.7 | 0.5 | 5.40× |
+| RSA-4096 | sign | 101 | armv8-mont | 216 | 199 | 1.09× |
+| RSA-4096 | verify | 5789 | armv8-mont | 13481 | 13168 | 1.02× |
 | ECDSA P-256 | keygen | 82269 | armv8-mont | 82204 | 36740 | 2.24× |
 | ECDSA P-256 | sign | 68269 | armv8-mont | 68972 | 42082 | 1.64× |
 | ECDSA P-256 | verify | 53095 | armv8-mont | 53264 | 15183 | 3.51× |
@@ -163,6 +163,7 @@
 - ECDSA、ECDH、SM2（签名、加解密、密钥交换）和密钥生成中，涉及私钥与 nonce 的运算是常数时间的：窗口数固定、取表时扫描整行、模加减无分支。CI 用 valgrind 检查 Linux 上生成的机器码，x86-64 与 arm64、gcc 与 clang 都没有发现依赖秘密的分支或下标；Windows、Android 和 macOS 的产物源码相同，但没有单独检查。
 - 验签只处理公开数据，仍用更快的变时算法。
 - 剩余的已知泄露：标量最高 32 位全为零时会少处理一个肢，概率 2^-32；这项检查不覆盖功耗、电磁和故障攻击。
-- RSA 私钥模幂的窗口查表同样依赖秘密指数。私钥运算后会用公钥回验，防止故障泄露素因子（已计入 sign 数字）。
+- RSA 签名、解密，以及导入密钥时推导 `dp`/`dq`/`qinv`，同样是常数时间的：固定窗口、取表扫描整张表、指数按模数整宽处理，CRT 约减与重组不对秘密分支。valgrind 检查覆盖 1024–4096 位；它不支持 AVX-512，IFMA 内核改用单步跟踪验证：不同输入（含进位极端值）执行的指令序列逐条相同。私钥运算后会用公钥回验，防止故障泄露素因子（已计入 sign 数字）。
+- RSA 密钥生成中的素数搜索（试除、候选递增）仍是变时的，每把密钥只发生一次。
 - AES / SM4 / GHASH 的**软件**实现使用查表，有时序泄露；有硬件指令时不走这条路径（SM4 单块/CBC 除外）。
-- X25519 与 Ed25519 签名的标量乘为常数时间。椭圆曲线模逆（64 位平台）使用常数时间 safegcd；RSA 计算 `qinv` 时仍用变时的二进制扩展欧几里得。
+- X25519 与 Ed25519 签名的标量乘为常数时间。椭圆曲线模逆（64 位平台）使用常数时间 safegcd。

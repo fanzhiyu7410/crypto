@@ -45,7 +45,7 @@
 
 | 算法 | 文件 | 做法 |
 | --- | --- | --- |
-| RSA | `mont_ifma.c`、`mont_ifma_dual40.c` | AVX-512 IFMA，2^52 进制；CRT 两半交织成双流 |
+| RSA | `mont_ifma.c`、`mont_ifma_dual40.c` | AVX-512 IFMA，2^52 进制；CRT 两半交织成双流；私钥运算为常数时间，见 3.5 |
 | P-256 / SM2 域运算 | `fe256_x86.h` | 两个素数最低肢都是 2^64−1，故 n0=1，约化只需移位和加减，不用乘法 |
 | 曲线模逆 | `modinv64.c` | 常数时间 safegcd，替代费马小定理与二进制 EGCD |
 | 秘密标量乘 | `ct_scalar.inc.h`、`ct_select.c` | 常数时间，见 3.4 |
@@ -71,7 +71,19 @@
 P-384 基本不变，P-521 慢约 10–20%。主要原因是固定基的窗宽从 8 位减到 6 位，加法从 32 次增加到 43 次。
 P-256 改用 7 位窗能少 6 次加法，但扫描的表更大，实测没有收益。
 
-### 3.5 公共开销
+### 3.5 常数时间 RSA 私钥运算
+
+1. 模幂用固定窗口，指数按模数整宽处理，不跳过零窗。取表扫描整张表（`ct_table.c`），行号在向量寄存器里比较成掩码；AVX-512 用 `vpternlogq`、NEON 用 `bsl`，每个向量只要一条指令。
+2. IFMA 的 R' = 2^(52·n52) 至少是模数的 2^8 倍，中间结果只要小于 2m 就不会越界，所以乘法链中间不再减模，只在收尾时按掩码减一次。
+3. ADX 汇编收尾原先按进位用 `cmov` 选**源地址**，没有分支，但会泄露到缓存行；现在两份数据都读，按掩码选。
+4. c mod p、c mod q 与重组走固定宽度的 Montgomery 运算，不用试商除法；p、q 位数不同或 p < q 时走同一条路径。
+5. `dp`/`dq` 逐位取模；`qinv` 用 q^(p−2) mod p 代替扩展欧几里得，再验算一次 q·qinv = 1。
+
+双流路径用 5 位窗。6 位窗能省约 6% 的乘法，但两张表都要多扫一倍的行，实测更慢。
+
+代价（签名）：i7-11700 上新旧版本交替七轮，IFMA 慢约 0–2%，纯软件路径慢约 7–8%。A75 与 Neoverse N2 没有做交替测试，与改动前的基线相比分别慢约 5% 和 7–8%；N2 上 3072/4096 位验签也低了约 7%。
+
+### 3.6 公共开销
 
 - `cl_secure_zero` 由逐字节 volatile 写改为 `memset` + 编译屏障，小消息普遍受益。
 - PBKDF2 的口令只扩展一次，之后直接复制内外层状态。
@@ -89,8 +101,8 @@ P-256 改用 7 位窗能少 6 次加法，但扫描的表更大，实测没有�
 
 | 优先级 | 项目 | 说明 |
 | --- | --- | --- |
-| 高 | RSA 私钥窗口查表常数时间化 | 窗口下标仍依赖秘密指数。改为扫描整张窗口表，并用 `CRYPTOLIB_CTGRIND` 验证 |
-| 中 | RSA-2048 签名 | n52=20 双流的约化与窗口参数还有调整余地 |
+| 中 | RSA-2048 签名 | 与 OpenSSL 互有胜负；可用专用平方内核（目前平方直接调用乘法） |
+| 低 | RSA 素数搜索 | 试除与候选递增是变时的，只在生成密钥时发生一次 |
 | 中 | 小包 AES-GCM | 每次调用都重建 H 的幂表；可缓存在密钥上下文，或按长度只建所需部分 |
 | 低 | P-384 / P-521 | 改用 `cl_modinv64` 求逆，并补专用域乘；目前已数倍于 OpenSSL |
 
@@ -112,6 +124,7 @@ python tools\bench_table.py --hw build\hw1.txt build\hw2.txt build\hw3.txt `
 
 ```bash
 cmake -S . -B build-ct -DCRYPTOLIB_CTGRIND=ON -DCMAKE_C_FLAGS=-g
-cmake --build build-ct --target ctgrind_ecc
+cmake --build build-ct --target ctgrind_ecc ctgrind_rsa
 valgrind --error-exitcode=9 build-ct/tests/ctgrind_ecc
+valgrind --error-exitcode=9 build-ct/tests/ctgrind_rsa   # 约 1–2 分钟
 ```
