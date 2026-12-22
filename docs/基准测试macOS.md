@@ -1,168 +1,165 @@
-# 基准测试（macOS）
+# 基准测试（macOS / Apple Silicon）
 
-本机 **OpenSSL** 与 **cryptolib** 的成对性能对照。双方同一测量口径：固定块大小，墙钟 ≥ min_sec。  
-macOS 无公开绑核 API，`-Pin` 设为 `QOS_CLASS_USER_INTERACTIVE`（倾向 P 核）。
+**cryptolib** 与 **OpenSSL** 在同一台机器、同一次运行中的对照。本项目没有 Mac 实机，数据来自 GitHub Actions 托管机。
+
+> **只看比值，不要看绝对值。** 托管机是虚拟机，与他人共享宿主，同一项目轮间波动可达 30% 以上，
+> 0.85×–1.15× 之间都应视为持平。绝对值也明显低于实机。
 
 ## 环境
 
 | 项 | 值 |
 | --- | --- |
-| 日期 | 2026-12-18 |
-| 机型 / SoC | Apple M4 |
-| CPU 架构 | arm64 |
-| 内存 | 16 GiB |
-| OS | macOS 27.2.1（Build 26B131） |
-| OpenSSL | **4.1.0**（Homebrew `openssl@4`；系统 `/usr/bin/openssl` 为 LibreSSL，勿混用） |
-| cryptolib | 0.3.0 **Release** |
-| 口径 | 对称 bulk=16 MiB，min_sec=2.0；非对称 min_sec=1.5 + `-AsymOnly -Pin` |
-| 原始输出 | `build/bench_openssl_out.txt`、`build/bench_out.txt` |
-| CPU 特征（sysctl） | AES / PMULL / SHA1 / SHA256 / SHA512 / SHA3 / DotProd / I8MM / BF16 / CRC32 / neon |
-| cryptolib 加速 | Darwin `sysctl` 探测 → ARMv8 AES/PMULL/SHA2；ARMv8.2 SHA512/SHA3 ISA；SHA-512 回退 `sha512_arm64.S`；SM4 neon-aes；P-256 nistz 点运算 + w8 固定基 + `fe_p256_mul_mont`；RSA `armv8-mont` |
+| 日期 | 2026-12-22 |
+| 机器 | GitHub Actions `macos-latest`，Apple M1（Virtual），3 核 |
+| 指令集 | AES / PMULL / SHA1 / SHA2 / SHA512 / SHA3 |
+| OS / 编译器 | macOS 26.7.3 / Apple clang 21，Release |
+| OpenSSL | 3.5.10（Homebrew） |
+| 口径 | bulk = 16 MiB，min_sec = 1.0，与 OpenSSL 交替各跑三轮取中位数 |
+| 原始数据 | [bench 工作流 51028189085](https://github.com/fanzhiyu7410/crypto/actions/runs/51028189085)（附件会过期） |
 
-## 对照方法
+单测：103 通过 / 0 失败 / 0 跳过。复现方法与优化思路见 [`优化方案macOS.md`](优化方案macOS.md)。
 
-```bash
-# 务必空载；优先 Homebrew OpenSSL 4
-./tools/bench_pair.sh 16777216 2.0
-```
+## 结果
 
-## OpenSSL 原始结果
+比值 = cryptolib / OpenSSL；**加粗**表示低于 0.97×。ECDH / X25519 的 agree 为双向各一次计 1 op。
 
-### 对称
+### 摘要 / 对称（MiB/s）
 
-| 项目 | MiB/s |
-| --- | ---: |
-| SHA-256 | 2995.8 |
-| SHA-384 | 1693.4 |
-| SHA-512 | 1639.6 |
-| SHA3-256 | 1008.6 |
-| SM3 | 479.6 |
-| HMAC-SHA256 | 2982.3 |
-| AES-128-ECB | 21709.9 |
-| AES-128-CBC | 2803.4 |
-| AES-128-CTR | 17361.5 |
-| AES-128-GCM | 10508.0 |
-| AES-192-CTR | 15335.7 |
-| AES-192-GCM | 9902.6 |
-| AES-256-CTR | 13691.2 |
-| AES-256-GCM | 8765.7 |
-| SM4-CBC | 141.9 |
-| SM4-CTR | 166.0 |
-| SM4-GCM | 182.9 |
+| 项目 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
+| --- | ---: | --- | ---: | ---: | ---: |
+| SHA-256 | 221 | ARMv8-SHA2 | 1783 | 1821 | 0.98× |
+| SHA-384 | 407 | ARMv8-SHA512 | 1035 | 941 | 1.10× |
+| SHA-512 | 374 | ARMv8-SHA512 | 1052 | 985 | 1.07× |
+| SHA3-256 | 380 | ARMv8-SHA3 | 495 | 567 | **0.87×** |
+| SM3 | 275 | software | 275 | 207 | 1.33× |
+| HMAC-SHA256 | 278 | ARMv8-SHA2 | 1949 | 1681 | 1.16× |
+| AES-128-ECB | 299 | ARMv8-AES | 10141 | 8523 | 1.19× |
+| AES-128-CBC | 199 | ARMv8-AES | 1216 | 1215 | 1.00× |
+| AES-128-CTR | 243 | ARMv8-AES | 9977 | 7930 | 1.26× |
+| AES-128-GCM | 192 | ARMv8-AES+PMULL | 5740 | 5034 | 1.14× |
+| AES-192-CTR | 217 | ARMv8-AES | 7979 | 6591 | 1.21× |
+| AES-192-GCM | 173 | ARMv8-AES+PMULL | 5827 | 4986 | 1.17× |
+| AES-256-CTR | 168 | ARMv8-AES | 5487 | 6059 | **0.91×** |
+| AES-256-GCM | 122 | ARMv8-AES+PMULL | 3845 | 4711 | **0.82×** |
+| SM4-CBC | 44.6 | neon-aes | 91.3 | 74.3 | 1.23× |
+| SM4-CTR | 53.5 | neon-aes | 450 | 83.4 | 5.39× |
+| SM4-GCM | 43.9 | neon-aes | 380 | 97.6 | 3.90× |
 
-### 非对称（keygen / sign·agree / verify·encrypt，min_sec=1.5，`-AsymOnly -Pin`）
+### 非对称（ops/s）
 
-| 算法 | keygen | sign / agree(pair) / enc | verify / dec |
-| --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | 36.0 | 3076.1 | 108612.5 |
-| RSA-3072 PKCS1v15 | 11.4 | 1067.9 | 53442.1 |
-| RSA-4096 PKCS1v15 | 3.8 | 484.6 | 31544.0 |
-| ECDSA P-256 | 131584.7 | 86528.5 | 29964.6 |
-| ECDSA P-384 | 13685.0 | 9895.4 | 4591.7 |
-| ECDSA P-521 | 13531.1 | 7693.0 | 4267.4 |
-| SM2 sign | 37752.6 | 22157.0 | 10771.0 |
-| Ed25519 | 62210.2 | 62371.9 | 25261.1 |
-| ECDH P-256 | 131905.2 | 17816.2 | — |
-| ECDH P-384 | 12986.4 | 3127.3 | — |
-| ECDH P-521 | 13202.0 | 3595.7 | — |
-| X25519 | 62990.4 | 26850.2 | — |
-| SM2 KAP | — | unavailable | — |
-| SM2 encrypt（32B） | — | 10961.8 | 16199.9 |
+| 项目 | 指标 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| RSA-2048 | keygen | 14.3 | armv8-mont | 21.8 | 15.0 | 1.45× |
+| RSA-2048 | sign | 849 | armv8-mont | 1516 | 1256 | 1.21× |
+| RSA-2048 | verify | 27622 | armv8-mont | 50566 | 43142 | 1.17× |
+| RSA-3072 | keygen | 4.1 | armv8-mont | 6.5 | 4.8 | 1.35× |
+| RSA-3072 | sign | 360 | armv8-mont | 513 | 480 | 1.07× |
+| RSA-3072 | verify | 11574 | armv8-mont | 23592 | 19284 | 1.22× |
+| RSA-4096 | keygen | 1.5 | armv8-mont | 1.7 | 2.9 | **0.59×** |
+| RSA-4096 | sign | 140 | armv8-mont | 209 | 170 | 1.23× |
+| RSA-4096 | verify | 6068 | armv8-mont | 16545 | 11438 | 1.45× |
+| ECDSA P-256 | keygen | 100149 | armv8-mont | 86325 | 48161 | 1.79× |
+| ECDSA P-256 | sign | 71592 | armv8-mont | 78346 | 31358 | 2.50× |
+| ECDSA P-256 | verify | 37293 | armv8-mont | 50177 | 11350 | 4.42× |
+| ECDSA P-384 | keygen | 18549 | armv8-mont | 17538 | 5809 | 3.02× |
+| ECDSA P-384 | sign | 11015 | armv8-mont | 12088 | 4698 | 2.57× |
+| ECDSA P-384 | verify | 7940 | armv8-mont | 7945 | 2059 | 3.86× |
+| ECDSA P-521 | keygen | 5756 | armv8-mont | 6380 | 5304 | 1.20× |
+| ECDSA P-521 | sign | 4011 | armv8-mont | 4199 | 2945 | 1.43× |
+| ECDSA P-521 | verify | 2642 | armv8-mont | 2724 | 1660 | 1.64× |
+| SM2 sign | keygen | 96085 | armv8-mont | 96425 | 10902 | 8.85× |
+| SM2 sign | sign | 89472 | armv8-mont | 82749 | 7306 | 11× |
+| SM2 sign | verify | 44292 | armv8-mont | 41472 | 4337 | 9.56× |
+| Ed25519 | keygen | 65536 | armv8-mont | 68308 | 21061 | 3.24× |
+| Ed25519 | sign | 49278 | armv8-mont | 51547 | 21027 | 2.45× |
+| Ed25519 | verify | 23981 | armv8-mont | 22885 | 7669 | 2.98× |
+| ECDH P-256 | keygen | 102548 | armv8-mont | 103478 | 51504 | 2.01× |
+| ECDH P-256 | agree | 42187 | armv8-mont | 43090 | 7222 | 5.97× |
+| ECDH P-384 | keygen | 14512 | armv8-mont | 17862 | 6150 | 2.90× |
+| ECDH P-384 | agree | 6256 | armv8-mont | 6671 | 1366 | 4.89× |
+| ECDH P-521 | keygen | 6386 | armv8-mont | 5330 | 5423 | 0.98× |
+| ECDH P-521 | agree | 2322 | armv8-mont | 2094 | 1353 | 1.55× |
+| X25519 | keygen | 64330 | armv8-mont | 63243 | 20851 | 3.03× |
+| X25519 | agree | 12535 | armv8-mont | 11844 | 10118 | 1.17× |
+| SM2 key exchange KAP | exchange | 16781 | armv8-mont | 16831 | — | — |
+| SM2 encrypt | encrypt | 12680 | armv8-mont | 9892 | 3752 | 2.64× |
+| SM2 encrypt | decrypt | 12428 | armv8-mont | 12274 | 7336 | 1.67× |
 
-## cryptolib 原始结果（加速路径）
+## 说明
 
-### 对称
+- AES-256-GCM、AES-256-CTR 本次偏低，但同日前一次运行分别为 1.05× 和 1.08×，属于托管机波动。
+- SHA3-256 当日由 0.55× 提高到 0.87×（改用 RAX1/XAR/BCAX 指令），仍落后。
+- 此前在 Apple M4 实机上的数据（2026-12-18）对应旧代码，已移除，可在 git 历史中查看。当前代码没有在 M4 上测过。
 
-| 项目 | 路径 | MiB/s |
-| --- | --- | ---: |
-| SHA-256 | ARMv8-SHA2 asm | **3236** |
-| SHA-384 | ARMv8-SHA512 | **1684.5** |
-| SHA-512 | ARMv8-SHA512 | **1703.7** |
-| SHA-512 | arm64-asm（关 ISA） | 676.4 |
-| SHA-512 | software | 886.1 |
-| SHA3-256 | ARMv8-SHA3 | 922.0 |
-| SHA3-256 | software | **1030.1** |
-| SM3 | software | 408.3 |
-| HMAC-SHA256 | ARMv8-SHA2 | 2544.3 |
-| AES-128-ECB | ARMv8-AES | **21191.6** |
-| AES-128-CBC | ARMv8-AES（aesv8 链式首轮合并 asm） | **3100** |
-| AES-128-CTR | ARMv8-AES | **17823.2** |
-| AES-128-GCM | ARMv8-AES+PMULL | **9820**（CTR32 rev64 独立填位+restrict；反射域 H^1..32；融合 asm 默认关） |
-| AES-256-CTR | ARMv8-AES | 13624.8 |
-| AES-256-GCM | ARMv8-AES+PMULL | **8380** |
-| SM4-CTR | neon-aes（8 路并行 S 盒） | **207** |
+## 附：Neoverse N2（Linux arm64）
 
-### 非对称（keygen / sign·agree / verify·encrypt，min_sec=1.5，`-AsymOnly -Pin`）
+同一工作流的另一台托管机 `ubuntu-24.04-arm`，OpenSSL 为系统自带的 3.0.13，版本较旧，非对称比值仅供参考。单测 103 通过 / 0 失败。
 
-| 算法 | 路径 | keygen | sign / agree / enc | verify / dec |
-| --- | --- | ---: | ---: | ---: |
-| RSA-2048 PKCS1v15 | armv8-mont | **46.0** | **3677.9** | **114447.9** |
-| RSA-3072 PKCS1v15 | armv8-mont | **14.6** | **1271.9** | **56564.0** |
-| RSA-4096 PKCS1v15 | armv8-mont | **4.8** | **573.3** | **33282.1** |
-| ECDSA P-256 | nistz 点运算 + 阶逆加法链 | **138498.9** | **97410.7** | **74826.8** |
-| ECDSA P-384 | software | 31627.1 | 25427.4 | 17882.7 |
-| ECDSA P-521 | software | 11451.3 | 8339.9 | 4931.2 |
-| SM2 sign | Solinas C | 67198.5 | 44096.0 | 54316.3 |
-| Ed25519 | software | 66264.8 | 80950.8 | 25297.9 |
-| ECDH P-256 | nistz 点运算 + w8 固定基 | **140178.9** | **77395.5** | — |
-| ECDH P-384 | software | 31599.6 | 15182.9 | — |
-| ECDH P-521 | software | 11453.6 | 4141.4 | — |
-| X25519 | fe64 C；keygen=Edwards 固定基 | **67602.7** | 24395.7 | — |
-| SM2 KAP | Solinas C | — | 19453.0 | — |
-| SM2 encrypt（32B） | Solinas C | — | 13564.0 | 10484.7 |
+#### 摘要 / 对称（MiB/s）
 
-> agree 为双向 derive 一次计 1 op；SM2 KAP 为 initiator+responder 一轮计 1 op。Apple Silicon 无 mont asm 时 `software` 即默认生产路径。`bench_* -AsymOnly` 可只跑本表。
+| 项目 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
+| --- | ---: | --- | ---: | ---: | ---: |
+| SHA-256 | 354 | ARMv8-SHA2 | 2065 | 2064 | 1.00× |
+| SHA-384 | 552 | ARMv8-SHA512 | 1189 | 1264 | **0.94×** |
+| SHA-512 | 552 | ARMv8-SHA512 | 1189 | 1264 | **0.94×** |
+| SHA3-256 | 544 | software | 544 | 528 | 1.03× |
+| SM3 | 364 | software | 364 | 366 | 1.00× |
+| HMAC-SHA256 | 354 | ARMv8-SHA2 | 2066 | 2064 | 1.00× |
+| AES-128-ECB | 339 | ARMv8-AES | 8494 | 7640 | 1.11× |
+| AES-128-CBC | 276 | ARMv8-AES | 2546 | 2527 | 1.01× |
+| AES-128-CTR | 310 | ARMv8-AES | 5863 | 6302 | **0.93×** |
+| AES-128-GCM | 179 | ARMv8-AES+PMULL | 3969 | 3286 | 1.21× |
+| AES-192-CTR | 265 | ARMv8-AES | 5475 | 5518 | 0.99× |
+| AES-192-GCM | 163 | ARMv8-AES+PMULL | 3716 | 3023 | 1.23× |
+| AES-256-CTR | 232 | ARMv8-AES | 4540 | 4945 | **0.92×** |
+| AES-256-GCM | 150 | ARMv8-AES+PMULL | 3451 | 2934 | 1.18× |
+| SM4-CBC | 97.1 | neon-aes | 125 | 117 | 1.07× |
+| SM4-CTR | 108 | neon-aes | 421 | 116 | 3.64× |
+| SM4-GCM | 86.4 | neon-aes | 402 | — | — |
 
-## 对照与解读
+#### 非对称（ops/s）
 
-### 对称
+| 项目 | 指标 | software | 加速路径 | cryptolib | OpenSSL | 比值 |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| RSA-2048 | keygen | 13.7 | armv8-mont | 23.9 | 5.5 | 4.35× |
+| RSA-2048 | sign | 884 | armv8-mont | 1673 | 1294 | 1.29× |
+| RSA-2048 | verify | 26456 | armv8-mont | 54727 | 43947 | 1.25× |
+| RSA-3072 | keygen | 4.1 | armv8-mont | 7.3 | 1.6 | 4.56× |
+| RSA-3072 | sign | 265 | armv8-mont | 537 | 440 | 1.22× |
+| RSA-3072 | verify | 15024 | armv8-mont | 25591 | 22168 | 1.15× |
+| RSA-4096 | keygen | 1.3 | armv8-mont | 2.1 | 0.6 | 3.50× |
+| RSA-4096 | sign | 107 | armv8-mont | 235 | 199 | 1.18× |
+| RSA-4096 | verify | 8519 | armv8-mont | 14580 | 13156 | 1.11× |
+| ECDSA P-256 | keygen | 125151 | armv8-mont | 125186 | 36883 | 3.39× |
+| ECDSA P-256 | sign | 95636 | armv8-mont | 96923 | 42166 | 2.30× |
+| ECDSA P-256 | verify | 53836 | armv8-mont | 54146 | 15183 | 3.57× |
+| ECDSA P-384 | keygen | 18835 | armv8-mont | 18830 | 1238 | 15× |
+| ECDSA P-384 | sign | 13069 | armv8-mont | 13091 | 1197 | 11× |
+| ECDSA P-384 | verify | 7926 | armv8-mont | 7861 | 1426 | 5.51× |
+| ECDSA P-521 | keygen | 5482 | armv8-mont | 5470 | 6231 | **0.88×** |
+| ECDSA P-521 | sign | 3769 | armv8-mont | 3770 | 3530 | 1.07× |
+| ECDSA P-521 | verify | 2237 | armv8-mont | 2245 | 1946 | 1.15× |
+| SM2 sign | keygen | 105894 | armv8-mont | 105905 | 3494 | 30× |
+| SM2 sign | sign | 98895 | armv8-mont | 98904 | 3501 | 28× |
+| SM2 sign | verify | 46353 | armv8-mont | 46436 | 3646 | 13× |
+| Ed25519 | keygen | 62558 | armv8-mont | 62964 | 26905 | 2.34× |
+| Ed25519 | sign | 52933 | armv8-mont | 53932 | 28212 | 1.91× |
+| Ed25519 | verify | 22708 | armv8-mont | 22785 | 11790 | 1.93× |
+| ECDH P-256 | keygen | 125178 | armv8-mont | 125177 | 36984 | 3.38× |
+| ECDH P-256 | agree | 46826 | armv8-mont | 46831 | 4993 | 9.38× |
+| ECDH P-384 | keygen | 18821 | armv8-mont | 18832 | 1237 | 15× |
+| ECDH P-384 | agree | 6589 | armv8-mont | 6584 | 388 | 17× |
+| ECDH P-521 | keygen | 5485 | armv8-mont | 5477 | 6235 | **0.88×** |
+| ECDH P-521 | agree | 1889 | armv8-mont | 1893 | 860 | 2.20× |
+| X25519 | keygen | 63436 | armv8-mont | 63444 | 27398 | 2.32× |
+| X25519 | agree | 11304 | armv8-mont | 11302 | 11487 | 0.98× |
+| SM2 key exchange KAP | exchange | 17019 | armv8-mont | 16968 | — | — |
+| SM2 encrypt | encrypt | 13105 | armv8-mont | 13102 | 1867 | 7.02× |
+| SM2 encrypt | decrypt | 14834 | armv8-mont | 14908 | 3698 | 4.03× |
 
-| 项目 | OpenSSL | cryptolib | 约差 |
-| --- | ---: | ---: | --- |
-| SHA-256 | 2995.8 | 3236 | **1.08×**（asm 调度；同机 OpenSSL 8MiB≈3334） |
-| SHA-384 | 1693.4 | 1684.5 | **0.99×** |
-| SHA-512 | 1639.6 | 1703.7 | **1.04×** |
-| SHA3-256 | 1008.6 | 1030.1（soft 更快） | soft 1.02× / ISA 0.91× |
-| AES-128-ECB | 21709.9 | 21191.6 | **0.98×** |
-| AES-128-CTR | 17361.5 | 17823.2 | **1.03×** |
-| AES-128-CBC | 2803.4 | 3100 | **1.11×**（同机微测 vs EVP≈3030 为 1.02×） |
-| AES-128-GCM | 10760.6 | 9820 | **0.91×**（CTR32 填位与 CTR128 同构；融合 asm 仍慢于串行） |
-| AES-256-CTR | 13691.2 | 13624.8 | **1.00×** |
-| AES-256-GCM | 9077 | 8380 | **0.92×** |
-| SM4-CTR | 166.0 | 207 | **1.25×**（8 路 NEON S 盒） |
+## 安全性说明
 
-### 非对称（CL / OpenSSL）
-
-| 算法 | keygen | sign / agree / enc | verify / dec |
-| --- | ---: | ---: | ---: |
-| RSA-2048 | **1.28×** | **1.20×** | **1.05×** |
-| RSA-3072 | **1.28×** | **1.19×** | **1.06×** |
-| RSA-4096 | **1.26×** | **1.18×** | **1.05×** |
-| ECDSA P-256 | **1.05×** | **1.13×** | **2.50×** |
-| ECDSA P-384 | **2.31×** | **2.57×** | **3.89×** |
-| ECDSA P-521 | 0.85× | **1.08×** | **1.16×** |
-| SM2 sign | **1.78×** | **1.99×** | **5.04×** |
-| Ed25519 | **1.07×** | **1.30×** | **1.00×** |
-| ECDH P-256 | **1.06×** | **4.34×** | — |
-| ECDH P-384 | **2.43×** | **4.86×** | — |
-| ECDH P-521 | 0.87× | **1.15×** | — |
-| X25519 | **1.07×** | **0.91×** | — |
-| SM2 KAP | — | CL-only 19453 ops/s | — |
-| SM2 encrypt | — | **1.24×** | 0.65× |
-
-### 结论（本轮）
-
-1. **Darwin 探测已打通**：AES / PMULL / SHA2 / SHA512 / SHA3 均在 M4 上运行时启用。
-2. **SHA-512 ISA 首次在真机验证**：约 **1704 MiB/s**，略超 OpenSSL（1.04×）；旧 OpenSSL 风格 5 寄存器序列在 M4 上算错，已换成 Mbed TLS 式 4 寄存器轮换。
-3. **SHA3**：Apple 上关闭 ISA 路径，默认 soft（~1030 MiB/s，对齐/略超 OpenSSL）。
-4. **AES-ECB/CTR/CBC 已与 OpenSSL 持平或领先**；**GCM ~0.91×**（CTR32 独立填位；融合 asm 仍慢于串行）。
-5. **非对称已全覆盖**（RSA-2048/3072/4096、ECDSA/ECDH P-256/384/521、Ed25519、X25519、SM2 sign/KAP/encrypt）：P-256 走 nistz 点运算 + w8 固定基 + 阶逆短加法链，并去掉 CryptoKey 16KB 联合体整包清零；keygen/sign/verify **1.05× / 1.13× / 2.50×**，ECDH agree **4.34×**；**P-384 / SM2 全面领先**。
-6. **RSA armv8-mont**：OpenSSL 系 sqr8x/mul4x → verify **1.05×/1.06×/1.05×**（2048/3072/4096；原 schoolbook ~0.58/0.47/0.44）；sign 亦约 **1.2×**。
-7. **X25519 keygen**：复用 Ed25519 `ge_scalarbase` 再映 Montgomery u → **~67.6k（1.07× OpenSSL）**；agree 仍 fe64 阶梯 ~0.91×。
-8. **SHA-256 asm → ~1.08×**；AESE∥PMULL asm 默认关（M4 上慢于串行）。
-
-### 后续优先（Apple Silicon）
-
-1. AES-GCM：真指令级 AESE∥PMULL（asm 仍慢于串行 ~9820；待重排约化/窗）。
-2. RSA：可选开启 `cl_armv8_rsa_neonized` NEON 8x 路径再榨。
-3. X25519 agree（fe64 阶梯 ~0.91×）。
+- **ECC / SM2 / ECDH 的私钥标量乘不是常数时间**：查表下标和窗口取值依赖秘密标量，存在缓存时序侧信道；OpenSSL 的对应实现是常数时间的。上表中这几项的领先有一部分来自这一差异，不应视为同等安全条件下的对比。
+- RSA 私钥模幂的窗口查表同样依赖秘密指数。私钥运算后会用公钥回验，防止故障泄露素因子（已计入 sign 数字）。
+- AES / SM4 / GHASH 的**软件**实现使用查表，有时序泄露；有硬件指令时不走这条路径（SM4 单块/CBC 除外）。
+- X25519 与 Ed25519 签名的标量乘为常数时间。椭圆曲线模逆（64 位平台）使用常数时间 safegcd；RSA 计算 `qinv` 时仍用变时的二进制扩展欧几里得。

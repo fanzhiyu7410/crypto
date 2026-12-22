@@ -55,9 +55,15 @@ cmake --build build --target bench_hw
 ./build/examples/bench_hw
 ```
 
-同机 OpenSSL × cryptolib 对照见 [`docs/基准测试windows.md`](docs/基准测试windows.md)。
+同机 OpenSSL × cryptolib 对照与优化方案：
 
-Windows + MinGW / Linux + GCC 均已验证。需要 OpenSSL 命令行工具用于交叉验证测试
+| 平台 | 基准测试 | 优化方案 |
+| --- | --- | --- |
+| Windows / x86-64 | [基准测试windows](docs/基准测试windows.md) | [优化方案windows](docs/优化方案windows.md) |
+| Android / arm64 | [基准测试android](docs/基准测试android.md) | [优化方案android](docs/优化方案android.md) |
+| macOS / Apple Silicon | [基准测试macOS](docs/基准测试macOS.md) | [优化方案macOS](docs/优化方案macOS.md) |
+
+Windows + MinGW、Linux（x86-64 / arm64）、macOS（Apple Silicon）由 CI 验证，Android arm64 由真机验证。需要 OpenSSL 命令行工具用于交叉验证测试
 （测试会自动跳过不可用的互通用例）。
 
 ```bash
